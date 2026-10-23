@@ -226,18 +226,20 @@
         <item quantity="one">%1$s, %2$d Punkt, zählt %3$d</item>
         <item quantity="other">%1$s, %2$d Punkte, zählt %3$d</item>
     </plurals>
-    <string name="skyjo_grid">Auslage</string>
-    <string name="skyjo_grid_hint">Reihen und Spalten wie auf dem Tisch. Eine abgelegte Spalte bleibt leer.</string>
-    <string name="skyjo_values">Karte</string>
+    <string name="skyjo_your_cards">Deine Karten</string>
+    <string name="skyjo_empty">Tippe unten die Werte an, einmal pro Karte</string>
+    <string name="skyjo_add">Karte hinzufügen</string>
+    <string name="skyjo_hint">Einmal pro Karte tippen, in beliebiger Reihenfolge (bis %1$d). Abgelegte Spalten zählen nicht.</string>
+    <string name="skyjo_full">%1$d Karten: die Auslage ist voll. Tippe oben auf eine Karte, um sie zu entfernen.</string>
+    <plurals name="skyjo_key_spoken">
+        <item quantity="one">%1$s, %2$d drin</item>
+        <item quantity="other">%1$s, %2$d drin</item>
+    </plurals>
     <plurals name="skyjo_cards_count">
         <item quantity="one">%1$d von %2$d Karten</item>
         <item quantity="other">%1$d von %2$d Karten</item>
     </plurals>
     <string name="skyjo_total_only">Nur Summe</string>
-    <string name="skyjo_slot_empty">leer</string>
-    <string name="skyjo_slot_spoken">Reihe %1$d, Spalte %2$d: %3$s</string>
-    <string name="skyjo_slot_clear">Leer</string>
-    <string name="skyjo_slot_clear_spoken">Feld leeren</string>
     <string name="skyjo_total_title">Rundenpunkte für %1$s</string>
     <string name="skyjo_total_field">Rundenpunkte</string>
     <string name="seats_title">Plätze</string>

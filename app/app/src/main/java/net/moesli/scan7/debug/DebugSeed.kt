@@ -163,9 +163,9 @@ private suspend fun seedSkyjo(repo: GameRepository, seated: List<Long>, over: Bo
     return gameId
 }
 
-/** A full grid (sum 9) and one with the third column cleared (sum 21), row by row. */
-private val SkyjoGrid: List<SkyjoCard?> = listOf(-2, 0, 1, 3, 2, -1, 4, 0, 1, 0, -1, 2).map(SkyjoCard::of)
-private val SkyjoClearedGrid: List<SkyjoCard?> = listOf(5, 2, null, 8, 1, 0, null, 3, -1, 3, null, 0).map { it?.let(SkyjoCard::of) }
+/** A full grid (12 cards, sum 9) and one with a column cleared (9 cards, sum 21). */
+private val SkyjoGrid: List<SkyjoCard> = listOf(-2, 0, 1, 3, 2, -1, 4, 0, 1, 0, -1, 2).map(SkyjoCard::of)
+private val SkyjoClearedGrid: List<SkyjoCard> = listOf(5, 2, 8, 1, 0, 3, -1, 3, 0).map(SkyjoCard::of)
 
 /**
  * Past games for the Home history, written with a fake clock (dates relative to now). The last one

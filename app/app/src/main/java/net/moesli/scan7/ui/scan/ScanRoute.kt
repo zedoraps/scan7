@@ -29,8 +29,7 @@ import net.moesli.scan7.data.outlivingUi
 import net.moesli.scan7.game.GameState
 import androidx.compose.runtime.key
 import net.moesli.scan7.skyjo.toConfirmedCards
-import net.moesli.scan7.skyjo.skyjoGridOf
-import net.moesli.scan7.skyjo.emptySkyjoGrid
+import net.moesli.scan7.skyjo.skyjoCardsOf
 import net.moesli.scan7.game.ResultSource
 import net.moesli.scan7.game.GameKind
 import net.moesli.scan7.game.deck
@@ -141,16 +140,16 @@ fun ScanRoute(
         }
     }
     if (state.kind == GameKind.SKYJO) {
-        // No Skyjo detector yet: every scan / edit is the grid entry (prefilled when editing).
-        val grid = remember(playerId, roundNumber) {
-            if (start == ScanStart.EDIT) skyjoGridOf(state.result(playerId, roundNumber).cards) else emptySkyjoGrid()
+        // No Skyjo detector yet: every scan / edit is the card entry (prefilled when editing).
+        val cards = remember(playerId, roundNumber) {
+            if (start == ScanStart.EDIT) skyjoCardsOf(state.result(playerId, roundNumber).cards) else emptyList()
         }
         key(playerId) {
             SkyjoEntryStep(
                 player = player,
-                start = grid,
-                onSave = { g ->
-                    save("saving the grid", { scoreCards(gameId, playerId, g.toConfirmedCards(), ResultSource.MANUAL, roundNumber) }) {
+                start = cards,
+                onSave = { entered ->
+                    save("saving the cards", { scoreCards(gameId, playerId, entered.toConfirmedCards(), ResultSource.MANUAL, roundNumber) }) {
                         onSaved(it, choice, entry)
                     }
                 },

@@ -241,18 +241,20 @@
         <item quantity="one">%1$s, %2$d point, counts %3$d</item>
         <item quantity="other">%1$s, %2$d points, counts %3$d</item>
     </plurals>
-    <string name="skyjo_grid">Grid</string>
-    <string name="skyjo_grid_hint">Rows and columns as on the table. Leave a removed column empty.</string>
-    <string name="skyjo_values">Card</string>
+    <string name="skyjo_your_cards">Your cards</string>
+    <string name="skyjo_empty">Tap the values below, once per card</string>
+    <string name="skyjo_add">Add a card</string>
+    <string name="skyjo_hint">Tap once per card, in any order (up to %1$d). Cleared columns don\'t count.</string>
+    <string name="skyjo_full">%1$d cards: the grid is full. Tap a card above to remove it.</string>
+    <plurals name="skyjo_key_spoken">
+        <item quantity="one">%1$s, %2$d in</item>
+        <item quantity="other">%1$s, %2$d in</item>
+    </plurals>
     <plurals name="skyjo_cards_count">
         <item quantity="one">%1$d of %2$d cards</item>
         <item quantity="other">%1$d of %2$d cards</item>
     </plurals>
     <string name="skyjo_total_only">Total only</string>
-    <string name="skyjo_slot_empty">empty</string>
-    <string name="skyjo_slot_spoken">Row %1$d, column %2$d: %3$s</string>
-    <string name="skyjo_slot_clear">Empty</string>
-    <string name="skyjo_slot_clear_spoken">Empty the slot</string>
     <string name="skyjo_total_title">Round points for %1$s</string>
     <string name="skyjo_total_field">Round points</string>
     <string name="seats_title">Seats</string>

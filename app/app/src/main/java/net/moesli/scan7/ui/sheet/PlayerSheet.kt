@@ -8,10 +8,8 @@ import net.moesli.scan7.ui.text.resolve
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import net.moesli.scan7.R
-import net.moesli.scan7.skyjo.skyjoGridOf
-import net.moesli.scan7.skyjo.SkyjoGrid
+import net.moesli.scan7.skyjo.skyjoCardsOf
 import net.moesli.scan7.skyjo.SkyjoCard
-import net.moesli.scan7.skyjo.SKYJO_COLUMNS
 import net.moesli.scan7.ui.components.LocalBustAllowed
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -468,7 +466,7 @@ private fun ResultPanel(state: PlayerSheetUi) {
             }
         }
         if (skyjo) {
-            SkyjoGridSummary(skyjoGridOf(state.cards))
+            SkyjoCardsSummary(skyjoCardsOf(state.cards))
         } else if (score != null) {
             if (score.bust) {
                 Text(
@@ -493,26 +491,15 @@ private fun ResultPanel(state: PlayerSheetUi) {
     }
 }
 
-/** Skyjo: the entered grid, 3 rows of 4 values ("–" = empty), silent for TalkBack (the points say it). */
+/** Skyjo: the entered values sorted, "−2 0 0 4 12", silent for TalkBack (the points say it). */
 @Composable
-private fun SkyjoGridSummary(grid: SkyjoGrid) {
-    val colors = Scan7Theme.colors
-    Column(verticalArrangement = Arrangement.spacedBy(Scan7Spacing.xxs), modifier = Modifier.clearAndSetSemantics {}) {
-        grid.chunked(SKYJO_COLUMNS).forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(Scan7Spacing.xs)) {
-                row.forEach { card ->
-                    Text(
-                        card?.value?.toString() ?: "–",
-                        color = if (card == null) colors.textMuted else colors.text,
-                        style = Scan7Type.total15,
-                        textAlign = TextAlign.Center,
-                        maxLines = 1,
-                        modifier = Modifier.width(36.dp),
-                    )
-                }
-            }
-        }
-    }
+private fun SkyjoCardsSummary(cards: List<SkyjoCard>) {
+    Text(
+        cards.map { it.value }.sorted().joinToString("  "),
+        color = Scan7Theme.colors.text,
+        style = Scan7Type.total15,
+        modifier = Modifier.clearAndSetSemantics {},
+    )
 }
 
 /**
