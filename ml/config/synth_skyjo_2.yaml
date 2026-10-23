@@ -1,0 +1,17 @@
+# Round 2 for Skyjo (scripts/gen_synth.py --config config/synth_skyjo_2.yaml): fine-tune data for
+# skyjo_synth_v1. That run's synth still had a back cut out of a layout photo (now the flat photo
+# on the black mat), and it missed single cards held close (none of its "large" cards filled the
+# frame). So: the real back, more and bigger close-ups.
+base: synth_skyjo.yaml
+out: out/synth_skyjo_2
+seed: 31
+count: 4000
+
+layout_weights: {grid: 0.65, scattered: 0.1, pile: 0.07, large: 0.18}
+
+large:
+  n_cards: [1, 2]
+  card_h: [0.5, 1.15]         # fraction of min(W, H); above 1 the card is cut off at the frame
+  gap: [-0.1, 0.25]
+  rot: 25.0
+  center_jitter: 0.15
