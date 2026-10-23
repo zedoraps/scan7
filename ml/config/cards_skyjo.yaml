@@ -1,0 +1,98 @@
+# scan7 card config for Skyjo (the Scanjo app). Same format as cards.yaml (read by
+# scripts/make_cutouts.py --config config/cards_skyjo.yaml and via synth_skyjo.yaml by
+# scripts/gen_synth.py).
+#
+# Class order = YOLO class order of the Skyjo dataset. Fixed once a model is trained on it: never
+# reorder, only append. Labels are the app's detector labels (skyjo/Skyjo.kt SkyjoCard.label:
+# "-2" ... "12"), the back last.
+classes:
+  - "-2"
+  - "-1"
+  - "0"
+  - "1"
+  - "2"
+  - "3"
+  - "4"
+  - "5"
+  - "6"
+  - "7"
+  - "8"
+  - "9"
+  - "10"
+  - "11"
+  - "12"
+  - back            # rainbow back with the game's name
+
+# Looks (photographed 2026-10-23): two sets, black mat and wood, and the back on black. A third set
+# and a back on a white bed sheet are real test photos instead (the white card edge on the light
+# sheet can't be cut out reliably). Portrait cards with a coloured mosaic ground by value (-2/-1
+# dark blue, 0 light blue, 1-4 green, 5-8 yellow, 9-12 red), a big black value in the centre and
+# small values in two white ovals (top left, bottom right). They are symmetric under a 180 degree
+# turn, so the rotation of a sideways photo only needs to make them portrait. 6 and 9 are
+# underlined.
+
+# No word banner to randomize.
+number_classes: []
+
+# Where make_cutouts.py reads / writes (relative to ml/).
+paths:
+  src: data/cards_flat_skyjo   # <label>.jpg = black mat, <label>_2.jpg = wood, back.jpg = black
+  extra: ""
+  out: out/cutouts_skyjo
+
+# Card geometry, measured from data/cards_flat_skyjo by make_cutouts.py --measure.
+geometry:
+  aspect: 0.647         # width / height; measured median 0.6467 over 30 photos (std 0.002)
+  corner_radius: 0.06   # fraction of card width; measured 0.056-0.064 (black mat)
+  cutout_width: 600
+  cutout_height: 0      # from the aspect
+
+# No banner; only the contact sheet reads this.
+banner: [0.0, 0.0, 1.0, 1.0]
+
+cutouts:
+  trim_px: 7
+  # Per-file max Lab chroma of the white card edge (make_cutouts.card_mask): the wood photos (_2)
+  # are found by the card's white border, brightness alone takes the light wood too.
+  white_edge:
+    "-2_2": 22
+    "-1_2": 22
+    "0_2": 22
+    "1_2": 22
+    "2_2": 22
+    "3_2": 22
+    "4_2": 22
+    "5_2": 22
+    "6_2": 22
+    "7_2": 22
+    "8_2": 22
+    "9_2": 22
+    "10_2": 22
+    "11_2": 22
+    "12_2": 22
+  # Per-file rotation (degrees clockwise) that turns a sideways card portrait. Keyed by file stem.
+  rotate:
+    "-1_2": 90
+    "-2_2": 90
+    "10": 90
+    "10_2": 90
+    "11": 90
+    "11_2": 90
+    "12": 90
+    "12_2": 90
+    "1_2": 90
+    "2_2": 90
+    "3": 90
+    "3_2": 90
+    "4": 90
+    "4_2": 90
+    "5": 90
+    "5_2": 90
+    "6": 90
+    "6_2": 90
+    "7": 90
+    "7_2": 90
+    "8": 90
+    "8_2": 90
+    "9": 90
+    "9_2": 90

@@ -1,7 +1,7 @@
 """Stage 2: generate a synthetic YOLO dataset of Flip 7 cards on table backgrounds.
 
 Each image is composed top-down (row / scattered / pile / large-card layouts from
-config/synth.yaml), then rendered through a whole-scene phone-camera perspective (tilt 0-45°),
+config/synth.yaml; Skyjo's 3 x 4 grid layout from config/synth_skyjo.yaml), then rendered through a whole-scene phone-camera perspective (tilt 0-45°),
 with per-card and whole-image photometric augmentation, banner-text randomization and
 occluders. Labels are the axis-aligned bounds of each card's *visible* pixels in the final
 image; cards hidden more than ~70% (occluded or outside the frame) get no label.
@@ -21,6 +21,8 @@ the banner word area of that dir's looks) and the default output dir (`out:`):
 
     uv run python scripts/gen_synth.py --config config/synth_vengeance.yaml --count 40 \
         --out out/synth_vengeance_sample                     # With a Vengeance
+    uv run python scripts/gen_synth.py --config config/synth_skyjo.yaml --count 40 \
+        --out out/synth_skyjo_sample                         # Skyjo (grid layout)
 """
 
 from __future__ import annotations
@@ -565,7 +567,58 @@ def layout_large(rng, cfg, aspect, w, h):
     return cards
 
 
-LAYOUTS = {"row": layout_row, "scattered": layout_scattered, "pile": layout_pile, "large": layout_large}
+def make_grid(rng, c, aspect, center, theta, card_w):
+    """A Skyjo grid: rows x columns of cards around `center`, turned by `theta`. Whole columns may
+    be cleared (their gap closed up or left open), single cards may be missing or face down."""
+    ch = card_w / aspect
+    n_rows, n_cols = RI(rng, c["n_rows"]), RI(rng, c["n_cols"])
+    cols = [j for j in range(n_cols) if rng.random() >= c["p_cleared"]] or [int(rng.integers(n_cols))]
+    if rng.random() < c["p_close_gap"]:
+        cols = list(range(len(cols)))  # the remaining columns pushed together
+    gx, gy = U(rng, c["gap"]), U(rng, c["gap"])
+    rot = R(theta)
+    cards = []
+    for i in range(n_rows):
+        for j in cols:
+            if rng.random() < c["p_missing"]:
+                continue
+            local = np.array([(j - (n_cols - 1) / 2) * card_w * (1 + gx), (i - (n_rows - 1) / 2) * ch * (1 + gy)])
+            local += rng.uniform(-1, 1, 2) * c["offset_jitter"] * card_w
+            p = center + apply_h(rot, [local])[0]
+            ang = theta + rng.uniform(-c["rot_jitter"], c["rot_jitter"]) + (180 if rng.random() < 0.5 else 0)
+            cls = "back" if rng.random() < c["p_back"] else sample_class(rng)
+            cards.append([cls, p[0], p[1], card_w, ang])
+    rng.shuffle(cards)  # which neighbour lies on top where they touch
+    return cards
+
+
+def layout_grid(rng, cfg, aspect, w, h):
+    """Skyjo: one player's grid (3 x 4, some columns cleared) roughly centred, sometimes a
+    neighbour's grid partly in view at an edge, a face-down deck and a face-up discard pile."""
+    c = cfg["grid"]
+    card_w = U(rng, c["card_w"]) * min(w, h)
+    theta = rng.uniform(0, 360)
+    center = np.array([w / 2, h / 2]) + rng.uniform(-1, 1, 2) * c["center_jitter"] * np.array([w, h])
+    cards = make_grid(rng, c, aspect, center, theta, card_w)
+    if rng.random() < c["p_neighbour"]:
+        # Beside the grid (left / right / above / below it), far enough that the two don't overlap.
+        side = rng.integers(4)
+        span = np.array([4 * card_w, 3 * card_w / aspect]) * 1.1
+        local = np.array([[1, 0], [-1, 0], [0, 1], [0, -1]][side], np.float64)
+        dist = float(np.dot(np.abs(local), span)) + U(rng, c["neighbour_gap"]) * card_w
+        nc = center + apply_h(R(theta), [local * dist])[0]
+        th2 = theta + rng.uniform(-c["neighbour_angle"], c["neighbour_angle"])
+        cards = make_grid(rng, c, aspect, nc, th2, card_w * U(rng, c["neighbour_scale"])) + cards
+    if rng.random() < c["p_piles"]:
+        d = cfg["deck"]
+        cards = make_deck(rng, d, aspect, w, h, card_w, avoid=center) + cards
+        p = np.array([rng.uniform(0.05, 0.95) * w, rng.uniform(0.05, 0.95) * h])
+        cards = [[sample_class(rng), p[0], p[1], card_w * U(rng, d["scale"]), rng.uniform(0, 360)]] + cards
+    return cards
+
+
+LAYOUTS = {"row": layout_row, "scattered": layout_scattered, "pile": layout_pile, "large": layout_large,
+           "grid": layout_grid}
 
 
 # ---------------------------------------------------------------- rendering helpers

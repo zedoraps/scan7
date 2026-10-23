@@ -94,13 +94,21 @@ def rel(p: Path) -> str:
 # ---------------------------------------------------------------- detection
 
 
-def card_mask(img: np.ndarray, chroma: float | None = None) -> np.ndarray:
+def card_mask(img: np.ndarray, chroma: float | None = None, white_edge: float | None = None) -> np.ndarray:
     """Binary mask (convex) of the bright card on the dark mat. `chroma`: also count pixels whose
     Lab chroma exceeds it as card (for dark but colourful cards, e.g. the navy Vengeance back,
-    whose edge is as dark as the grey mat; the mat itself has chroma <= ~6)."""
-    v = cv2.cvtColor(img, cv2.COLOR_BGR2HSV)[..., 2]
-    v = cv2.GaussianBlur(v, (0, 0), 3)
-    _, m = cv2.threshold(v, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
+    whose edge is as dark as the grey mat; the mat itself has chroma <= ~6). `white_edge`: the
+    card is found by its white border instead (bright pixels with Lab chroma below it), for photos
+    on a light, colourful ground such as wood, where brightness alone takes the whole frame."""
+    if white_edge:
+        lab = cv2.cvtColor(cv2.GaussianBlur(img, (0, 0), 3), cv2.COLOR_BGR2LAB).astype(np.float32)
+        white = (np.hypot(lab[..., 1] - 128, lab[..., 2] - 128) < white_edge) & (lab[..., 0] > 150)
+        m = white.astype(np.uint8) * 255
+        m = cv2.morphologyEx(m, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (7, 7)))
+    else:
+        v = cv2.cvtColor(img, cv2.COLOR_BGR2HSV)[..., 2]
+        v = cv2.GaussianBlur(v, (0, 0), 3)
+        _, m = cv2.threshold(v, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
     if chroma:
         lab = cv2.cvtColor(cv2.GaussianBlur(img, (0, 0), 3), cv2.COLOR_BGR2LAB).astype(np.float32)
         m[np.hypot(lab[..., 1] - 128, lab[..., 2] - 128) > chroma] = 255
@@ -289,6 +297,7 @@ def main():
     trim = float(cfg["cutouts"]["trim_px"])
     rotations = cfg["cutouts"].get("rotate") or {}
     chroma = cfg["cutouts"].get("chroma") or {}
+    white_edge = cfg["cutouts"].get("white_edge") or {}
     alpha = rounded_alpha(out_w, out_h, radius)
 
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -307,7 +316,7 @@ def main():
             raise RuntimeError(f"cannot read {f}")
         scale = WORK_LONG_SIDE / max(img.shape[:2])
         small = cv2.resize(img, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
-        mask = card_mask(small, chroma.get(stem))
+        mask = card_mask(small, chroma.get(stem), white_edge.get(stem))
         corners_small = find_corners(mask)
         corners = corners_small / scale
         rot = int(rotations.get(stem, 0))

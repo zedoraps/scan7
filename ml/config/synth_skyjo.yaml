@@ -1,0 +1,73 @@
+# Synthetic data for Skyjo (scripts/gen_synth.py --config config/synth_skyjo.yaml).
+# Everything not set here comes from synth.yaml; a section set here replaces that whole section.
+base: synth.yaml
+
+cards_config: config/cards_skyjo.yaml   # class list (-2 ... 12, back)
+out: out/synth_skyjo                     # default output dir
+seed: 23
+count: 6000
+
+# Cutouts from make_cutouts.py --config config/cards_skyjo.yaml (two photo sets + the back).
+cutouts:
+  - dir: out/cutouts_skyjo
+
+variants: {}                             # one look per photo; the Flip 7 variants don't apply
+
+# Mostly a player's grid as it is scored; some loose layouts so a card alone or in a pile is
+# still found.
+layout_weights: {grid: 0.75, scattered: 0.1, pile: 0.08, large: 0.07}
+
+# One player's grid (skyjo/Skyjo.kt: 3 rows x 4 columns). Card widths relative to the card's
+# width; card_w as a fraction of min(W, H).
+grid:
+  n_rows: [3, 3]
+  n_cols: [4, 4]
+  card_w: [0.09, 0.24]        # 0.24: a full grid of 4 columns just fits the short side
+  gap: [-0.02, 0.12]          # between neighbours (negative = touching / slightly overlapping)
+  p_cleared: 0.12             # per column: three equal cards removed
+  p_close_gap: 0.5            # the remaining columns pushed together (else the gap stays)
+  p_missing: 0.03             # per card
+  p_back: 0.05                # per card: still face down (mid-round photos)
+  rot_jitter: 6.0             # degrees, per card
+  offset_jitter: 0.05         # card widths, per card
+  center_jitter: 0.12         # fraction of W/H
+  p_neighbour: 0.3            # another player's grid partly in view beside it
+  neighbour_gap: [0.3, 2.0]   # card widths between the two grids
+  neighbour_scale: [0.85, 1.15]
+  neighbour_angle: 15.0       # degrees, plus a random 180 per card anyway
+  p_piles: 0.2                # the draw deck (backs) and a face-up discard card somewhere
+
+deck:
+  n_cards: [2, 7]
+  scale: [0.8, 1.1]           # deck card width relative to the grid's card width
+  offset: [0.03, 0.2]         # card widths, sigma of each card's offset from the deck centre
+  rot: 20.0                   # degrees, per card
+
+pile:
+  n_piles: [1, 2]
+  n_cards: [3, 7]
+  card_w: [0.12, 0.28]
+  p_fan: 0.5
+  fan_step: [6, 18]
+  pile_offset: 0.35
+  p_back_pile: 0.3
+
+# Cards are often photographed in warm room light and low sun (the 2026-10-23 photos: hard
+# window-light stripes on a wooden floor).
+photo:
+  brightness: [0.65, 1.3]
+  contrast: [0.75, 1.3]
+  saturation: [0.7, 1.25]
+  temperature: [-1.0, 1.4]
+  temp_gain: 0.18
+  p_shadow: 0.45
+  shadow_strength: [0.2, 0.6]
+  p_glare: 0.25
+  p_vignette: 0.4
+  vignette: [0.15, 0.45]
+  p_defocus: 0.25
+  defocus_sigma: [0.6, 2.2]
+  p_motion: 0.15
+  motion_len: [3, 11]
+  noise_sigma: [0.0, 7.0]
+  p_chroma_noise: 0.3
