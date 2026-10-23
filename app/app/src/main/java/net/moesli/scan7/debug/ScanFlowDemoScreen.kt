@@ -38,6 +38,7 @@ import kotlinx.coroutines.withContext
 import net.moesli.scan7.detection.Box as DetectionBox
 import net.moesli.scan7.detection.Detection
 import net.moesli.scan7.detection.DetectorHolder
+import net.moesli.scan7.detection.DetectorModel
 import net.moesli.scan7.scoring.Card
 import net.moesli.scan7.scoring.CardKind
 import net.moesli.scan7.ui.components.PlayerUi
@@ -163,8 +164,8 @@ private fun demoCapture(demo: ScanDemo, photoPath: String?): DemoCapture {
     }
 }
 
-/** Decodes the photo and runs the real detector on it (detector thread). */
-internal suspend fun photoCapture(context: Context, path: String): ScanCapture {
+/** Decodes the photo and runs the real detector ([model]: the game's) on it (detector thread). */
+internal suspend fun photoCapture(context: Context, path: String, model: DetectorModel = DetectorModel.FLIP7): ScanCapture {
     // A missing / unreadable photo (debug hooks) gives an empty capture with the error, not a crash.
     val decoded = withContext(Dispatchers.IO) { runCatching { decodeUpright(context, Uri.fromFile(File(path))) } }
     val bitmap = decoded.getOrElse { e ->
@@ -176,7 +177,7 @@ internal suspend fun photoCapture(context: Context, path: String): ScanCapture {
             meta = CaptureMeta(origin = "photo", backend = null, threshold = null),
         )
     }
-    val detector = DetectorHolder.get(context)
+    val detector = DetectorHolder.get(context, model)
     val result = detector.mapCatching { d -> withContext(DetectorHolder.dispatcher) { d.detect(bitmap) } }
     return ScanCapture(
         bitmap = bitmap,
@@ -186,6 +187,7 @@ internal suspend fun photoCapture(context: Context, path: String): ScanCapture {
             origin = "photo",
             backend = result.getOrNull()?.backend,
             threshold = detector.getOrNull()?.confidenceThreshold,
+            model = model,
         ),
     )
 }

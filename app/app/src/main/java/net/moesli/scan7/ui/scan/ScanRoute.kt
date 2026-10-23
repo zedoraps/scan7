@@ -26,11 +26,12 @@ import kotlinx.coroutines.withTimeoutOrNull
 import net.moesli.scan7.data.AppGraph
 import net.moesli.scan7.data.GameRepository
 import net.moesli.scan7.data.outlivingUi
+import net.moesli.scan7.detection.DetectorModel
+import net.moesli.scan7.detection.detectorModel
 import net.moesli.scan7.game.GameState
 import androidx.compose.runtime.key
 import net.moesli.scan7.skyjo.toConfirmedCards
 import net.moesli.scan7.skyjo.skyjoCardsOf
-import net.moesli.scan7.game.ResultSource
 import net.moesli.scan7.game.GameKind
 import net.moesli.scan7.game.deck
 import net.moesli.scan7.scoring.Deck
@@ -78,7 +79,7 @@ fun ScanRoute(
     onLeave: () -> Unit,
     modifier: Modifier = Modifier,
     repository: GameRepository = AppGraph.repository(LocalContext.current),
-    debugCapture: (suspend (Context) -> ScanCapture)? = null,
+    debugCapture: (suspend (Context, DetectorModel) -> ScanCapture)? = null,
     bustToast: BustToastState? = null,
 ) {
     val snapshot by remember(gameId) { repository.observeGame(gameId) }.collectAsStateWithLifecycle(initialValue = null)
@@ -95,8 +96,9 @@ fun ScanRoute(
     val index = state?.everyoneIds?.indexOf(playerId) ?: -1
     val camera = start == ScanStart.CAMERA || start == ScanStart.NEXT
     val context = LocalContext.current
-    val capture by produceState<ScanCapture?>(null, debugCapture, playerId) {
-        if (camera && debugCapture != null) value = debugCapture(context)
+    val capture by produceState<ScanCapture?>(null, debugCapture, playerId, state?.kind) {
+        val kind = state?.kind
+        if (camera && debugCapture != null && kind != null) value = debugCapture(context, kind.detectorModel)
     }
     if (snap == null || state == null || index < 0 || stored == LOADING || storedEntry == LOADING || (camera && debugCapture != null && capture == null)) {
         Box(modifier.fillMaxSize().background(Scan7Theme.colors.ground))
@@ -140,16 +142,22 @@ fun ScanRoute(
         }
     }
     if (state.kind == GameKind.SKYJO) {
-        // No Skyjo detector yet: every scan / edit is the card entry (prefilled when editing).
+        // Camera with the Skyjo detector (when this build bundles it), else the tap-per-card entry
+        // (also for Edit, prefilled with the stored cards).
         val cards = remember(playerId, roundNumber) {
             if (start == ScanStart.EDIT) skyjoCardsOf(state.result(playerId, roundNumber).cards) else emptyList()
         }
+        val withCamera = camera && remember { DetectorModel.SKYJO.isBundled(context) }
         key(playerId) {
-            SkyjoEntryStep(
+            SkyjoScanFlow(
                 player = player,
+                camera = withCamera,
                 start = cards,
-                onSave = { entered ->
-                    save("saving the cards", { scoreCards(gameId, playerId, entered.toConfirmedCards(), ResultSource.MANUAL, roundNumber) }) {
+                mode = if (start == ScanStart.NEXT) ScanMode.ScanNext else ScanMode.Normal,
+                roundNumber = roundNumber,
+                initialCapture = capture,
+                onSave = { entered, source ->
+                    save("saving the cards", { scoreCards(gameId, playerId, entered.toConfirmedCards(), source, roundNumber) }) {
                         onSaved(it, choice, entry)
                     }
                 },
@@ -157,6 +165,7 @@ fun ScanRoute(
                     save("saving the total", { scorePoints(gameId, playerId, points, roundNumber) }) { onSaved(it, choice, entry) }
                 },
                 onCancel = onLeave,
+                onBackToTable = onLeave,
                 modifier = modifier,
                 afterScan = afterScan,
             )

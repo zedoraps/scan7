@@ -62,7 +62,9 @@ import net.moesli.scan7.detection.Box as DetectionBox
 import net.moesli.scan7.detection.Detection
 import net.moesli.scan7.detection.DisplayMapping
 import net.moesli.scan7.detection.TrackedDetection
+import net.moesli.scan7.game.GameCard
 import net.moesli.scan7.scoring.Card
+import net.moesli.scan7.skyjo.SkyjoCard
 import net.moesli.scan7.scoring.CardKind
 import net.moesli.scan7.ui.components.FitText
 import net.moesli.scan7.ui.components.PlayerUi
@@ -265,7 +267,19 @@ enum class BoxLook { Scoring, Duplicate, Ignored, Excluded }
  * review toggles exclusion by it).
  */
 @Immutable
-data class ScanBox(val card: Card, val box: DetectionBox, val look: BoxLook, val alpha: Float = 1f, val index: Int = -1)
+data class ScanBox(val card: GameCard, val box: DetectionBox, val look: BoxLook, val alpha: Float = 1f, val index: Int = -1)
+
+/** A detection label as the game's card, `null` = unknown (dropped). */
+typealias CardOfLabel = (String) -> GameCard?
+
+/** Flip 7 and With a Vengeance (one [Card] enum). */
+val Flip7Labels: CardOfLabel = Card::fromLabel
+
+/** Skyjo: its values, and the face-down `back` as [Card.BACK] (shown like any back: never scored). */
+val SkyjoLabels: CardOfLabel = { label -> SkyjoCard.fromLabel(label) ?: Card.BACK.takeIf { it.label == label } }
+
+/** Whether a detected card counts: Flip 7 numbers and modifiers ([isScoring]), every Skyjo value. */
+val GameCard.scoresInScan: Boolean get() = this !is Card || isScoring
 
 /** Detections with a known card label (unknown labels are dropped). */
 fun List<Detection>.toCards(): List<Pair<Card, DetectionBox>> =
@@ -280,14 +294,16 @@ fun scanBoxes(
     markDuplicates: Boolean,
     alphas: List<Float>? = null,
     excluded: Set<Int> = emptySet(),
+    cardOf: CardOfLabel = Flip7Labels,
 ): List<ScanBox> {
-    val cards = detections.mapIndexedNotNull { i, d -> Card.fromLabel(d.label)?.let { ScanBox(it, d.box, BoxLook.Scoring, alphas?.getOrNull(i) ?: 1f, i) } }
-    val dups = if (markDuplicates) bustDuplicates(cards.filter { it.index !in excluded }.map { it.card }) else emptyMap()
+    val cards = detections.mapIndexedNotNull { i, d -> cardOf(d.label)?.let { ScanBox(it, d.box, BoxLook.Scoring, alphas?.getOrNull(i) ?: 1f, i) } }
+    val dups = if (markDuplicates) bustDuplicates(cards.filter { it.index !in excluded }.mapNotNull { it.card as? Card }) else emptyMap()
     return cards.map { b ->
+        val card = b.card
         val look = when {
             b.index in excluded -> BoxLook.Excluded
-            !b.card.isScoring -> BoxLook.Ignored
-            isDuplicate(b.card, dups) -> BoxLook.Duplicate
+            !card.scoresInScan -> BoxLook.Ignored
+            card is Card && isDuplicate(card, dups) -> BoxLook.Duplicate
             else -> BoxLook.Scoring
         }
         b.copy(look = look)
@@ -295,8 +311,8 @@ fun scanBoxes(
 }
 
 /** Live overlay boxes from the smoothed tracks, fading while a track is missed. */
-fun trackBoxes(tracks: List<TrackedDetection>): List<ScanBox> =
-    scanBoxes(tracks.map { it.detection }, markDuplicates = false, alphas = tracks.map { it.alpha })
+fun trackBoxes(tracks: List<TrackedDetection>, cardOf: CardOfLabel = Flip7Labels): List<ScanBox> =
+    scanBoxes(tracks.map { it.detection }, markDuplicates = false, alphas = tracks.map { it.alpha }, cardOf = cardOf)
 
 /**
  * Draws [boxes] on an image of [imageWidth]×[imageHeight] shown in the same bounds, cropped
@@ -325,7 +341,10 @@ internal fun ScanBoxesOverlay(
     // Tag texts resolved once per locale (not per frame).
     val resources = LocalResources.current
     val excludedTag = stringResource(R.string.box_excluded)
-    val labels = remember(resources, excludedTag) { Card.entries.associateWith { it.chipLabel().resolve(resources) } }
+    val labels = remember(resources, excludedTag) {
+        Card.entries.associate { c -> Pair<GameCard, String>(c, c.chipLabel().resolve(resources)) } +
+            SkyjoCard.entries.associate { c -> Pair<GameCard, String>(c, c.value.toString()) }
+    }
     Canvas(modifier) {
         if (imageWidth <= 0 || imageHeight <= 0) return@Canvas
         val mapping = DisplayMapping.of(imageWidth, imageHeight, size.width, size.height, crop, biasY = verticalBias)
@@ -425,7 +444,7 @@ private fun DrawScope.drawScanBoxItem(
     s: BoxDrawStyles,
     colors: Scan7Colors,
     measurer: TextMeasurer,
-    labels: Map<Card, String>,
+    labels: Map<GameCard, String>,
     excludedTag: String,
     tag: Boolean,
 ) {

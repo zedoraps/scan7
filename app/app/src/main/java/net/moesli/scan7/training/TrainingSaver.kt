@@ -44,6 +44,16 @@ object TrainingSaver {
 
     /** Builds the sample for [capture], optionally with the confirmed [outcome]. */
     fun sample(context: Context, capture: ScanCapture, outcome: ScanOutcome?, now: Long = System.currentTimeMillis()): TrainingSample =
+        sample(context, capture, outcome?.toTrainingOutcome(capture), outcome?.excluded.orEmpty(), now)
+
+    /** The same with an outcome already in training form ([excluded]: detections left out on the review). */
+    fun sample(
+        context: Context,
+        capture: ScanCapture,
+        outcome: TrainingOutcome?,
+        excluded: Set<Int>,
+        now: Long = System.currentTimeMillis(),
+    ): TrainingSample =
         TrainingSample(
             timestampMillis = now,
             appVersion = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
@@ -56,9 +66,9 @@ object TrainingSaver {
             threshold = capture.meta.threshold,
             origin = capture.meta.origin,
             detections = capture.detections,
-            outcome = outcome?.toTrainingOutcome(capture),
+            outcome = outcome,
             capture = capture.meta.choice,
-            excludedDetections = outcome?.excluded.orEmpty(),
+            excludedDetections = excluded,
             autoExcludedDetections = capture.autoExcluded,
         )
 
@@ -78,10 +88,14 @@ object TrainingSaver {
      * [saveCapture], awaited) only its JSON is rewritten, so the image isn't stored twice;
      * without it (or if that save failed) image and JSON are saved now.
      */
-    fun saveOutcome(context: Context, capture: ScanCapture, outcome: ScanOutcome, saved: Deferred<SavedSample?>?) {
+    fun saveOutcome(context: Context, capture: ScanCapture, outcome: ScanOutcome, saved: Deferred<SavedSample?>?) =
+        saveOutcome(context, capture, outcome.toTrainingOutcome(capture), outcome.excluded, saved)
+
+    /** [saveOutcome] for a game without [ScanOutcome] (Skyjo): the outcome in training form. */
+    fun saveOutcome(context: Context, capture: ScanCapture, outcome: TrainingOutcome, excluded: Set<Int>, saved: Deferred<SavedSample?>?) {
         if (!isTrainingOrigin(capture.meta.origin)) return
         val app = context.applicationContext
-        val sample = sample(app, capture, outcome)
+        val sample = sample(app, capture, outcome, excluded)
         scope.launch {
             runCatching {
                 val existing = saved?.await()

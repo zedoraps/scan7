@@ -116,6 +116,7 @@ internal fun ScanCameraStep(
     onUndoBust: (String) -> Unit = {},
     bustOverlay: String? = null,
     onUndoBustOverlay: () -> Unit = {},
+    cardOf: CardOfLabel = Flip7Labels,
 ) {
     val colors = Scan7Theme.colors
     val permission = rememberCameraPermission()
@@ -135,7 +136,7 @@ internal fun ScanCameraStep(
     val busting = bustOverlay != null
     // Only the cards of the scanned row count (a neighbour's cards at the edge are left out, as on the review).
     val seen = stats?.let { s -> rowKept(s.tracks.map { it.detection }, s.uprightWidth, s.uprightHeight) }
-        ?.toCards()?.count { it.first.isScoring } ?: 0
+        ?.count { cardOf(it.label)?.scoresInScan == true } ?: 0
     val canShoot = permission.granted && stats != null && stats?.error == null && !capturing && !busting
 
     Box(modifier = modifier.fillMaxSize()) {
@@ -157,7 +158,7 @@ internal fun ScanCameraStep(
                         analyzer = analyzer,
                         overlay = { s ->
                             ScanBoxesOverlay(
-                                boxes = trackBoxes(s.tracks),
+                                boxes = trackBoxes(s.tracks, cardOf),
                                 imageWidth = s.uprightWidth,
                                 imageHeight = s.uprightHeight,
                                 crop = false,

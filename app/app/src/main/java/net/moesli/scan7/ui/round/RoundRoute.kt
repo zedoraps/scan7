@@ -1,6 +1,6 @@
 package net.moesli.scan7.ui.round
 
-import net.moesli.scan7.detection.DetectorModel
+import net.moesli.scan7.detection.detectorModel
 import net.moesli.scan7.share.RadioRole
 import net.moesli.scan7.ui.share.OnReturnFromSettings
 import net.moesli.scan7.ui.share.RadioPanel
@@ -33,7 +33,6 @@ import net.moesli.scan7.data.GameRepository
 import net.moesli.scan7.data.GameSnapshot
 import net.moesli.scan7.data.outlivingUi
 import net.moesli.scan7.game.EnderPenalty
-import net.moesli.scan7.game.deck
 import net.moesli.scan7.game.ScanDirection
 import net.moesli.scan7.game.TablePosition
 import net.moesli.scan7.ui.components.LocalBustAllowed
@@ -421,7 +420,7 @@ fun RoundRoute(
     // Games without a detector (Skyjo), or whose model this build lacks, always type their cards in.
     val context = LocalContext.current
     val kind = snapshot?.state?.kind
-    val canScan = remember(kind) { kind == null || kind.rules.hasDetector && kind.deck?.let { DetectorModel.of(it).isBundled(context) } != false }
+    val canScan = remember(kind) { kind == null || kind.rules.hasDetector && kind.detectorModel.isBundled(context) }
     val entry = if (canScan) EntryMode.fromSetting(entrySetting) else EntryMode.TYPE
     val flags = rememberSaveable(saver = RoundFlags.Saver) { RoundFlags() }
     val scope = rememberCoroutineScope()

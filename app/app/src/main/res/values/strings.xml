@@ -254,6 +254,12 @@
         <item quantity="one">%1$d of %2$d cards</item>
         <item quantity="other">%1$d of %2$d cards</item>
     </plurals>
+    <string name="skyjo_review_no_cards_hint">Hold the phone over the whole grid, with enough light, and try again.</string>
+    <string name="skyjo_review_over_limit">More than %1$d cards: leave out the cards that aren\'t this player\'s</string>
+    <plurals name="skyjo_review_face_down">
+        <item quantity="one">%1$d card is still face down: turn it over and retake, or Fix</item>
+        <item quantity="other">%1$d cards are still face down: turn them over and retake, or Fix</item>
+    </plurals>
     <string name="skyjo_total_only">Total only</string>
     <string name="skyjo_total_title">Round points for %1$s</string>
     <string name="skyjo_total_field">Round points</string>

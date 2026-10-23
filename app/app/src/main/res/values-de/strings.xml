@@ -239,6 +239,12 @@
         <item quantity="one">%1$d von %2$d Karten</item>
         <item quantity="other">%1$d von %2$d Karten</item>
     </plurals>
+    <string name="skyjo_review_no_cards_hint">Halt das Handy über die ganze Auslage, mit genug Licht, und versuch es noch mal.</string>
+    <string name="skyjo_review_over_limit">Mehr als %1$d Karten: lass die Karten weg, die nicht zu dieser Auslage gehören</string>
+    <plurals name="skyjo_review_face_down">
+        <item quantity="one">%1$d Karte liegt noch verdeckt: umdrehen und neues Foto, oder Ändern</item>
+        <item quantity="other">%1$d Karten liegen noch verdeckt: umdrehen und neues Foto, oder Ändern</item>
+    </plurals>
     <string name="skyjo_total_only">Nur Summe</string>
     <string name="skyjo_total_title">Rundenpunkte für %1$s</string>
     <string name="skyjo_total_field">Rundenpunkte</string>

@@ -34,6 +34,7 @@ import net.moesli.scan7.debug.AvatarGalleryScreen
 import net.moesli.scan7.debug.DebugHomeScreen
 import net.moesli.scan7.debug.MultiplayerDemoScreen
 import net.moesli.scan7.debug.PhotoDetectScreen
+import net.moesli.scan7.detection.DetectorModel
 import net.moesli.scan7.debug.ScanDemoLaunch
 import net.moesli.scan7.debug.ScanFlowDemoScreen
 import net.moesli.scan7.debug.rememberDebugHomeState
@@ -118,7 +119,7 @@ class DebugLaunch(
     val photo: Uri? = null,
     val scanDemo: ScanDemoLaunch? = null,
     /** Camera scans in the real game flow start in Review on this photo (real detector). */
-    val gamePhotoCapture: (suspend (Context) -> ScanCapture)? = null,
+    val gamePhotoCapture: (suspend (Context, DetectorModel) -> ScanCapture)? = null,
     /** Stack to open after `debug_seed` seeded the database (debug/DebugSeed.kt). */
     val seededStack: List<Route>? = null,
 )

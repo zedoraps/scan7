@@ -82,7 +82,7 @@ class MainActivity : ComponentActivity() {
         val debug = DebugLaunch(
             photo = debugPhoto,
             scanDemo = scanDemo,
-            gamePhotoCapture = gamePhoto?.let { path -> { context -> photoCapture(context, path) } },
+            gamePhotoCapture = gamePhoto?.let { path -> { context, model -> photoCapture(context, path, model) } },
         )
         // Seed only on a fresh start (not on recreation: the saved back stack wins then).
         val seedNow = seed?.takeIf { savedInstanceState == null }

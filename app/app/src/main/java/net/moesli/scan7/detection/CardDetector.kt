@@ -18,6 +18,7 @@ import java.util.concurrent.Executors
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.withContext
+import net.moesli.scan7.game.GameKind
 import net.moesli.scan7.scoring.Deck
 
 private const val TAG = "CardDetector"
@@ -28,11 +29,13 @@ const val MODEL_VERSION_ASSET = "model_version.txt"
 
 /**
  * A bundled detector model and its assets: Flip 7's at the assets root, every other game's in its
- * own folder (ml/scripts/export.py --asset-dir). Each game's labels are its [Deck]'s card labels.
+ * own folder (ml/scripts/export.py --asset-dir). Each game's labels are its [Deck]'s card labels
+ * (Skyjo: [net.moesli.scan7.skyjo.SkyjoCard] labels and `back`).
  */
 enum class DetectorModel(dir: String) {
     FLIP7(""),
     VENGEANCE("vengeance/"),
+    SKYJO("skyjo/"),
     ;
 
     val modelAsset = dir + MODEL_ASSET
@@ -50,6 +53,14 @@ enum class DetectorModel(dir: String) {
         }
     }
 }
+
+/** The game's detector model. */
+val GameKind.detectorModel: DetectorModel
+    get() = when (this) {
+        GameKind.FLIP7 -> DetectorModel.FLIP7
+        GameKind.VENGEANCE -> DetectorModel.VENGEANCE
+        GameKind.SKYJO -> DetectorModel.SKYJO
+    }
 
 /** Model input edge in px; must match the export (ml/scripts/export.py --imgsz). */
 const val MODEL_INPUT_SIZE = 800

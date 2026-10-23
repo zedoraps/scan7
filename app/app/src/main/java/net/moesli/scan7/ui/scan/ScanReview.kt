@@ -136,7 +136,7 @@ data class CaptureMeta(
  */
 
 /** Review / manual panel header avatar (40 dp tall card). */
-private val ReviewAvatar = avatarSizeForHeight(40.dp)
+internal val ReviewAvatar = avatarSizeForHeight(40.dp)
 
 @Composable
 internal fun ScanReviewStep(
@@ -161,68 +161,100 @@ internal fun ScanReviewStep(
     val included = remember(capture, excluded) { includedCards(detected, excluded) }
     val overLimit = reviewOverNumberLimit(detected, excluded)
     val confirm = { if (!overLimit) onConfirm(reviewOutcome(detected, excluded)) }
-    val minTouchPx = with(LocalDensity.current) { Scan7Spacing.minTouch.toPx() }
-    val toggle by rememberUpdatedState(onToggleExclude)
-    val currentBoxes by rememberUpdatedState(boxes)
-
-    // Landscape on a large screen (Android 16+ ignores the portrait lock at sw >= 600 dp): photo
-    // left, panel right at phone width, instead of a small photo strip above a wide panel.
-    BoxWithConstraints(modifier = modifier.fillMaxSize().background(colors.ground)) {
-        val sideBySide = maxWidth > maxHeight && maxWidth >= SideBySideMinWidth
-        val maxPanelHeight = maxHeight * MAX_PANEL_HEIGHT_FRACTION
-        val photo: @Composable (Modifier) -> Unit = { photoModifier ->
-            Box(modifier = photoModifier) {
-                Image(
-                    bitmap = remember(capture) { capture.bitmap.asImageBitmap() },
-                    contentDescription = stringResource(R.string.review_photo, player.name),
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier.fillMaxSize(),
-                )
-                // Dim the photo so boxes and labels read better (more on bust: the panel is the message).
-                Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = if (bust) 0.45f else 0.2f)))
-                ScanBoxesOverlay(
-                    boxes = boxes,
-                    imageWidth = capture.bitmap.width,
-                    imageHeight = capture.bitmap.height,
-                    crop = false,
-                    // No tag under the back button (top-left: status bar + margin + 48 dp button).
-                    keepClear = DpSize(
-                        Scan7Spacing.screenMargin + Scan7Spacing.minTouch + Scan7Spacing.xs,
-                        with(LocalDensity.current) { WindowInsets.statusBars.getTop(this).toDp() } +
-                            Scan7Spacing.screenMargin + Scan7Spacing.minTouch + Scan7Spacing.xs,
-                    ),
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .pointerInput(capture) {
-                            // Tap a box: leave that card out / include it again (smallest box wins).
-                            detectTapGestures { tap ->
-                                val mapping = DisplayMapping.of(
-                                    capture.bitmap.width, capture.bitmap.height, size.width.toFloat(), size.height.toFloat(), crop = false,
-                                )
-                                val hits = currentBoxes.map { b ->
-                                    val v = mapping.toView(b.box)
-                                    HitBox(b.index, v.left, v.top, v.right, v.bottom)
-                                }
-                                pickBox(hits, tap.x, tap.y, minTouchPx)?.let(toggle)
-                            }
-                        },
-                )
-                IconButton(
-                    onClick = onRetake,
-                    contentDescription = stringResource(R.string.review_back_to_camera),
-                    modifier = Modifier
-                        .windowInsetsPadding(WindowInsets.statusBars)
-                        .padding(Scan7Spacing.screenMargin),
-                ) { BackIcon(colors.text) }
-            }
-        }
-        val panel: @Composable () -> Unit = {
+    ReviewScaffold(
+        modifier = modifier,
+        photo = { photoModifier ->
+            // Dim the photo so boxes and labels read better (more on bust: the panel is the message).
+            ReviewPhoto(player, capture, boxes, dim = if (bust) 0.45f else 0.2f, onRetake, onToggleExclude, photoModifier)
+        },
+        panel = {
             when (variant) {
                 ReviewVariant.Scored, ReviewVariant.Bust ->
                     ResultPanel(player, included, chips, roundNumber, bust, overLimit, onRetake, onFix, confirm, onToggleExclude, afterScan)
                 ReviewVariant.Empty -> EmptyPanel(player, capture.error, onRetake, onEnterManually)
             }
-        }
+        },
+    )
+}
+
+/**
+ * The frozen frame of [capture] with [boxes], dimmed by [dim], and the ← (Retake) button. Tapping a
+ * box leaves that card out / includes it again ([onToggleExclude], the smallest box under the tap).
+ */
+@Composable
+internal fun ReviewPhoto(
+    player: PlayerUi,
+    capture: ScanCapture,
+    boxes: List<ScanBox>,
+    dim: Float,
+    onRetake: () -> Unit,
+    onToggleExclude: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = Scan7Theme.colors
+    val minTouchPx = with(LocalDensity.current) { Scan7Spacing.minTouch.toPx() }
+    val toggle by rememberUpdatedState(onToggleExclude)
+    val currentBoxes by rememberUpdatedState(boxes)
+    Box(modifier = modifier) {
+        Image(
+            bitmap = remember(capture) { capture.bitmap.asImageBitmap() },
+            contentDescription = stringResource(R.string.review_photo, player.name),
+            contentScale = ContentScale.Fit,
+            modifier = Modifier.fillMaxSize(),
+        )
+        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = dim)))
+        ScanBoxesOverlay(
+            boxes = boxes,
+            imageWidth = capture.bitmap.width,
+            imageHeight = capture.bitmap.height,
+            crop = false,
+            // No tag under the back button (top-left: status bar + margin + 48 dp button).
+            keepClear = DpSize(
+                Scan7Spacing.screenMargin + Scan7Spacing.minTouch + Scan7Spacing.xs,
+                with(LocalDensity.current) { WindowInsets.statusBars.getTop(this).toDp() } +
+                    Scan7Spacing.screenMargin + Scan7Spacing.minTouch + Scan7Spacing.xs,
+            ),
+            modifier = Modifier
+                .fillMaxSize()
+                .pointerInput(capture) {
+                    // Tap a box: leave that card out / include it again (smallest box wins).
+                    detectTapGestures { tap ->
+                        val mapping = DisplayMapping.of(
+                            capture.bitmap.width, capture.bitmap.height, size.width.toFloat(), size.height.toFloat(), crop = false,
+                        )
+                        val hits = currentBoxes.map { b ->
+                            val v = mapping.toView(b.box)
+                            HitBox(b.index, v.left, v.top, v.right, v.bottom)
+                        }
+                        pickBox(hits, tap.x, tap.y, minTouchPx)?.let(toggle)
+                    }
+                },
+        )
+        IconButton(
+            onClick = onRetake,
+            contentDescription = stringResource(R.string.review_back_to_camera),
+            modifier = Modifier
+                .windowInsetsPadding(WindowInsets.statusBars)
+                .padding(Scan7Spacing.screenMargin),
+        ) { BackIcon(colors.text) }
+    }
+}
+
+/**
+ * Review layout: [photo] above the [panel] (a sheet at most [MAX_PANEL_HEIGHT_FRACTION] of the
+ * height, scrolling), or side by side in a wide landscape window (Android 16+ ignores the portrait
+ * lock at sw >= 600 dp): photo left, panel right at phone width.
+ */
+@Composable
+internal fun ReviewScaffold(
+    modifier: Modifier,
+    photo: @Composable (Modifier) -> Unit,
+    panel: @Composable () -> Unit,
+) {
+    val colors = Scan7Theme.colors
+    BoxWithConstraints(modifier = modifier.fillMaxSize().background(colors.ground)) {
+        val sideBySide = maxWidth > maxHeight && maxWidth >= SideBySideMinWidth
+        val maxPanelHeight = maxHeight * MAX_PANEL_HEIGHT_FRACTION
         if (sideBySide) {
             Row(modifier = Modifier.fillMaxSize()) {
                 photo(Modifier.weight(1f).fillMaxHeight())
@@ -310,10 +342,10 @@ private fun ResultPanel(
 }
 
 /** Height of the review's status slot (bust band / header + status line). */
-private val StatusSlotHeight = 112.dp
+internal val StatusSlotHeight = 112.dp
 
 /** Height of the status line inside the slot (7-card warning, Second Chance, duplicates). */
-private val StatusLineHeight = 40.dp
+internal val StatusLineHeight = 40.dp
 
 /** Height of the line under the slot (breakdown, or the struck-through points of a bust). */
 private val PointsLineHeight = 44.dp
@@ -450,7 +482,7 @@ private fun NumberLimitWarning(color: Color) {
 }
 
 @Composable
-private fun EmptyPanel(player: PlayerUi, error: String?, onRetake: () -> Unit, onEnterManually: () -> Unit) {
+internal fun EmptyPanel(player: PlayerUi, error: String?, onRetake: () -> Unit, onEnterManually: () -> Unit, hint: String? = null) {
     val colors = Scan7Theme.colors
     PanelContent {
         Row(horizontalArrangement = Arrangement.spacedBy(Scan7Spacing.m), verticalAlignment = Alignment.CenterVertically) {
@@ -466,7 +498,7 @@ private fun EmptyPanel(player: PlayerUi, error: String?, onRetake: () -> Unit, o
             )
             Text(
                 text = error?.let { stringResource(R.string.review_detector_failed, it) }
-                    ?: stringResource(R.string.review_no_cards_hint),
+                    ?: hint ?: stringResource(R.string.review_no_cards_hint),
                 color = colors.textMuted,
                 style = Scan7Type.text13,
             )
@@ -479,7 +511,7 @@ private fun EmptyPanel(player: PlayerUi, error: String?, onRetake: () -> Unit, o
 }
 
 @Composable
-private fun PanelContent(content: @Composable ColumnScope.() -> Unit) {
+internal fun PanelContent(content: @Composable ColumnScope.() -> Unit) {
     Column(
         verticalArrangement = Arrangement.spacedBy(Scan7Spacing.l),
         modifier = Modifier
@@ -599,7 +631,7 @@ private fun Flip7Badge(bonus: Int) {
 
 /** Retake: 64 dp square outline button with the circular-arrow icon. */
 @Composable
-private fun RetakeButton(onClick: () -> Unit) {
+internal fun RetakeButton(onClick: () -> Unit) {
     val colors = Scan7Theme.colors
     val shape = RoundedCornerShape(Scan7Radii.button)
     val description = stringResource(R.string.review_retake)
