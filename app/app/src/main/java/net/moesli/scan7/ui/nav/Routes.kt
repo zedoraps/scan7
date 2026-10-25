@@ -89,6 +89,10 @@ sealed interface Route : NavKey {
     @Serializable
     data class Round(val gameId: Long) : Route
 
+    /** Round menu (the round screen's ⋮): a page over [Round] of the same game. */
+    @Serializable
+    data class RoundMenu(val gameId: Long) : Route
+
     /** Round menu → Players: pick who plays on (step 1), then Seats (step 2), back to the round. */
     @Serializable
     data class GamePlayers(val gameId: Long) : Route

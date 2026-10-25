@@ -3,6 +3,7 @@ package net.moesli.scan7.ui.flow
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.test.espresso.Espresso
@@ -11,15 +12,47 @@ import kotlinx.coroutines.flow.first
 import net.moesli.scan7.R
 import net.moesli.scan7.ui.nav.EntryMode
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** Round menu settings and changing the players during a game. */
+/** The round menu page: its settings, the items that go back to the round, and changing the players during a game. */
 @RunWith(AndroidJUnit4::class)
 class RoundMenuFlowTest : FlowTest() {
-    private fun openMenu() {
+    private fun openMenu(round: Int = 1) {
         click(hasContentDescription(str(R.string.action_menu)))
+        // A page of its own: header "Round N" with ←.
+        waitFor(hasText(str(R.string.round_number, round)) and isHeading())
         waitForText(str(R.string.scoreboard_title))
+    }
+
+    @Test
+    fun menuPage_backReturns_rearrangeOpensArrangeMode_endGameConfirms() {
+        val (gameId, ids) = seedGame()
+        io { scorePoints(gameId, ids[0], 50) }
+        launchRound()
+        waitFor(hasContentDescription(str(R.string.action_scan_next_player, "Ben")))
+
+        // ← goes back to the round.
+        openMenu()
+        click(hasContentDescription(str(R.string.action_back)))
+        waitGone(hasText(str(R.string.scoreboard_title)))
+        waitFor(hasContentDescription(str(R.string.action_scan_next_player, "Ben")))
+
+        // Rearrange: back to the round in arrange mode.
+        openMenu()
+        clickLabel(str(R.string.action_rearrange))
+        waitForText(str(R.string.arrange_hint_table))
+        clickLabel(str(R.string.action_done))
+        waitGone(hasText(str(R.string.arrange_hint_table)))
+
+        // End game asks on the menu page, then Game over.
+        openMenu()
+        clickLabel(str(R.string.action_end_game))
+        waitForText(str(R.string.confirm_end_game_title))
+        confirmDialog(str(R.string.action_end_game))
+        waitFor(hasContentDescription(str(R.string.gameover_wins, "Anna"), substring = true))
+        assertTrue(snapshot(gameId).state.isOver)
     }
 
     @Test
@@ -67,7 +100,7 @@ class RoundMenuFlowTest : FlowTest() {
         launchRound()
         waitFor(hasContentDescription(str(R.string.round_number, 2)))
 
-        openMenu()
+        openMenu(round = 2)
         clickLabel(str(R.string.menu_players))
         waitForText(str(R.string.manage_players_subtitle, 2, 3, 10))
         click(playerRow("Dan"))
@@ -84,7 +117,7 @@ class RoundMenuFlowTest : FlowTest() {
         waitGone(hasContentDescription("Cleo, ", substring = true))
         assertEquals(listOf(anna, ben, dan), snapshot(gameId).state.playerIds)
 
-        openMenu()
+        openMenu(round = 2)
         clickLabel(str(R.string.scoreboard_title))
         waitFor(hasContentDescription(str(R.string.scoreboard_cell_absent, 1, "Dan")))
         waitFor(hasContentDescription(str(R.string.scoreboard_left_description, "Cleo", 2)))

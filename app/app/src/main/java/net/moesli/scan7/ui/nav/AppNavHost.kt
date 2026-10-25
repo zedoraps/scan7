@@ -59,6 +59,8 @@ import net.moesli.scan7.ui.newgame.GamePlayersRoute
 import net.moesli.scan7.ui.newgame.NewGameRoute
 import net.moesli.scan7.ui.players.PlayersRoute
 import net.moesli.scan7.ui.round.BustToastState
+import net.moesli.scan7.ui.round.RoundMenuNavigator
+import net.moesli.scan7.ui.round.RoundMenuRoute
 import net.moesli.scan7.ui.round.RoundNavigator
 import net.moesli.scan7.ui.round.RoundRoute
 import net.moesli.scan7.ui.round.rememberBustToastState
@@ -169,7 +171,8 @@ fun AppNavHost(debug: DebugLaunch, modelInfo: String, joinLink: String? = null) 
     LaunchedEffect(joinedId) {
         val top = stack.top
         if (joinedId != null && lastJoinedId != null && joinedId != lastJoinedId &&
-            ((top is Route.Round && top.gameId == lastJoinedId) || (top is Route.GameOver && top.gameId == lastJoinedId))
+            ((top is Route.Round && top.gameId == lastJoinedId) || (top is Route.RoundMenu && top.gameId == lastJoinedId) ||
+                (top is Route.GameOver && top.gameId == lastJoinedId))
         ) {
             stack.reset(Route.Home, Route.Round(joinedId))
         }
@@ -254,6 +257,10 @@ private fun Screen(route: Route, nav: EntryNav, debug: DebugLaunch, modelInfo: S
             val navigator = remember(route.gameId, nav) { roundNavigator(route.gameId, nav) }
             RoundRoute(gameId = route.gameId, navigator = navigator, toast = bustToast)
         }
+        is Route.RoundMenu -> {
+            val navigator = remember(route.gameId, nav) { roundMenuNavigator(route.gameId, nav) }
+            RoundMenuRoute(gameId = route.gameId, navigator = navigator)
+        }
         is Route.GamePlayers -> GamePlayersRoute(gameId = route.gameId, onDone = back, onBack = back)
         is Route.Scan -> ScanRoute(
             gameId = route.gameId,
@@ -289,6 +296,21 @@ private fun roundNavigator(gameId: Long, nav: EntryNav) = object : RoundNavigato
     override fun managePlayers() = nav.push(Route.GamePlayers(gameId))
 
     override fun join() = nav.push(Route.Join())
+
+    override fun menu() = nav.push(Route.RoundMenu(gameId))
+}
+
+/** The round menu page: Scoreboard and Players take its place, so their back returns to the round. */
+private fun roundMenuNavigator(gameId: Long, nav: EntryNav) = object : RoundMenuNavigator {
+    override fun back() = nav.pop()
+
+    override fun scoreboard() = nav.replaceTop(Route.Scoreboard(gameId))
+
+    override fun players() = nav.replaceTop(Route.GamePlayers(gameId))
+
+    override fun home() = nav.reset(Route.Home)
+
+    override fun gameOver() = nav.reset(Route.Home, Route.GameOver(gameId))
 }
 
 @Composable

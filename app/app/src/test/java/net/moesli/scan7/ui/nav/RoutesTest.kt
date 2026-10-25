@@ -24,6 +24,7 @@ class RoutesTest {
         Route.SoloSetup(),
         Route.SoloSetup(3, GameKind.VENGEANCE, 150, BrutalOptions.ALL),
         Route.Round(12),
+        Route.RoundMenu(12),
         Route.GamePlayers(12),
         Route.Scan(12, 3, ScanStart.CAMERA),
         Route.Scan(12, 3, ScanStart.NEXT),
@@ -92,6 +93,17 @@ class RoutesTest {
         assertEquals(listOf(Route.Home, Route.Round(5)), Stack.normalize(listOf(Route.Round(5))))
         assertEquals(home, Stack.normalize(emptyList()))
         assertEquals(home, Stack.replaceTop(home, Route.Home))
+    }
+
+    /** The round menu page: Scoreboard / Players take its place, so their back returns to the round. */
+    @Test
+    fun roundMenuIsReplacedByScoreboardAndPlayers() {
+        val menu = Stack.push(listOf(Route.Home, Route.Round(1)), Route.RoundMenu(1))
+        assertEquals(listOf(Route.Home, Route.Round(1), Route.RoundMenu(1)), menu)
+        assertEquals(listOf(Route.Home, Route.Round(1), Route.Scoreboard(1)), Stack.replaceTop(menu, Route.Scoreboard(1)))
+        assertEquals(listOf(Route.Home, Route.Round(1), Route.GamePlayers(1)), Stack.replaceTop(menu, Route.GamePlayers(1)))
+        assertEquals(listOf(Route.Home, Route.Round(1)), Stack.pop(menu))
+        assertFalse(Route.RoundMenu(1).hasCamera)
     }
 
     @Test

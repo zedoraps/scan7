@@ -505,6 +505,8 @@
     <string name="about_show_license">Lizenz anzeigen</string>
 
     <!-- Round menu (⋮): actions + settings -->
+    <!-- Round menu page title once the game is over (else "Round 3"). -->
+    <string name="menu_title_game">Spiel</string>
     <string name="menu_settings">Einstellungen</string>
     <string name="menu_target">Zielpunkte</string>
     <string name="menu_target_description">Zielpunkte dieses Spiels</string>

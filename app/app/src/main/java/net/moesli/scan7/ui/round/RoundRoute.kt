@@ -1,6 +1,5 @@
 package net.moesli.scan7.ui.round
 
-import net.moesli.scan7.detection.detectorModel
 import net.moesli.scan7.share.RadioRole
 import net.moesli.scan7.ui.share.OnReturnFromSettings
 import net.moesli.scan7.ui.share.RadioPanel
@@ -41,7 +40,6 @@ import net.moesli.scan7.game.TablePosition
 import net.moesli.scan7.ui.components.LocalBustAllowed
 import net.moesli.scan7.ui.components.LocalTypeEntry
 import net.moesli.scan7.ui.components.RoundView
-import net.moesli.scan7.ui.components.Scan7BottomSheet
 import net.moesli.scan7.ui.components.Confirmations
 import net.moesli.scan7.ui.components.Scan7ConfirmDialog
 import net.moesli.scan7.ui.nav.EntryMode
@@ -56,7 +54,6 @@ import net.moesli.scan7.ui.sheet.enderChoices
 import net.moesli.scan7.ui.sheet.PlayerSheet
 import net.moesli.scan7.ui.sheet.PlayerSheetUi
 import net.moesli.scan7.ui.sheet.withBrutal
-import net.moesli.scan7.ui.text.summary
 import net.moesli.scan7.game.ConfirmedCard
 import net.moesli.scan7.scoring.Card
 import net.moesli.scan7.ui.theme.Scan7Theme
@@ -68,7 +65,6 @@ import net.moesli.scan7.share.LinkMode
 import net.moesli.scan7.share.ShareText
 import net.moesli.scan7.ui.share.ClaimScreen
 import net.moesli.scan7.ui.share.RefusalDialog
-import net.moesli.scan7.ui.share.SavePlayersDialog
 import net.moesli.scan7.ui.share.ShareSheet
 import net.moesli.scan7.ui.share.rememberRadioPermissionRequest
 import net.moesli.scan7.ui.text.uiText
@@ -91,6 +87,9 @@ interface RoundNavigator {
 
     /** Multiplayer guest that can't reconnect: Join a game (scan the host's code again). */
     fun join() {}
+
+    /** Header ⋮: the round menu page ([RoundMenuRoute]). */
+    fun menu() {}
 }
 
 /** Transient Round screen UI (saved across rotation / process death). */
@@ -99,9 +98,6 @@ class RoundFlags(
     arranging: Boolean = false,
     sheetPlayer: Long? = null,
     confirmClose: Boolean = false,
-    menu: Boolean = false,
-    confirmEnd: Boolean = false,
-    confirmTarget: Int? = null,
     shareSheet: Boolean = false,
     claimSheet: Boolean = false,
     confirmLeave: Boolean = false,
@@ -112,13 +108,6 @@ class RoundFlags(
     var arranging by mutableStateOf(arranging)
     var sheetPlayer by mutableStateOf(sheetPlayer)
     var confirmClose by mutableStateOf(confirmClose)
-    var menu by mutableStateOf(menu)
-
-    /** "End game" confirmation (round menu). */
-    var confirmEnd by mutableStateOf(confirmEnd)
-
-    /** "Lower the target to N?" confirmation (round menu; the new target), `null` = not asking. */
-    var confirmTarget by mutableStateOf(confirmTarget)
 
     /** Multiplayer: share sheet (host), "Who are you · Who do you scan" (guest), "Leave game?" (guest). */
     var shareSheet by mutableStateOf(shareSheet)
@@ -134,16 +123,19 @@ class RoundFlags(
     /** The round whose auto-next countdown was tapped away (`null` = none). */
     var autoNextCancelled by mutableStateOf(autoNextCancelled)
 
-    /** Anything on top of the round that holds the auto-next countdown (sheet, menu, dialog, arrange). */
+    /**
+     * Anything on top of the round that holds the auto-next countdown (sheet, dialog, arrange). The
+     * menu is a page of its own: while it is open the round isn't composed and its countdown stops.
+     */
     val holdsAutoNext: Boolean
-        get() = arranging || sheetPlayer != null || confirmClose || menu || confirmEnd || confirmTarget != null ||
+        get() = arranging || sheetPlayer != null || confirmClose ||
             shareSheet || claimSheet || confirmLeave || pickEnder
 
     companion object {
         val Saver = listSaver<RoundFlags, Any>(
             save = {
                 listOf(
-                    it.arranging, it.sheetPlayer ?: -1L, it.confirmClose, it.menu, it.confirmEnd, it.confirmTarget ?: -1,
+                    it.arranging, it.sheetPlayer ?: -1L, it.confirmClose,
                     it.shareSheet, it.claimSheet, it.confirmLeave, it.pickEnder, it.tableTurns, it.autoNextCancelled ?: -1,
                 )
             },
@@ -152,15 +144,12 @@ class RoundFlags(
                     arranging = it[0] as Boolean,
                     sheetPlayer = (it[1] as Long).takeIf { id -> id >= 0 },
                     confirmClose = it[2] as Boolean,
-                    menu = it[3] as Boolean,
-                    confirmEnd = it[4] as Boolean,
-                    confirmTarget = (it[5] as Int).takeIf { t -> t > 0 },
-                    shareSheet = it[6] as Boolean,
-                    claimSheet = it[7] as Boolean,
-                    confirmLeave = it[8] as Boolean,
-                    pickEnder = it[9] as Boolean,
-                    tableTurns = it[10] as Int,
-                    autoNextCancelled = (it[11] as Int).takeIf { r -> r > 0 },
+                    shareSheet = it[3] as Boolean,
+                    claimSheet = it[4] as Boolean,
+                    confirmLeave = it[5] as Boolean,
+                    pickEnder = it[6] as Boolean,
+                    tableTurns = it[7] as Int,
+                    autoNextCancelled = (it[8] as Int).takeIf { r -> r > 0 },
                 )
             },
         )
@@ -329,29 +318,6 @@ class RoundController(
         }
     }
 
-    /**
-     * Round menu: the game's target points. Lowering it to or below the leader's total asks first
-     * ("The game ends after this round", [crossesTarget]); otherwise it is stored at once.
-     */
-    fun onTarget(target: Int) {
-        val state = snapshot?.state ?: return
-        if (target == state.target) return
-        if (Confirmations.lowerTarget(target, crossesTarget(state, target)) != null) {
-            flags.confirmTarget = target
-        } else {
-            setTarget(target)
-        }
-    }
-
-    /** Stores [target] as the game's target (confirmed, or no confirmation needed). */
-    fun setTarget(target: Int) {
-        flags.confirmTarget = null
-        run("set target") { setTarget(gameId, target) }
-    }
-
-    /** Round menu: "Start next round automatically" (app setting, default off). */
-    fun onAutoNext(on: Boolean) = run("auto next") { putSetting(AUTO_NEXT_SETTING_KEY, autoNextSettingValue(on)) }
-
     override fun onCancelAutoNext() {
         flags.autoNextCancelled = snapshot?.state?.currentRound?.number
     }
@@ -367,42 +333,12 @@ class RoundController(
         JoinedTableTurns[gameId] = flags.tableTurns
     }
 
-    /** Round menu: Scan | Type (app setting). */
-    fun onEntryMode(mode: EntryMode) = run("entry mode") { putSetting(EntryMode.SETTING_KEY, mode.name) }
-
-    override fun onMenu() {
-        flags.menu = true
-    }
+    override fun onMenu() = navigator.menu()
 
     /** Multiplayer host: header share icon / menu row → the share sheet (the route starts sharing). */
     override fun onShare() {
-        flags.menu = false
         flags.arranging = false
         flags.shareSheet = true
-    }
-
-    /** Menu "Players" → the players picker (leaves arrange mode). */
-    fun onManagePlayers() {
-        flags.arranging = false
-        flags.sheetPlayer = null
-        navigator.managePlayers()
-    }
-
-    /** Menu "End game" → confirmation. */
-    fun onEndGame() {
-        flags.menu = false
-        flags.arranging = false
-        flags.confirmEnd = true
-    }
-
-    /** Confirmed: close the round as it is, finish the game, show the game over screen. */
-    fun endGame() {
-        flags.confirmEnd = false
-        scope.launch {
-            runCatching { outlivingUi { repository.endGame(gameId) } }
-                .onSuccess { navigator.gameOver() }
-                .onFailure { Log.w(TAG, "end game failed", it) }
-        }
     }
 
     // Player sheet.
@@ -451,17 +387,11 @@ fun RoundRoute(
     toast: BustToastState = rememberBustToastState(),
 ) {
     val snapshot by remember(gameId) { repository.observeGame(gameId) }.collectAsStateWithLifecycle(initialValue = null)
-    val entrySetting by remember { repository.setting(EntryMode.SETTING_KEY) }.collectAsStateWithLifecycle(initialValue = null)
-    // Games without a detector (Skyjo), or whose model this build lacks, always type their cards in.
     val context = LocalContext.current
-    val kind = snapshot?.state?.kind
-    val canScan = remember(kind) { kind == null || kind.rules.hasDetector && kind.detectorModel.isBundled(context) }
-    val entry = if (canScan) EntryMode.fromSetting(entrySetting) else EntryMode.TYPE
+    val entry = rememberEntryChoice(repository, snapshot?.state?.kind).entry
     val flags = rememberSaveable(saver = RoundFlags.Saver) { RoundFlags(tableTurns = JoinedTableTurns[gameId]) }
     // Joined game: the player whose avatar this phone is changing ("Change avatar" in the sheet).
     var avatarPlayer by rememberSaveable { mutableStateOf<Long?>(null) }
-    // A joined game: "Save players to my list" from the round menu.
-    var savingPlayers by rememberSaveable { mutableStateOf(false) }
     // Off while loading: the default (never set) is on, but a stored "off" must not flash a countdown.
     val autoNextSetting by remember { repository.setting(AUTO_NEXT_SETTING_KEY) }
         .collectAsStateWithLifecycle(initialValue = autoNextSettingValue(false))
@@ -489,6 +419,16 @@ fun RoundRoute(
     val readOnly = guest != null || snap.isJoined
     controller.canArrange = !readOnly
     controller.guestLive = guest != null
+    // Back from the round menu page: what it asked for (arrange mode, the share or claim sheet).
+    val menuRequest = RoundMenuRequests.current
+    LaunchedEffect(menuRequest) {
+        when (RoundMenuRequests.take(gameId)) {
+            RoundMenuRequest.ARRANGE -> controller.onEnterArrange()
+            RoundMenuRequest.SHARE -> controller.onShare()
+            RoundMenuRequest.WHO_SCAN -> if (guest != null) flags.claimSheet = true
+            null -> Unit
+        }
+    }
     LaunchedEffect(snap.isJoined, guest == null) {
         if (snap.isJoined && guest == null && shareRuntime.radioAvailable) {
             repository.shareSession(gameId)?.takeIf { it.role == "GUEST" }?.let { row ->
@@ -638,44 +578,6 @@ fun RoundRoute(
             onCancel = { flags.pickEnder = false },
         )
     }
-    flags.confirmTarget?.let { t ->
-        Confirmations.lowerTarget(t, reachesIt = true)?.let { spec ->
-            Scan7ConfirmDialog(spec, onConfirm = { controller.setTarget(t) }, onCancel = { flags.confirmTarget = null })
-        }
-    }
-    if (flags.confirmEnd) {
-        Scan7ConfirmDialog(Confirmations.endGame(), onConfirm = controller::endGame, onCancel = { flags.confirmEnd = false })
-    }
-    if (flags.menu) {
-        val close = { flags.menu = false }
-        // Items that leave the menu slide it down first (hideThen runs the item, then `close`).
-        Scan7BottomSheet(onDismiss = close) { sheet ->
-            RoundMenuContent(
-                settings = RoundMenuSettings(
-                    // A finished game (end-of-round view) keeps its target: changing it would reopen / end it.
-                    // Guests don't change game settings.
-                    target = snap.state.target.takeUnless { snap.state.isOver || readOnly },
-                    entry = entry.takeIf { canScan },
-                    brutal = snap.state.brutal.summary(),
-                    // Guests never start rounds.
-                    autoNext = autoNextFromSetting(autoNextSetting).takeUnless { readOnly || snap.state.isOver },
-                ),
-                onScoreboard = { sheet.hideThen(navigator::scoreboard) },
-                onArrange = if (readOnly) null else ({ sheet.hideThen(controller::onEnterArrange) }),
-                onHome = { sheet.hideThen(navigator::home) },
-                onEndGame = if (snap.state.isOver || readOnly) null else ({ sheet.hideThen(controller::onEndGame) }),
-                onTarget = controller::onTarget,
-                onEntry = controller::onEntryMode,
-                onPlayers = if (snap.state.canChangePlayers && !readOnly) ({ sheet.hideThen(controller::onManagePlayers) }) else null,
-                onShare = if (guest == null && !snap.isJoined && canShare) ({ sheet.hideThen(controller::onShare) }) else null,
-                onWhoScan = if (guest != null) ({ sheet.hideThen({ flags.claimSheet = true }) }) else null,
-                onLeave = if (guest != null) ({ sheet.hideThen({ flags.confirmLeave = true }) }) else null,
-                onSavePlayers = if (snap.isJoined) ({ sheet.hideThen({ savingPlayers = true }) }) else null,
-                onAutoNext = controller::onAutoNext,
-            )
-        }
-    }
-
     // ---- Multiplayer ------------------------------------------------------------------------
     // Host back from a settings screen the share sheet opened: one fresh radio try, same QR code
     // (not keyed on the status: that restarted the radio on every status change).
@@ -733,7 +635,6 @@ fun RoundRoute(
             )
         }
     }
-    if (savingPlayers) SavePlayersDialog(snap, onDone = { savingPlayers = false })
     guest?.refusal?.let { refusal ->
         RefusalDialog(refusal, roundClosed = refusal.roundClosed, onDismiss = { shareRuntime.clearRefusal() })
     }
@@ -756,11 +657,7 @@ fun RoundRoute(
         }
     }
     if (guest != null && flags.confirmLeave) {
-        Scan7ConfirmDialog(
-            title = stringResource(R.string.leave_title),
-            confirmLabel = stringResource(R.string.leave_action),
-            body = stringResource(R.string.leave_body),
-            destructive = true,
+        LeaveGameDialog(
             onConfirm = {
                 flags.confirmLeave = false
                 shareRuntime.leave()

@@ -30,6 +30,7 @@ import net.moesli.scan7.ui.nav.ScanStart
  * opens [DebugOpen]. sheet_open / sheet_done / adjust_dialog open the table; the script taps the
  * card (uiautomator) because the sheet is the round screen's own UI state. round_joined opens a
  * joined copy of the game (as a multiplayer guest sees it, without a live session) in the table view.
+ * round_menu / round_joined_menu open the round menu page over those two.
  */
 private const val EXTRA_SEED = "debug_seed"
 private const val EXTRA_OPEN = "debug_open"
@@ -62,7 +63,7 @@ enum class SeedScenario(val players: Int) {
 
 enum class DebugOpen {
     HOME, PLAYERS, NEWGAME, NEWGAME_OPTIONS, SEATING, ROUND_TABLE, ROUND_LIST, SHEET_OPEN, SHEET_DONE, ADJUST_DIALOG,
-    MANUAL, REVIEW, CAMERA, SCOREBOARD, GAMEOVER, ROUND_JOINED,
+    MANUAL, REVIEW, CAMERA, SCOREBOARD, GAMEOVER, ROUND_JOINED, ROUND_MENU, ROUND_JOINED_MENU,
 
     /** Home → Solo challenge setup (with `solo_over`: Philip's best, "Your best: 7 rounds"). */
     SOLO_SETUP,
@@ -111,7 +112,8 @@ suspend fun seedAndOpen(context: Context, launch: DebugSeedLaunch): List<Route> 
     }
     when (launch.open) {
         DebugOpen.ROUND_LIST -> repo.setViewMode(gameId, ViewMode.LIST)
-        DebugOpen.ROUND_TABLE, DebugOpen.SHEET_OPEN, DebugOpen.SHEET_DONE, DebugOpen.ADJUST_DIALOG, DebugOpen.ROUND_JOINED ->
+        DebugOpen.ROUND_TABLE, DebugOpen.SHEET_OPEN, DebugOpen.SHEET_DONE, DebugOpen.ADJUST_DIALOG, DebugOpen.ROUND_JOINED,
+        DebugOpen.ROUND_MENU, DebugOpen.ROUND_JOINED_MENU ->
             repo.setViewMode(gameId, ViewMode.TABLE)
         else -> Unit
     }
@@ -130,12 +132,13 @@ suspend fun seedAndOpen(context: Context, launch: DebugSeedLaunch): List<Route> 
         DebugOpen.REVIEW, DebugOpen.CAMERA -> listOf(Route.Home, Route.Round(gameId), Route.Scan(gameId, open, ScanStart.CAMERA))
         DebugOpen.SCOREBOARD -> listOf(Route.Home, Route.Round(gameId), Route.Scoreboard(gameId))
         DebugOpen.GAMEOVER -> listOf(Route.Home, Route.GameOver(gameId))
-        DebugOpen.ROUND_JOINED -> {
+        DebugOpen.ROUND_MENU -> listOf(Route.Home, Route.Round(gameId), Route.RoundMenu(gameId))
+        DebugOpen.ROUND_JOINED, DebugOpen.ROUND_JOINED_MENU -> {
             // The same game as a guest's joined copy ("Joined · Philip"), opened in the table view.
             val state = checkNotNull(repo.observeGame(gameId).first()).state
             val joined = repo.saveJoinedGame(null, uid = "debug-joined", hostName = Names[0], state = state)
             repo.setViewMode(joined, ViewMode.TABLE)
-            listOf(Route.Home, Route.Round(joined))
+            listOf(Route.Home, Route.Round(joined)) + listOfNotNull(Route.RoundMenu(joined).takeIf { launch.open == DebugOpen.ROUND_JOINED_MENU })
         }
     }
 }

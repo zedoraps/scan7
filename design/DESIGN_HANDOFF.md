@@ -61,8 +61,8 @@ A circle around the token shows progress to the target (total / 200). The track 
 ### Confirm dialog
 `Scan7ConfirmDialog` is the dialog card (surface, line border, radius 18, padding 24, max 360), centred over a dim scrim. It has a title (Unbounded 600 17), an optional one-line body (14, "BUST" magenta), then a fixed **[Cancel] [Action]** row, 56 high, weights 1 : 1.4. The action is the cyan primary or, for destructive actions, the **warning button**: transparent, 1.5 px `warning` outline, ⚠ icon and label in `warning`. Confirm is armed 400 ms after opening, as a double-tap guard. The dialog is never inline in a sheet. The list of confirmations is in docs/dev/APP_FLOW.md "Confirmations".
 
-### Menu sheet
-A bottom sheet with a list (M3 `ListItem`, no outlines, 20 px line icons, ≥ 56 px rows, dimmed on press). Settings inside are M3 controls (Entry uses segmented buttons, with the selected one in accent). A sheet taller than the screen stops below the status bar and scrolls. Items that leave the sheet slide it down first. Destructive items use the warning style.
+### Round menu page
+The round's ⋮ opens a page (2026-10-25: the tall menu sheet jumped): the usual screen header (← + "Round 3", headline 16), then a list (M3 `ListItem`, no outlines, 20 px line icons, ≥ 56 px rows, dimmed on press) that scrolls with the page and ends above the navigation bar. Settings below the "SETTINGS" label are M3 controls (Entry uses segmented buttons, with the selected one in accent). Destructive items use the warning style.
 
 ### Leader badge
 A 24 px white circle with a dark crown icon. It overlaps the card's top-right corner (table) or follows the name (list).

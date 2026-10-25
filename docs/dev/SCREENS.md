@@ -111,7 +111,7 @@ Shown during the whole round.
     - `✕ BUST` (magenta and the word).
   - Optional: a thin progress bar toward 200.
 - Bottom: **Close round** (primary once at least one player is scored; always available).
-- Top right: scoreboard/history (11) and the menu (end game, settings).
+- Top right: the menu ⋮, a page of its own (scoreboard 11, rearrange, players, home, end game, settings).
 
 States: all open (start of round); mixed; all scored ("Close round" highlighted); someone at 200 or more (highlighted, but the round continues).
 
