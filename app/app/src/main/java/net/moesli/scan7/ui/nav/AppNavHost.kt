@@ -29,6 +29,9 @@ import kotlinx.coroutines.launch
 import net.moesli.scan7.BuildConfig
 import net.moesli.scan7.game.isSolo
 import net.moesli.scan7.game.soloResult
+import net.moesli.scan7.game.soloGames
+import net.moesli.scan7.Brand
+import net.moesli.scan7.ui.solo.SoloSetupRoute
 import net.moesli.scan7.R
 import net.moesli.scan7.ui.history.AdjustmentsDialog
 import net.moesli.scan7.camera.CameraScreen
@@ -211,8 +214,17 @@ private fun Screen(route: Route, nav: EntryNav, debug: DebugLaunch, modelInfo: S
             onPastGame = { if (it == shareRuntime.state.value.guest?.localGameId) nav.push(Route.Round(it)) else nav.push(Route.Scoreboard(it)) },
             // Multiplayer: with a radio (play flavor), or the in-process demo in debug builds.
             onJoin = if (shareRuntime.radioAvailable || BuildConfig.DEBUG) ({ nav.push(Route.Join()) }) else null,
-            // Like Game over's "Same players": New game opens on the game step with that game's players and options.
-            onSamePlayers = { g -> nav.push(Route.NewGame(g.lineup, g.target, g.kind, g.enderPenalty, g.brutal, Route.NewGame.tieChoice(g.kind, g.onTie))) },
+            // Like Game over's "Same players": New game opens on the game step with that game's players
+            // and options; a solo game opens the Solo challenge setup with its player and game.
+            onSamePlayers = { g ->
+                if (g.solo) {
+                    nav.push(Route.SoloSetup(g.lineup.single(), g.kind, g.target, g.brutal))
+                } else {
+                    nav.push(Route.NewGame(g.lineup, g.target, g.kind, g.enderPenalty, g.brutal, Route.NewGame.tieChoice(g.kind, g.onTie)))
+                }
+            },
+            // Brands with a solo game only (Scan7: Flip 7 + With a Vengeance; Scanjo has none).
+            onSolo = if (soloGames(Brand.games).isNotEmpty()) ({ nav.push(Route.SoloSetup()) }) else null,
         )
         Route.Players -> PlayersRoute(onBack = back)
         is Route.NewGame -> NewGameRoute(
@@ -229,6 +241,14 @@ private fun Screen(route: Route, nav: EntryNav, debug: DebugLaunch, modelInfo: S
             initialPenalty = route.enderPenalty,
             initialBrutal = route.brutal,
             initialTie = route.onTie,
+        )
+        is Route.SoloSetup -> SoloSetupRoute(
+            onBack = back,
+            onGameStarted = { nav.replaceTop(Route.Round(it)) },
+            initialPlayer = route.playerId,
+            initialKind = route.kind,
+            initialTarget = route.target,
+            initialBrutal = route.brutal,
         )
         is Route.Round -> {
             val navigator = remember(route.gameId, nav) { roundNavigator(route.gameId, nav) }
@@ -336,7 +356,12 @@ private fun GameOverRoute(gameId: Long, nav: EntryNav) {
     GameOverScreen(
         state = snap.toGameOverUi(solo),
         // A joined game: only the host starts the next one (this phone follows it).
-        onNewGameSamePlayers = if (snap.isJoined) null else ({ nav.reset(Route.Home, Route.NewGame.samePlayers(snap.state)) }),
+        // A solo game plays again from the Solo challenge setup (New game is for two or more).
+        onNewGameSamePlayers = when {
+            snap.isJoined -> null
+            snap.state.isSolo -> ({ nav.reset(Route.Home, Route.SoloSetup.again(snap.state)) })
+            else -> ({ nav.reset(Route.Home, Route.NewGame.samePlayers(snap.state)) })
+        },
         onHome = { nav.reset(Route.Home) },
         onScoreboard = { nav.push(Route.Scoreboard(gameId)) },
         onSavePlayers = if (snap.isJoined) ({ saving = true }) else null,

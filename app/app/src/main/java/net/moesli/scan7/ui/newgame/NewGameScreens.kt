@@ -70,7 +70,6 @@ import net.moesli.scan7.data.GameRepository
 import net.moesli.scan7.data.outlivingUi
 import net.moesli.scan7.game.DEFAULT_TARGET
 import net.moesli.scan7.game.MAX_PLAYERS
-import net.moesli.scan7.game.MIN_PLAYERS
 import net.moesli.scan7.game.Player
 import net.moesli.scan7.game.TablePosition
 import net.moesli.scan7.game.ViewMode
@@ -111,13 +110,13 @@ import net.moesli.scan7.ui.theme.Scan7Type
 
 /**
  * New game, step 1 (3): stored players with checkboxes (pick order = initial seating order),
- * "+ New player" inline, max [MAX_PLAYERS]; the list has the whole screen. Bottom: the hint
- * (too few / the maximum / the solo challenge) and full-width **Next** (the game step). Avatar
+ * "+ New player" inline, [minPlayers]..[MAX_PLAYERS]; the list has the whole screen. Bottom: the
+ * hint (too few / the maximum) and full-width **Next** (the game step). Avatar
  * colors may repeat within a game (the editor only marks the colors the selected players already
  * use). [error] shows a failed start.
  *
  * Also the round menu's "Players" step ([GamePlayersRoute]): there with its own [title] /
- * [subtitle], no solo line ([soloTarget] `null`), a [nextLabel] "Done" and a [supporting] line
+ * [subtitle], its own [minPlayers], a [nextLabel] "Done" and a [supporting] line
  * per row ("Joins in round 4" / "Leaves the game").
  */
 @Composable
@@ -136,16 +135,14 @@ fun PickPlayersScreen(
     subtitleDescription: String? = null,
     nextLabel: String = stringResource(R.string.action_next),
     supporting: (Player) -> String? = { null },
-    minPlayers: Int = MIN_PLAYERS,
-    soloTarget: Int? = null,
+    minPlayers: Int = NEW_GAME_MIN_PLAYERS,
 ) {
     val colors = Scan7Theme.colors
     val haptics = LocalHapticFeedback.current
     val byId = players.associateBy { it.id }
     val selectedPlayers = selected.mapNotNull { byId[it] }
     val full = selectedPlayers.size >= MAX_PLAYERS
-    // New game ([soloTarget] set) names the solo challenge when one player is picked.
-    val hint = error ?: pickPlayersHint(selectedPlayers.size, players.isNotEmpty(), minPlayers, soloTarget)?.resolve()
+    val hint = error ?: pickPlayersHint(selectedPlayers.size, players.isNotEmpty(), minPlayers)?.resolve()
     val canGo = canContinue(selectedPlayers.size, minPlayers) && !starting
     Column(
         modifier = modifier
@@ -211,7 +208,7 @@ fun PickPlayersScreen(
 /**
  * New game, step 2: the game ([GameOptions]: GAME, ON A TIE, ROUND ENDER, Brutal mode, as the game
  * has them) and the TARGET row, with room to breathe (scrolls on small screens / large fonts).
- * Bottom: [hint] ([gameStepHint]: too few players for this game, or the solo challenge) and
+ * Bottom: [hint] ([gameStepHint]: too few players for this game) and
  * **Next** (the seats step), disabled unless [canGo].
  */
 @Composable
@@ -690,7 +687,6 @@ fun NewGameRoute(
             onNewPlayer = { editorKey = EditorTarget.New.key },
             // The game comes next: the smallest minimum of the offered games (step 2 checks the chosen one).
             minPlayers = pickMinPlayers(games),
-            soloTarget = target.takeIf { kind.rules.minPlayers <= 1 },
             onNext = {
                 error = null
                 step = NewGameStep.GAME
@@ -709,8 +705,8 @@ fun NewGameRoute(
             brutal = brutal,
             onTie = onTie,
             target = target,
-            hint = gameStepHint(liveSelected.size, kind, target)?.resolve(),
-            canGo = canContinue(liveSelected.size, kind.rules.minPlayers) && !starting,
+            hint = gameStepHint(liveSelected.size, kind)?.resolve(),
+            canGo = canContinue(liveSelected.size, newGameMinPlayers(kind)) && !starting,
             // Each game starts on its own default target (Flip 7 200, Skyjo 100).
             onKind = {
                 if (it != kind) {

@@ -63,3 +63,17 @@ fun soloResult(game: GameState, past: List<GameState>): SoloResult? {
         previousBest = previousBest,
     )
 }
+
+/** The games of [games] with a solo challenge (one player allowed: Flip 7, With a Vengeance; not Skyjo). */
+fun soloGames(games: List<GameKind>): List<GameKind> = games.filter { it.rules.minPlayers <= 1 }
+
+/**
+ * The fewest rounds [playerId] needed in a solo result ([hasSoloResult]) of [kind] to [target] among
+ * [past] (any games: the others are ignored); `null` = none yet.
+ */
+fun bestSoloRounds(past: List<GameState>, playerId: Long, kind: GameKind, target: Int): Int? =
+    past.filter { it.hasSoloResult && it.kind == kind && it.target == target && it.everyoneIds.single() == playerId }
+        .minOfOrNull { it.rounds.size }
+
+/** The most recently started solo game of [past] (the Solo challenge setup starts from it); `null` = none. */
+fun lastSoloGame(past: List<GameState>): GameState? = past.filter { it.isSolo }.maxByOrNull { it.startedAt }

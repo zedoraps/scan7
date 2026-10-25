@@ -41,8 +41,9 @@ interface GameRules {
     val hasDetector: Boolean
 
     /**
-     * Fewest players of a game (New game, mid-game "Players"): 1 = a solo game is possible (Flip 7's
-     * solo challenge: how many rounds to reach the target).
+     * Fewest players of a game: 1 = it has a solo challenge (Flip 7's "how many rounds to reach the
+     * target", started from Home → Solo challenge). New game always asks for at least two
+     * (ui/newgame NEW_GAME_MIN_PLAYERS).
      */
     val minPlayers: Int
 

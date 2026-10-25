@@ -3,6 +3,8 @@ package net.moesli.scan7.game
 import net.moesli.scan7.data.GameSnapshot
 import net.moesli.scan7.ui.gameover.toGameOverUi
 import net.moesli.scan7.ui.home.toPastGameUi
+import net.moesli.scan7.ui.newgame.NEW_GAME_MIN_PLAYERS
+import net.moesli.scan7.ui.newgame.gamePlayersMin
 import net.moesli.scan7.ui.newgame.pickPlayersHint
 import net.moesli.scan7.ui.round.toRoundUiState
 import net.moesli.scan7.ui.text.bestLine
@@ -175,20 +177,57 @@ class SoloTest {
     }
 
     @Test
-    fun roundScreen_soloRound_andTheNewGameHints() {
+    fun roundScreen_soloRound_andThePickHints() {
         val snap = GameSnapshot(solo().scorePoints(1, 30, 1), mapOf(1L to anna), null)
         val ui = snap.toRoundUiState()
         assertEquals(1, ui.playerCount)
         assertTrue(ui.allDone)
         assertNull(ui.tieBreak)
 
-        assertEquals("Solo challenge: how many rounds do you need to reach 200?", pickPlayersHint(1, true, minPlayers = 1, soloTarget = 200)!!.en)
-        assertEquals("Solo-Herausforderung: Wie viele Runden brauchst du bis 200?", pickPlayersHint(1, true, minPlayers = 1, soloTarget = 200)!!.de)
-        assertEquals("Pick the players, or just yourself for a solo game.", pickPlayersHint(0, true, minPlayers = 1, soloTarget = 200)!!.en)
-        assertEquals("Pick at least 2 players.", pickPlayersHint(1, true, minPlayers = 2, soloTarget = 100)!!.en)
-        // Mid-game "Players" (no target row): no solo line; two or more: none.
-        assertNull(pickPlayersHint(1, true, minPlayers = 1, soloTarget = null))
-        assertNull(pickPlayersHint(3, true, minPlayers = 1, soloTarget = 200))
-        assertNull(pickPlayersHint(0, false, minPlayers = 1, soloTarget = 200))
+        // New game is for two or more (the solo challenge has its own setup): no solo line any more.
+        assertEquals("Pick at least 2 players.", pickPlayersHint(1, true, minPlayers = NEW_GAME_MIN_PLAYERS)!!.en)
+        assertEquals("Wähl mindestens 2 Spieler aus.", pickPlayersHint(1, true, minPlayers = NEW_GAME_MIN_PLAYERS)!!.de)
+        assertNull(pickPlayersHint(2, true, minPlayers = NEW_GAME_MIN_PLAYERS))
+        // Round menu → Players of a solo game: one is enough.
+        assertEquals("Pick at least one player.", pickPlayersHint(0, true, minPlayers = 1)!!.en)
+        assertEquals("Wähl mindestens einen Spieler aus.", pickPlayersHint(0, true, minPlayers = 1)!!.de)
+        assertNull(pickPlayersHint(1, true, minPlayers = 1))
+        assertNull(pickPlayersHint(0, false, minPlayers = 1))
+    }
+
+    @Test
+    fun roundMenuPlayers_soloStaysSolo_othersKeepTwo() {
+        assertEquals(1, gamePlayersMin(solo()))
+        assertEquals(2, gamePlayersMin(GameState.newGame(listOf(anna, ben))))
+        assertEquals(2, gamePlayersMin(GameState.newGame(listOf(anna, ben), kind = GameKind.VENGEANCE)))
+    }
+
+    @Test
+    fun soloGames_bestRounds_andTheLastSoloGame() {
+        assertEquals(listOf(GameKind.FLIP7, GameKind.VENGEANCE), soloGames(listOf(GameKind.FLIP7, GameKind.VENGEANCE, GameKind.SKYJO)))
+        // Scanjo: Skyjo only, no solo challenge (Home hides the button).
+        assertEquals(emptyList<GameKind>(), soloGames(listOf(GameKind.SKYJO)))
+
+        val past = listOf(
+            finished(9, finishedAt = 100, id = 1),
+            finished(7, finishedAt = 200, id = 2),
+            finished(5, finishedAt = 300, id = 3, target = 150),
+            finished(4, finishedAt = 400, id = 4, kind = GameKind.VENGEANCE),
+            finished(3, finishedAt = 500, id = 5, player = ben),
+            // Ended early below the target: no result.
+            solo(id = 6).play(50, now = 600).endGame(600),
+            GameState.newGame(listOf(anna, ben), id = 7),
+        )
+        assertEquals(7, bestSoloRounds(past, 1, GameKind.FLIP7, 200))
+        assertEquals(5, bestSoloRounds(past, 1, GameKind.FLIP7, 150))
+        assertEquals(4, bestSoloRounds(past, 1, GameKind.VENGEANCE, 200))
+        assertEquals(3, bestSoloRounds(past, 2, GameKind.FLIP7, 200))
+        assertNull(bestSoloRounds(past, 1, GameKind.VENGEANCE, 150))
+        assertNull(bestSoloRounds(emptyList(), 1, GameKind.FLIP7, 200))
+
+        // The newest started solo game (the group game doesn't count).
+        val started = past.mapIndexed { i, g -> g.copy(startedAt = i.toLong()) }
+        assertEquals(6L, lastSoloGame(started)!!.id)
+        assertNull(lastSoloGame(listOf(GameState.newGame(listOf(anna, ben)))))
     }
 }

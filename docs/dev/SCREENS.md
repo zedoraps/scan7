@@ -9,15 +9,15 @@ This is the screen inventory. [APP_FLOW.md](APP_FLOW.md) specifies the behaviour
                     ┌────────────┐
                     │ 1 Home     │──────────────► 2 Players ──► 2a Player editor
                     └─────┬──────┘
-             new game     │      resume
-          ┌───────────────┴───────────────┐
-          ▼                               │
-   3 New game: pick players               │
+             new game     │      resume     solo challenge
+          ┌───────────────┴───────────────┐ ──► 3c Solo setup ──┐
+          ▼                               │     (Start game)    │
+   3 New game: pick players               │                     │
           ▼                               │
    3a Game (game, options, target)        │
           ▼                               │
    3b Seats (table / list arrange)        │
-          ▼                               ▼
+          ▼                               ▼   ◄─────────────────┘
    ┌──────────────────────────────────────────┐
    │ 4 Round screen                           │◄────────────┐
    └───┬───────────────────────────┬──────────┘             │
@@ -54,6 +54,7 @@ The entry point.
 - **Past games** (game history): finished, ended-early and abandoned games, newest first, each with date, avatars, winner and points, and rounds. A tap opens 11 Scoreboard of that game (read-only for abandoned games).
 - **New game** (primary).
 - **Players** (manage list).
+- Below them one row of two equal outlined buttons: **Solo challenge** (3c; brands with a solo game only) | **Join a game** BETA (builds with multiplayer). One alone takes the full width.
 - **Debug** is hidden: tap the wordmark 5 times.
 - ⋮ top right opens the version line, About & licenses (version and model details) and Language (System default / English / Deutsch). No footer.
 
@@ -78,7 +79,7 @@ Note: player colors must stay distinguishable from accent cyan and bust magenta.
 - Header "New game", subtitle "1/3 · Who's playing? · 3 of 10".
 - All stored players with checkboxes (avatar and name), using the whole screen.
 - **+ New player** inline. It opens 2a, and the new player is selected automatically.
-- The hint (pick players / solo challenge / maximum) above **Next** (primary, full width), enabled with the smallest minimum of the offered games (Scan7 1, Scanjo 2) up to 10.
+- The hint (pick at least 2 / maximum) above **Next** (primary, full width), enabled with 2–10 players (every game; solo is Home → Solo challenge).
 
 ### 3a Game
 - Header "New game", subtitle "2/3 · Game".
@@ -90,6 +91,13 @@ Note: player colors must stay distinguishable from accent cyan and bust magenta.
 - The round screen's table or list (same cards and rows) in arrange mode, with seat number badges 1…n.
 - The header is ← · "Seats" (subtitle "3/3" in New game) · Table | List toggle. In the table, drag cards to where people sit. In the list, drop a row on another to swap the two.
 - The bottom has a drag hint and **Start game** (primary). The positions carry over into the game's table view.
+
+### 3c Solo setup (Home → Solo challenge)
+- Header ← "Solo challenge" (DE "Solo spielen").
+- "How many rounds do you need to reach 200?" and, if any, "Your best: 7 rounds" (muted).
+- **Player**: the chosen player row with "Change"; while changing (or with nobody to default to) every stored player + **New player** (2a).
+- **Game** Flip 7 | With a Vengeance, **Brutal mode** (With a Vengeance), **Target** (default 200). No seats, no On a tie.
+- **Start game** (primary, full width) → 4 with one player; disabled with "Pick who plays." while nobody is chosen.
 
 ## 4 Round screen (main screen)
 Shown during the whole round.

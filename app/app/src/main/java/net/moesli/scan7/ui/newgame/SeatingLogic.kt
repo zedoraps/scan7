@@ -10,6 +10,7 @@ import net.moesli.scan7.game.PlayerResult
 import net.moesli.scan7.game.RoundState
 import net.moesli.scan7.game.Seat
 import net.moesli.scan7.game.TablePosition
+import net.moesli.scan7.game.isSolo
 import net.moesli.scan7.ui.text.UiText
 import net.moesli.scan7.ui.text.title
 import net.moesli.scan7.ui.text.uiText
@@ -53,23 +54,34 @@ fun targetFromProgress(value: Float): Int {
 }
 
 /**
- * "Next" is enabled with [minPlayers] (the game's [net.moesli.scan7.game.GameRules.minPlayers]: 1 =
- * solo possible)..[MAX_PLAYERS] players (avatar colors may repeat).
+ * Fewest players of a New game, whatever the game: two. A one-player game is the solo challenge,
+ * started from Home → Solo challenge (ui/solo), not from New game.
  */
+const val NEW_GAME_MIN_PLAYERS = 2
+
+/** New game's minimum for [kind]: [NEW_GAME_MIN_PLAYERS], or more if the game needs more. */
+fun newGameMinPlayers(kind: GameKind): Int = maxOf(NEW_GAME_MIN_PLAYERS, kind.rules.minPlayers)
+
+/**
+ * The round menu's "Players" minimum for [state]: a solo game stays playable alone (its game's
+ * [net.moesli.scan7.game.GameRules.minPlayers]); a game with others keeps at least New game's two.
+ */
+fun gamePlayersMin(state: GameState): Int =
+    if (state.isSolo) maxOf(MIN_PLAYERS, state.rules.minPlayers) else newGameMinPlayers(state.kind)
+
+/** "Next" is enabled with [minPlayers]..[MAX_PLAYERS] players (avatar colors may repeat). */
 fun canContinue(selectedCount: Int, minPlayers: Int): Boolean =
     selectedCount in maxOf(minPlayers, MIN_PLAYERS)..MAX_PLAYERS
 
 /**
- * The hint over the pick-players buttons: too few ("Pick at least 2 players."; a game that can be
- * played solo: "Pick the players, or just yourself for a solo game."), the maximum, or on New game
- * ([soloTarget] = the target) with one player picked the solo challenge ("… how many rounds do you
- * need to reach 200?"). `null` = no hint (also without any stored [hasPlayers]).
+ * The hint over the pick-players buttons: too few ("Pick at least 2 players."; a solo game in the
+ * round menu's Players: "Pick at least one player."), the maximum, else `null` (also without any
+ * stored [hasPlayers]).
  */
-fun pickPlayersHint(selectedCount: Int, hasPlayers: Boolean, minPlayers: Int, soloTarget: Int?): UiText? = when {
+fun pickPlayersHint(selectedCount: Int, hasPlayers: Boolean, minPlayers: Int): UiText? = when {
     !hasPlayers -> null
     selectedCount < minPlayers -> if (minPlayers <= 1) uiText(R.string.newgame_pick_players) else uiText(R.string.newgame_min_players, minPlayers)
     selectedCount >= MAX_PLAYERS -> uiText(R.string.newgame_max_players, MAX_PLAYERS)
-    selectedCount == 1 && soloTarget != null -> uiText(R.string.newgame_solo_hint, soloTarget)
     else -> null
 }
 
@@ -109,19 +121,17 @@ fun newGameSubtitle(step: NewGameStep, selectedCount: Int, spoken: Boolean = fal
 }
 
 /**
- * Step 1's minimum: the smallest [net.moesli.scan7.game.GameRules.minPlayers] of the offered
- * [games] (the game is chosen on step 2, which checks that game's own minimum, see [gameStepHint]).
+ * Step 1's minimum: the smallest [newGameMinPlayers] of the offered [games] (the game is chosen on
+ * step 2, which checks that game's own minimum, see [gameStepHint]). Two for every game today.
  */
-fun pickMinPlayers(games: List<GameKind>): Int = games.minOfOrNull { it.rules.minPlayers } ?: MIN_PLAYERS
+fun pickMinPlayers(games: List<GameKind>): Int = games.minOfOrNull(::newGameMinPlayers) ?: NEW_GAME_MIN_PLAYERS
 
 /**
  * The hint over the game step's Next: too few players for [kind] ("Skyjo needs at least 2 players.
- * Go back and pick more."; Next is then disabled, see [canContinue]), the solo challenge with one
- * player and the chosen [target], else `null`.
+ * Go back and pick more."; Next is then disabled, see [canContinue]), else `null`.
  */
-fun gameStepHint(selectedCount: Int, kind: GameKind, target: Int): UiText? = when {
-    selectedCount < kind.rules.minPlayers -> uiText(R.string.newgame_game_min_players, kind.title(), kind.rules.minPlayers)
-    selectedCount == 1 -> uiText(R.string.newgame_solo_hint, target)
+fun gameStepHint(selectedCount: Int, kind: GameKind): UiText? = when {
+    selectedCount < newGameMinPlayers(kind) -> uiText(R.string.newgame_game_min_players, kind.title(), newGameMinPlayers(kind))
     else -> null
 }
 

@@ -63,6 +63,9 @@ enum class SeedScenario(val players: Int) {
 enum class DebugOpen {
     HOME, PLAYERS, NEWGAME, NEWGAME_OPTIONS, SEATING, ROUND_TABLE, ROUND_LIST, SHEET_OPEN, SHEET_DONE, ADJUST_DIALOG,
     MANUAL, REVIEW, CAMERA, SCOREBOARD, GAMEOVER, ROUND_JOINED,
+
+    /** Home → Solo challenge setup (with `solo_over`: Philip's best, "Your best: 7 rounds"). */
+    SOLO_SETUP,
 }
 
 class DebugSeedLaunch(val scenario: SeedScenario, val open: DebugOpen) {
@@ -118,6 +121,7 @@ suspend fun seedAndOpen(context: Context, launch: DebugSeedLaunch): List<Route> 
         DebugOpen.HOME -> listOf(Route.Home)
         DebugOpen.PLAYERS -> listOf(Route.Home, Route.Players)
         DebugOpen.NEWGAME -> listOf(Route.Home, Route.NewGame())
+        DebugOpen.SOLO_SETUP -> listOf(Route.Home, Route.SoloSetup())
         DebugOpen.NEWGAME_OPTIONS -> listOf(Route.Home, Route.NewGame(seated))
         DebugOpen.SEATING -> listOf(Route.Home, Route.NewGame(seated, step = NewGameStep.SEATS))
         DebugOpen.ROUND_TABLE, DebugOpen.ROUND_LIST, DebugOpen.SHEET_OPEN, DebugOpen.SHEET_DONE, DebugOpen.ADJUST_DIALOG ->

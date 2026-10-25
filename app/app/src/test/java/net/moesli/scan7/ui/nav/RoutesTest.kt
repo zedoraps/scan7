@@ -21,6 +21,8 @@ class RoutesTest {
         Route.NewGame(listOf(3, 1, 2), 250),
         Route.NewGame(emptyList()),
         Route.NewGame(listOf(3, 1, 2), 250, step = NewGameStep.SEATS),
+        Route.SoloSetup(),
+        Route.SoloSetup(3, GameKind.VENGEANCE, 150, BrutalOptions.ALL),
         Route.Round(12),
         Route.GamePlayers(12),
         Route.Scan(12, 3, ScanStart.CAMERA),

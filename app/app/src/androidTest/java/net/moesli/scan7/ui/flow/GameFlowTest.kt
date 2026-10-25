@@ -77,7 +77,7 @@ class GameFlowTest : FlowTest() {
         SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, plural(R.plurals.points, target, target))
 
     @Test
-    fun newGameSteps_backKeepsTheChoices_andTheGameChecksItsMinimum() {
+    fun newGameSteps_needTwoPlayers_backKeepsTheChoices() {
         io {
             addPlayer("Anna")
             addPlayer("Ben")
@@ -85,20 +85,19 @@ class GameFlowTest : FlowTest() {
         }
         launch()
         clickLabel(str(R.string.action_new_game))
-        // Step 1: only the players. One is enough to go on (Flip 7 can be played solo).
+        // Step 1: only the players. New game needs two (solo is Home → Solo challenge).
         click(playerRow("Anna"))
-        waitForText(str(R.string.newgame_solo_hint, 200))
+        waitForText(str(R.string.newgame_min_players, 2))
+        rule.onNode(labeled(str(R.string.action_next))).assertIsNotEnabled()
+        click(playerRow("Ben"))
         rule.onNode(labeled(str(R.string.action_next))).assertIsEnabled()
         clickLabel(str(R.string.action_next))
 
-        // Step 2: Skyjo needs two, so Next waits until the game fits.
+        // Step 2: Skyjo (preview) is fine with two; then With a Vengeance, Brutal mode on, target 150.
         waitForText(stepTitle(2, str(R.string.newgame_game)))
         click(hasContentDescription(str(R.string.game_skyjo)))
-        waitForText(str(R.string.newgame_game_min_players, str(R.string.game_skyjo), 2))
-        rule.onNode(labeled(str(R.string.action_next))).assertIsNotEnabled()
-        // With a Vengeance, Brutal mode on, target 150.
+        rule.onNode(labeled(str(R.string.action_next))).assertIsEnabled()
         click(hasContentDescription(str(R.string.game_vengeance)))
-        waitForText(str(R.string.newgame_solo_hint, 200))
         click(hasText(str(R.string.brutal_mode).uppercase()) and isToggleable())
         rule.onNode(hasContentDescription(str(R.string.newgame_target_description)))
             .performSemanticsAction(SemanticsActions.SetProgress) { it(150f) }
@@ -112,9 +111,9 @@ class GameFlowTest : FlowTest() {
         waitFor(hasText(str(R.string.brutal_mode).uppercase()) and isToggleable() and isOn())
         waitFor(targetIs(150))
         Espresso.pressBack()
-        waitForText(stepTitle(1, str(R.string.newgame_subtitle, 1, 10)))
+        waitForText(stepTitle(1, str(R.string.newgame_subtitle, 2, 10)))
         rule.onNode(playerRow("Anna")).assertIsOn()
-        click(playerRow("Ben"))
+        rule.onNode(playerRow("Ben")).assertIsOn()
         clickLabel(str(R.string.action_next))
         waitFor(targetIs(150))
         clickLabel(str(R.string.action_next))

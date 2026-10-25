@@ -9,7 +9,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import net.moesli.scan7.game.AvatarCatalog
-import net.moesli.scan7.game.MIN_PLAYERS
+import net.moesli.scan7.ui.newgame.newGameMinPlayers
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import net.moesli.scan7.ui.components.ContentWithBottomBar
 import net.moesli.scan7.ui.components.avatarSizeForHeight
 import net.moesli.scan7.ui.components.PlayerAvatar
@@ -178,8 +180,9 @@ private val HeroAvatar = avatarSizeForHeight(58.dp)
  * Home (1) = game history: wordmark, Resume card (round, avatars, leader) when a game is
  * unfinished, then "Past games" (finished / abandoned, newest first: date, avatars, winner +
  * points, rounds; tap = [onPastGame], that game's scoreboard) in one `LazyColumn`. Players
- * (secondary) + New game (primary) float at the bottom, with "Join a game" (outlined, full width,
- * BETA) below them in builds with multiplayer ([onJoin]). The ⋮ top right ([HomeMenuButton]) shows
+ * (secondary) + New game (primary) float at the bottom; below them one row of two equal outlined
+ * buttons, "Solo challenge" ([onSolo]: brands with a solo game, i.e. Scan7) | "Join a game" (BETA,
+ * builds with multiplayer, [onJoin]); either one alone takes the full width. The ⋮ top right ([HomeMenuButton]) shows
  * the version, About & licenses ([onAbout]) and the app language. The debug menu (debug builds
  * only) is hidden: tap the wordmark [DEBUG_TAPS] times (TalkBack: custom action "Open debug menu").
  * Without any game: a short intro; without players it says New game starts by adding them.
@@ -197,6 +200,8 @@ fun HomeScreen(
     onDeleteGame: (gameId: Long) -> Unit = {},
     /** Multiplayer "Join a game"; `null` hides it (no radio in this build). */
     onJoin: (() -> Unit)? = null,
+    /** "Solo challenge" (its own setup, not New game); `null` hides it (Scanjo: Skyjo has no solo game). */
+    onSolo: (() -> Unit)? = null,
     onSamePlayers: (game: PastGameUi) -> Unit = {},
     /** Home ⋮ → "My profile"; `null` hides it (no multiplayer in this build). */
     onProfile: (() -> Unit)? = null,
@@ -233,16 +238,27 @@ fun HomeScreen(
                         SecondaryButton(stringResource(R.string.home_players), onPlayers, Modifier.width(128.dp))
                         PrimaryButton(stringResource(R.string.action_new_game), onNewGame, Modifier.weight(1f))
                     }
-                    if (onJoin != null) {
-                        // Full width under New game, same height: joining is the other way into a game.
-                        SecondaryButton(
-                            stringResource(R.string.home_join),
-                            onJoin,
-                            Modifier
+                    if (onSolo != null || onJoin != null) {
+                        // The other ways into a game, under New game: equal halves of one row, same height.
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(Scan7Spacing.s),
+                            modifier = Modifier
                                 .padding(top = Scan7Spacing.s)
-                                .fillMaxWidth(),
-                            trailing = { BetaTag() },
-                        )
+                                .fillMaxWidth()
+                                .height(IntrinsicSize.Min),
+                        ) {
+                            if (onSolo != null) {
+                                SecondaryButton(stringResource(R.string.home_solo), onSolo, Modifier.weight(1f).fillMaxHeight())
+                            }
+                            if (onJoin != null) {
+                                SecondaryButton(
+                                    stringResource(if (onSolo != null) R.string.home_join_short else R.string.home_join),
+                                    onJoin,
+                                    Modifier.weight(1f).fillMaxHeight(),
+                                    trailing = { BetaTag() },
+                                )
+                            }
+                        }
                     }
                 }
             },
@@ -288,8 +304,9 @@ fun HomeScreen(
                             dates,
                             onClick = { onPastGame(game.gameId) },
                             onDelete = { pendingDelete = game.gameId },
-                            // Only while enough of its players for that game are still stored (not deleted).
-                            onSamePlayers = if (game.lineup.size >= maxOf(MIN_PLAYERS, game.kind.rules.minPlayers)) ({ onSamePlayers(game) }) else null,
+                            // Only while enough of its players for that game are still stored (not deleted);
+                            // a solo game: its player (opens the Solo challenge setup).
+                            onSamePlayers = if (game.lineup.isNotEmpty() && (game.solo || game.lineup.size >= newGameMinPlayers(game.kind))) ({ onSamePlayers(game) }) else null,
                             // A joined game: its players can go into this phone's list (they're hidden until then).
                             onSavePlayers = if (game.joinedFrom != null) ({ onSavePlayers(game.gameId) }) else null,
                             modifier = Modifier.animateItem(),
@@ -679,6 +696,7 @@ fun HomeRoute(
     onSamePlayers: (PastGameUi) -> Unit = {},
     repository: GameRepository = AppGraph.repository(LocalContext.current),
     onJoin: (() -> Unit)? = null,
+    onSolo: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val active by repository.resumeGame.collectAsStateWithLifecycle(initialValue = null)
@@ -713,6 +731,7 @@ fun HomeRoute(
         modifier = modifier,
         onAbout = onAbout,
         onJoin = onJoin,
+        onSolo = onSolo,
         onSamePlayers = onSamePlayers,
         onProfile = if (onJoin != null) ({ editProfile = true }) else null,
         onSavePlayers = { savePlayersOf = it },

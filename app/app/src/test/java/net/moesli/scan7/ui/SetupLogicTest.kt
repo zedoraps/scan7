@@ -26,8 +26,10 @@ import net.moesli.scan7.ui.newgame.NewGameStep
 import net.moesli.scan7.ui.newgame.gameStepHint
 import net.moesli.scan7.ui.newgame.newGameSubtitle
 import net.moesli.scan7.ui.newgame.pickMinPlayers
+import net.moesli.scan7.ui.newgame.pickPlayersHint
+import net.moesli.scan7.ui.newgame.newGameMinPlayers
+import net.moesli.scan7.ui.newgame.NEW_GAME_MIN_PLAYERS
 import net.moesli.scan7.game.GameKind
-import net.moesli.scan7.game.MIN_PLAYERS
 import org.junit.Assert.assertNull
 import net.moesli.scan7.ui.newgame.seatingFor
 import net.moesli.scan7.ui.newgame.steppedTarget
@@ -117,7 +119,7 @@ class SetupLogicTest {
         assertTrue(canContinue(2, minPlayers = 2))
         assertTrue(canContinue(10, minPlayers = 2))
         assertFalse(canContinue(11, minPlayers = 2))
-        // Flip 7 / With a Vengeance: a solo game with one.
+        // Round menu → Players of a solo game: one is enough.
         assertFalse(canContinue(0, minPlayers = 1))
         assertTrue(canContinue(1, minPlayers = 1))
         assertFalse(canContinue(11, minPlayers = 1))
@@ -142,25 +144,28 @@ class SetupLogicTest {
     }
 
     @Test
-    fun pickMinPlayers_isTheSmallestOfTheOfferedGames() {
-        // Scan7: Flip 7 / With a Vengeance can be played solo.
-        assertEquals(1, pickMinPlayers(listOf(GameKind.FLIP7, GameKind.VENGEANCE)))
-        // Scan7 debug with the Skyjo preview: still solo (the game step checks Skyjo's two).
-        assertEquals(1, pickMinPlayers(listOf(GameKind.FLIP7, GameKind.VENGEANCE, GameKind.SKYJO)))
-        // Scanjo: Skyjo only, two.
+    fun newGame_isForTwoOrMore_everyGame() {
+        // The solo challenge has its own setup (Home → Solo challenge): New game needs two, whatever the game.
+        assertEquals(2, NEW_GAME_MIN_PLAYERS)
+        GameKind.entries.forEach { assertEquals(2, newGameMinPlayers(it)) }
+        assertEquals(2, pickMinPlayers(listOf(GameKind.FLIP7, GameKind.VENGEANCE)))
+        assertEquals(2, pickMinPlayers(listOf(GameKind.FLIP7, GameKind.VENGEANCE, GameKind.SKYJO)))
         assertEquals(2, pickMinPlayers(listOf(GameKind.SKYJO)))
-        assertEquals(MIN_PLAYERS, pickMinPlayers(emptyList()))
+        assertEquals(NEW_GAME_MIN_PLAYERS, pickMinPlayers(emptyList()))
+        // One picked: Next stays off, with the normal hint.
+        assertFalse(canContinue(1, pickMinPlayers(listOf(GameKind.FLIP7, GameKind.VENGEANCE))))
+        assertTrue(canContinue(2, pickMinPlayers(listOf(GameKind.FLIP7, GameKind.VENGEANCE))))
+        assertEquals("Pick at least 2 players.", pickPlayersHint(1, true, pickMinPlayers(listOf(GameKind.FLIP7)))!!.en)
     }
 
     @Test
-    fun gameStepHint_tooFewForTheGame_orTheSoloChallenge() {
-        assertEquals("Skyjo needs at least 2 players. Go back and pick more.", gameStepHint(1, GameKind.SKYJO, 100)!!.en)
-        assertEquals("Skyjo braucht mindestens 2 Spieler. Geh zurück und wähl mehr aus.", gameStepHint(1, GameKind.SKYJO, 100)!!.de)
-        assertFalse(canContinue(1, GameKind.SKYJO.rules.minPlayers))
-        assertEquals("Solo challenge: how many rounds do you need to reach 150?", gameStepHint(1, GameKind.VENGEANCE, 150)!!.en)
-        assertTrue(canContinue(1, GameKind.VENGEANCE.rules.minPlayers))
-        assertNull(gameStepHint(2, GameKind.SKYJO, 100))
-        assertNull(gameStepHint(4, GameKind.FLIP7, 200))
+    fun gameStepHint_tooFewForTheGame() {
+        assertEquals("Skyjo needs at least 2 players. Go back and pick more.", gameStepHint(1, GameKind.SKYJO)!!.en)
+        assertEquals("Skyjo braucht mindestens 2 Spieler. Geh zurück und wähl mehr aus.", gameStepHint(1, GameKind.SKYJO)!!.de)
+        assertEquals("With a Vengeance needs at least 2 players. Go back and pick more.", gameStepHint(1, GameKind.VENGEANCE)!!.en)
+        assertFalse(canContinue(1, newGameMinPlayers(GameKind.VENGEANCE)))
+        assertNull(gameStepHint(2, GameKind.SKYJO))
+        assertNull(gameStepHint(4, GameKind.FLIP7))
     }
 
     // ---- texts -----------------------------------------------------------------------------

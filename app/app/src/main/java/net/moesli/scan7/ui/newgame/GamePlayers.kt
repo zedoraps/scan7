@@ -146,7 +146,7 @@ fun GamePlayersRoute(
                 if (id in liveSelected && id in state.playerIds) confirmRemove = id else selected = toggleSelection(liveSelected, id)
             },
             onNewPlayer = { editorKey = EditorTarget.New.key },
-            minPlayers = state.rules.minPlayers,
+            minPlayers = gamePlayersMin(state),
             onNext = {
                 val lineup = pickedLineup(state, liveSelected)
                 if (lineup.toSet() == state.playerIds.toSet()) {

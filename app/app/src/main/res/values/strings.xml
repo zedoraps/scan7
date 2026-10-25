@@ -263,8 +263,19 @@
     <string name="newgame_on_tie">On a tie</string>
     <string name="tie_one_more_round">One more round</string>
     <string name="tie_shared_win">Shared win</string>
-    <string name="newgame_pick_players">Pick the players, or just yourself for a solo game.</string>
-    <string name="newgame_solo_hint">Solo challenge: how many rounds do you need to reach %1$d?</string>
+    <!-- Round menu → Players of a solo game (one player is enough). -->
+    <string name="newgame_pick_players">Pick at least one player.</string>
+    <!-- Home → Solo challenge (its own setup screen, not New game) -->
+    <string name="home_solo">Solo challenge</string>
+    <!-- Home's "Join a game" next to "Solo challenge" (half width). -->
+    <string name="home_join_short">Join a game</string>
+    <string name="solo_title">Solo challenge</string>
+    <string name="solo_challenge">How many rounds do you need to reach %1$d?</string>
+    <string name="solo_best">Your best: %1$s</string>
+    <string name="solo_player">Player</string>
+    <string name="solo_change">Change</string>
+    <string name="solo_change_player">Change player</string>
+    <string name="solo_pick_player">Pick who plays.</string>
     <string name="progress_tie">Tie! One more round · %1$d/%2$d</string>
     <string name="round_tie_message">Tie! One more round · %1$s at %2$d</string>
     <string name="gameover_solo">Solo challenge</string>

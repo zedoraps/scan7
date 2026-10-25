@@ -248,8 +248,19 @@
     <string name="newgame_on_tie">Bei Gleichstand</string>
     <string name="tie_one_more_round">Noch eine Runde</string>
     <string name="tie_shared_win">Geteilter Sieg</string>
-    <string name="newgame_pick_players">Wähle die Spieler – oder nur dich für ein Solo-Spiel.</string>
-    <string name="newgame_solo_hint">Solo-Herausforderung: Wie viele Runden brauchst du bis %1$d?</string>
+    <!-- Rundenmenü → Spieler eines Solo-Spiels (einer reicht). -->
+    <string name="newgame_pick_players">Wähl mindestens einen Spieler aus.</string>
+    <!-- Start → Solo-Herausforderung (eigene Seite, nicht Neues Spiel) -->
+    <string name="home_solo">Solo spielen</string>
+    <!-- "Einem Spiel beitreten" neben "Solo spielen" (halbe Breite). -->
+    <string name="home_join_short">Beitreten</string>
+    <string name="solo_title">Solo spielen</string>
+    <string name="solo_challenge">Wie viele Runden brauchst du bis %1$d?</string>
+    <string name="solo_best">Dein Bestwert: %1$s</string>
+    <string name="solo_player">Spieler</string>
+    <string name="solo_change">Ändern</string>
+    <string name="solo_change_player">Spieler ändern</string>
+    <string name="solo_pick_player">Wähl aus, wer spielt.</string>
     <string name="progress_tie">Gleichstand! Noch eine Runde · %1$d/%2$d</string>
     <string name="round_tie_message">Gleichstand! Noch eine Runde · %1$s mit %2$d</string>
     <string name="gameover_solo">Solo-Herausforderung</string>

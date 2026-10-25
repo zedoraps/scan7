@@ -68,6 +68,24 @@ sealed interface Route : NavKey {
         }
     }
 
+    /**
+     * Home → Solo challenge (ui/solo): one player, the game, Brutal mode, the target → Start. A solo
+     * game played again (Game over / history "Same players") passes its [playerId], [kind],
+     * [target] and [brutal]; `null` = the setup's defaults.
+     */
+    @Serializable
+    data class SoloSetup(
+        val playerId: Long? = null,
+        val kind: GameKind? = null,
+        val target: Int? = null,
+        val brutal: BrutalOptions? = null,
+    ) : Route {
+        companion object {
+            /** The solo game [state] played again. */
+            fun again(state: GameState) = SoloSetup(state.everyoneIds.singleOrNull(), state.kind, state.target, state.brutal)
+        }
+    }
+
     @Serializable
     data class Round(val gameId: Long) : Route
 
