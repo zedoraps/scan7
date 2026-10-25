@@ -23,6 +23,7 @@ import net.moesli.scan7.game.ScanDirection
 import net.moesli.scan7.game.ScoreAdjustment
 import net.moesli.scan7.game.Seat
 import net.moesli.scan7.game.TablePosition
+import net.moesli.scan7.game.TieRule
 import net.moesli.scan7.game.ViewMode
 import net.moesli.scan7.game.newPlayerAvatar
 import net.moesli.scan7.multiplayer.AdjustTotal
@@ -279,13 +280,14 @@ class GameRepository(
         kind: GameKind = GameKind.FLIP7,
         enderPenalty: EnderPenalty = EnderPenalty.OFFICIAL,
         brutal: BrutalOptions = BrutalOptions.OFF,
+        onTie: TieRule = TieRule.ONE_MORE_ROUND,
     ): Long = db.withTransaction {
         val now = clock()
         val byId = playerDao.byIds(seating).associateBy { it.id }
         val players = seating.map { checkNotNull(byId[it]) { "No player $it" }.toPlayer() }
         val previousPositions = if (positions == null) previousPositions(seating) else null
         val state = GameState.newGame(
-            players, target, now, previousPositions, positions = positions, kind = kind, enderPenalty = enderPenalty, brutal = brutal,
+            players, target, now, previousPositions, positions = positions, kind = kind, enderPenalty = enderPenalty, brutal = brutal, onTie = onTie,
         )
         for (gameId in gameDao.unfinishedIds()) {
             val other = gameDao.load(gameId) ?: continue

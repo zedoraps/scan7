@@ -8,6 +8,7 @@ import net.moesli.scan7.ui.text.en
 import net.moesli.scan7.data.GameSnapshot
 import net.moesli.scan7.game.GameState
 import net.moesli.scan7.game.Player
+import net.moesli.scan7.game.TieRule
 import net.moesli.scan7.ui.history.subtitle
 import net.moesli.scan7.ui.history.toScoreboardUi
 import org.junit.Assert.assertEquals
@@ -50,7 +51,7 @@ class HomeHistoryTest {
 
     @Test
     fun sharedWin_bothNamed() {
-        val g = start.playRound(200, 200, 5)
+        val g = start.copy(onTie = TieRule.SHARED_WIN).playRound(200, 200, 5)
         val ui = g.toPastGameUi(players)
         assertEquals("Anna and Ben won", ui.headline.en)
         assertEquals(200, ui.points)

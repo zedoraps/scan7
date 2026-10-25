@@ -43,10 +43,17 @@ import net.moesli.scan7.ui.theme.Scan7Type
 /** Segment skew (CSS skewX(−20deg)). */
 private const val SKEW_DEGREES = 20.0
 
-/** "2 of 4 scored · to 200" (finished = scored or bust); [lowestWins] (Skyjo): "2/4 · lowest wins · ends at 100". */
-fun progressText(players: List<PlayerUi>, target: Int, lowestWins: Boolean = false): UiText {
+/**
+ * "2 of 4 scored · to 200" (finished = scored or bust); [lowestWins] (Skyjo): "2/4 · lowest wins ·
+ * ends at 100"; a round played because of a tie ([tieBreak]): "Tie! One more round · 2/4".
+ */
+fun progressText(players: List<PlayerUi>, target: Int, lowestWins: Boolean = false, tieBreak: Boolean = false): UiText {
     val done = players.count { it.status.isDone }
-    return if (lowestWins) uiText(R.string.progress_scored_lowest, done, players.size, target) else uiPlural(R.plurals.progress_scored, done, done, players.size, target)
+    return when {
+        tieBreak -> uiText(R.string.progress_tie, done, players.size)
+        lowestWins -> uiText(R.string.progress_scored_lowest, done, players.size, target)
+        else -> uiPlural(R.plurals.progress_scored, done, done, players.size, target)
+    }
 }
 
 /**
@@ -60,9 +67,10 @@ fun ProgressStrip(
     target: Int,
     modifier: Modifier = Modifier,
     lowestWins: Boolean = false,
+    tieBreak: Boolean = false,
 ) {
     val colors = Scan7Theme.colors
-    val text = progressText(players, target, lowestWins).resolve()
+    val text = progressText(players, target, lowestWins, tieBreak).resolve()
     val n = players.size.coerceAtLeast(1)
     val segment = (120 / n).coerceIn(8, 24).dp
     val gap = Scan7Spacing.xxs
@@ -128,7 +136,8 @@ fun ProgressStrip(
         // Large font scales / narrow phones: shrink to fit the 24 dp strip next to the segments.
         BasicText(
             text,
-            style = Scan7Type.text12.copy(color = colors.textMuted, textAlign = TextAlign.End),
+            // A tie round stands out in the accent colour.
+            style = Scan7Type.text12.copy(color = if (tieBreak) colors.accent else colors.textMuted, textAlign = TextAlign.End),
             maxLines = 1,
             softWrap = false,
             // Low floor: at font scale 2, 5 sp is still 10 dp, and "10 of 10 scored · to 200" fits on 360 dp.

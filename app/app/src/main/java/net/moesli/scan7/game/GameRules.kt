@@ -40,6 +40,18 @@ interface GameRules {
     /** The scan camera can read this game's cards; without a detector every entry is typed in. */
     val hasDetector: Boolean
 
+    /**
+     * Fewest players of a game (New game, mid-game "Players"): 1 = a solo game is possible (Flip 7's
+     * solo challenge: how many rounds to reach the target).
+     */
+    val minPlayers: Int
+
+    /**
+     * The game has the "On a tie" option ([TieRule]): Flip 7's rule book plays one more round until
+     * someone has clearly won. Games without it always share the win on a tie (Skyjo).
+     */
+    val hasTieRule: Boolean
+
     /** The card for a detector / stored [label], `null` if this game has no such card. */
     fun cardFromLabel(label: String): GameCard?
 
@@ -109,6 +121,8 @@ object Flip7Rules : GameRules {
     override val hasRoundEnder = false
     override val minPoints = 0
     override val hasDetector = true
+    override val minPlayers = 1
+    override val hasTieRule = true
 
     override fun cardFromLabel(label: String): GameCard? = Deck.FLIP7.cardFromLabel(label)
 
@@ -133,6 +147,8 @@ open class VengeanceGameRules(val brutal: BrutalOptions) : GameRules {
     /** Typed-in points ("points only"): negative with Brutal mode's negative points. */
     override val minPoints = if (brutal.negativePoints) -MAX_ADJUSTMENT else 0
     override val hasDetector = true
+    override val minPlayers = 1
+    override val hasTieRule = true
 
     override fun cardFromLabel(label: String): GameCard? = Deck.VENGEANCE.cardFromLabel(label)
 
@@ -148,6 +164,19 @@ open class VengeanceGameRules(val brutal: BrutalOptions) : GameRules {
 
 /** With a Vengeance by the printed rules (no Brutal mode). */
 object VengeanceRules : VengeanceGameRules(BrutalOptions.OFF)
+
+/**
+ * What happens when the game would end (someone reached the target after a full round) but the best
+ * total is shared, chosen per game on New game (games with [GameRules.hasTieRule]). Stored by name
+ * (DB, wire): never rename the constants.
+ */
+enum class TieRule {
+    /** The rule book ("Only one person can win"): everyone plays one more round until one player leads. */
+    ONE_MORE_ROUND,
+
+    /** The tied players share the win. */
+    SHARED_WIN,
+}
 
 /**
  * With a Vengeance's Brutal mode (German edition: "Mega-Fies-Variante"), each rule its own option

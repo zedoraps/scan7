@@ -1,6 +1,7 @@
 package net.moesli.scan7.ui.newgame
 
 import kotlin.math.roundToInt
+import net.moesli.scan7.R
 import net.moesli.scan7.game.GameState
 import net.moesli.scan7.game.MAX_PLAYERS
 import net.moesli.scan7.game.MIN_PLAYERS
@@ -8,6 +9,8 @@ import net.moesli.scan7.game.PlayerResult
 import net.moesli.scan7.game.RoundState
 import net.moesli.scan7.game.Seat
 import net.moesli.scan7.game.TablePosition
+import net.moesli.scan7.ui.text.UiText
+import net.moesli.scan7.ui.text.uiText
 
 /** Target stepper: step and bounds. */
 const val TARGET_STEP = 10
@@ -47,9 +50,26 @@ fun targetFromProgress(value: Float): Int {
     return ((value / TARGET_STEP).roundToInt() * TARGET_STEP).coerceIn(MIN_TARGET, MAX_TARGET)
 }
 
-/** "Next" is enabled with [MIN_PLAYERS]..[MAX_PLAYERS] players (avatar colors may repeat). */
-fun canContinue(selectedCount: Int): Boolean =
-    selectedCount in MIN_PLAYERS..MAX_PLAYERS
+/**
+ * "Next" is enabled with [minPlayers] (the game's [net.moesli.scan7.game.GameRules.minPlayers]: 1 =
+ * solo possible)..[MAX_PLAYERS] players (avatar colors may repeat).
+ */
+fun canContinue(selectedCount: Int, minPlayers: Int): Boolean =
+    selectedCount in maxOf(minPlayers, MIN_PLAYERS)..MAX_PLAYERS
+
+/**
+ * The hint over the pick-players buttons: too few ("Pick at least 2 players."; a game that can be
+ * played solo: "Pick the players, or just yourself for a solo game."), the maximum, or on New game
+ * ([soloTarget] = the target) with one player picked the solo challenge ("… how many rounds do you
+ * need to reach 200?"). `null` = no hint (also without any stored [hasPlayers]).
+ */
+fun pickPlayersHint(selectedCount: Int, hasPlayers: Boolean, minPlayers: Int, soloTarget: Int?): UiText? = when {
+    !hasPlayers -> null
+    selectedCount < minPlayers -> if (minPlayers <= 1) uiText(R.string.newgame_pick_players) else uiText(R.string.newgame_min_players, minPlayers)
+    selectedCount >= MAX_PLAYERS -> uiText(R.string.newgame_max_players, MAX_PLAYERS)
+    selectedCount == 1 && soloTarget != null -> uiText(R.string.newgame_solo_hint, soloTarget)
+    else -> null
+}
 
 /**
  * The seating step's seats before the game exists: player ids in seating order with their table

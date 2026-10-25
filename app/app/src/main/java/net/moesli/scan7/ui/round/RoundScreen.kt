@@ -204,6 +204,7 @@ fun RoundScreen(
                 players = state.players.map { it.player },
                 target = state.target,
                 lowestWins = state.lowestWins,
+                tieBreak = state.tieBreak != null,
                 modifier = Modifier
                     .offset(y = m.stripTop)
                     .padding(horizontal = Scan7Spacing.screenMargin)
@@ -253,6 +254,15 @@ fun RoundScreen(
                     .offset(y = m.toastTop)
                     .padding(horizontal = Scan7Spacing.screenMargin)
                     .zIndex(19f),
+            )
+            // One more round because of a tie: said once when the round starts (the strip keeps saying it).
+            if (!state.seating) TieSnackbarHost(
+                round = state.round,
+                message = state.tieBreak?.resolve(),
+                modifier = Modifier
+                    .offset(y = m.toastTop)
+                    .padding(horizontal = Scan7Spacing.screenMargin)
+                    .zIndex(18f),
             )
             BustToastHost(
                 toast = toast,

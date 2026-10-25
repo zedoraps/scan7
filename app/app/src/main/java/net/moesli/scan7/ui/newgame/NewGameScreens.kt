@@ -10,6 +10,8 @@ import net.moesli.scan7.ui.text.description
 import net.moesli.scan7.ui.text.label
 import net.moesli.scan7.ui.text.title
 import net.moesli.scan7.ui.text.EnderPenaltyChoices
+import net.moesli.scan7.ui.text.TieRuleChoices
+import net.moesli.scan7.game.TieRule
 import net.moesli.scan7.ui.components.SegmentedChoice
 import net.moesli.scan7.game.GameKind
 import net.moesli.scan7.game.EnderPenalty
@@ -136,19 +138,16 @@ fun PickPlayersScreen(
     nextLabel: String = stringResource(R.string.action_next),
     supporting: (Player) -> String? = { null },
     gameOptions: (@Composable () -> Unit)? = null,
+    minPlayers: Int = MIN_PLAYERS,
 ) {
     val colors = Scan7Theme.colors
     val haptics = LocalHapticFeedback.current
     val byId = players.associateBy { it.id }
     val selectedPlayers = selected.mapNotNull { byId[it] }
     val full = selectedPlayers.size >= MAX_PLAYERS
-    val hint = when {
-        error != null -> error
-        selectedPlayers.size < MIN_PLAYERS && players.isNotEmpty() -> stringResource(R.string.newgame_min_players, MIN_PLAYERS)
-        full -> stringResource(R.string.newgame_max_players, MAX_PLAYERS)
-        else -> null
-    }
-    val canGo = canContinue(selectedPlayers.size) && !starting
+    // New game (with the target row) names the solo challenge when one player is picked.
+    val hint = error ?: pickPlayersHint(selectedPlayers.size, players.isNotEmpty(), minPlayers, target.takeIf { onTargetChange != null })?.resolve()
+    val canGo = canContinue(selectedPlayers.size, minPlayers) && !starting
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -225,6 +224,8 @@ fun GameOptions(
     modifier: Modifier = Modifier,
     brutal: BrutalOptions = BrutalOptions.OFF,
     onBrutal: (BrutalOptions) -> Unit = {},
+    onTie: TieRule = TieRule.ONE_MORE_ROUND,
+    onTieChange: (TieRule) -> Unit = {},
 ) {
     val colors = Scan7Theme.colors
     Column(verticalArrangement = Arrangement.spacedBy(Scan7Spacing.xs), modifier = modifier.padding(bottom = Scan7Spacing.m)) {
@@ -232,13 +233,18 @@ fun GameOptions(
             SectionLabel(stringResource(R.string.newgame_game))
             SegmentedChoice(games, kind, { it.title() }, onKind)
         }
+        if (kind.rules.hasTieRule) {
+            SectionLabel(stringResource(R.string.newgame_on_tie), Modifier.padding(top = if (games.size > 1) Scan7Spacing.s else 0.dp))
+            SegmentedChoice(TieRuleChoices, onTie, { it.label() }, onTieChange)
+            Text(onTie.description().resolve(), color = colors.textMuted, style = Scan7Type.text12)
+        }
         if (kind.rules.hasRoundEnder) {
             SectionLabel(stringResource(R.string.newgame_round_ender), Modifier.padding(top = if (games.size > 1) Scan7Spacing.s else 0.dp))
             SegmentedChoice(EnderPenaltyChoices, penalty, { it.label() }, onPenalty)
             Text(penalty.description().resolve(), color = colors.textMuted, style = Scan7Type.text12)
         }
         if (kind == GameKind.VENGEANCE) {
-            BrutalModeOptions(brutal, onBrutal, Modifier.padding(top = if (games.size > 1) Scan7Spacing.s else 0.dp))
+            BrutalModeOptions(brutal, onBrutal, Modifier.padding(top = if (games.size > 1 || kind.rules.hasTieRule) Scan7Spacing.s else 0.dp))
         }
     }
 }
@@ -505,6 +511,7 @@ fun NewGameRoute(
     initialKind: GameKind = Brand.games.first(),
     initialPenalty: EnderPenalty = EnderPenalty.OFFICIAL,
     initialBrutal: BrutalOptions = BrutalOptions.OFF,
+    initialTie: TieRule = TieRule.ONE_MORE_ROUND,
     repository: GameRepository = AppGraph.repository(LocalContext.current),
 ) {
     val players by repository.players.collectAsStateWithLifecycle(initialValue = null)
@@ -520,6 +527,7 @@ fun NewGameRoute(
     var kind by rememberSaveable { mutableStateOf(initialKind.takeIf { it in Brand.games || it == GameKind.SKYJO } ?: Brand.games.first()) }
     var penalty by rememberSaveable { mutableStateOf(initialPenalty) }
     var brutal by rememberSaveable(stateSaver = BrutalSaver) { mutableStateOf(initialBrutal) }
+    var onTie by rememberSaveable { mutableStateOf(initialTie) }
     // Saved as a key, so an open editor survives rotation / process death.
     var editorKey by rememberSaveable { mutableStateOf<Long?>(null) }
     var confirmFrom by rememberSaveable { mutableIntStateOf(CONFIRM_NONE) }
@@ -563,7 +571,7 @@ fun NewGameRoute(
         error = null
         scope.launch {
             // Outlives this screen: a started transaction isn't rolled back by Back.
-            runCatching { outlivingUi { repository.startGame(seats.ids, target, seats.positions, kind, penalty, brutal) } }
+            runCatching { outlivingUi { repository.startGame(seats.ids, target, seats.positions, kind, penalty, brutal, onTie) } }
                 .onSuccess(onGameStarted)
                 .onFailure { error = startError }
             starting = false
@@ -592,7 +600,8 @@ fun NewGameRoute(
             onToggle = { selected = toggleSelection(liveSelected, it) },
             onNewPlayer = { editorKey = EditorTarget.New.key },
             onTargetChange = { target = it },
-            gameOptions = if (games.size > 1 || kind.rules.hasRoundEnder || kind == GameKind.VENGEANCE) {
+            minPlayers = kind.rules.minPlayers,
+            gameOptions = if (games.size > 1 || kind.rules.hasRoundEnder || kind.rules.hasTieRule || kind == GameKind.VENGEANCE) {
                 {
                     GameOptions(
                         games = games,
@@ -606,6 +615,8 @@ fun NewGameRoute(
                         onPenalty = { penalty = it },
                         brutal = brutal,
                         onBrutal = { brutal = it },
+                        onTie = onTie,
+                        onTieChange = { onTie = it },
                     )
                 }
             } else {

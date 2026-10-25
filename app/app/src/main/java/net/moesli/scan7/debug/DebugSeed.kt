@@ -15,6 +15,7 @@ import net.moesli.scan7.data.AppGraph
 import net.moesli.scan7.data.GameRepository
 import net.moesli.scan7.game.AvatarCatalog
 import net.moesli.scan7.game.ConfirmedCard
+import net.moesli.scan7.game.TieRule
 import net.moesli.scan7.game.ViewMode
 import net.moesli.scan7.scoring.Card
 import net.moesli.scan7.ui.nav.Route
@@ -47,6 +48,15 @@ enum class SeedScenario(val players: Int) {
 
     /** Like [P6], plus a Home history: five past games (won, shared win, ended early, abandoned, last year). */
     HISTORY(6),
+
+    /** Solo challenge (Flip 7, Philip alone): two past solo games (9 and 8 rounds to 200), this one in round 4. */
+    SOLO(1),
+
+    /** Like [SOLO], but this game reached 200 in 7 rounds: Game over says "New best! Before: 8 rounds". */
+    SOLO_OVER(1),
+
+    /** 3 players, "On a tie: One more round": Philip and Anna both have 210 after round 5, so round 6 is one more round. */
+    TIE(3),
 }
 
 enum class DebugOpen {
@@ -88,7 +98,13 @@ suspend fun seedAndOpen(context: Context, launch: DebugSeedLaunch): List<Route> 
     if (launch.scenario == SeedScenario.HISTORY) seedHistory(context, ids)
     val seated = ids.take(launch.scenario.players)
     val over = launch.scenario == SeedScenario.GAMEOVER
-    val gameId = if (SeedSkyjo) seedSkyjo(repo, seated, over) else seedFlip7(repo, seated, over)
+    val gameId = when {
+        launch.scenario == SeedScenario.SOLO || launch.scenario == SeedScenario.SOLO_OVER ->
+            seedSolo(context, repo, seated.single(), over = launch.scenario == SeedScenario.SOLO_OVER)
+        launch.scenario == SeedScenario.TIE -> seedTie(repo, seated)
+        SeedSkyjo -> seedSkyjo(repo, seated, over)
+        else -> seedFlip7(repo, seated, over)
+    }
     when (launch.open) {
         DebugOpen.ROUND_LIST -> repo.setViewMode(gameId, ViewMode.LIST)
         DebugOpen.ROUND_TABLE, DebugOpen.SHEET_OPEN, DebugOpen.SHEET_DONE, DebugOpen.ADJUST_DIALOG, DebugOpen.ROUND_JOINED ->
@@ -172,6 +188,48 @@ private suspend fun seedSkyjo(repo: GameRepository, seated: List<Long>, over: Bo
     return gameId
 }
 
+/** Solo rounds of this game: 30, bust, 35, … (215 after round 7; the running [SeedScenario.SOLO] game stops after round 3). */
+private val SoloRounds = listOf(30, null, 35, 30, 40, 35, 45)
+
+/**
+ * Solo challenge: two past solo games of [player] to 200 (9 and 8 rounds, fake clock), then this
+ * one: finished in 7 rounds ([over]) or in round 4 with 3 rounds played.
+ */
+private suspend fun seedSolo(context: Context, repo: GameRepository, player: Long, over: Boolean): Long {
+    val now = System.currentTimeMillis()
+    var t = 0L
+    val past = GameRepository(AppGraph.database(context), clock = { t })
+    for ((days, rounds) in listOf(9 to 9, 3 to 8)) {
+        t = now - days * 86_400_000L
+        val id = past.startGame(listOf(player))
+        repeat(rounds) {
+            t += 5 * 60_000L
+            past.scorePoints(id, player, (200 + rounds - 1) / rounds)
+            past.closeRoundAndStartNext(id)
+        }
+    }
+    val gameId = repo.startGame(listOf(player))
+    for (points in SoloRounds.take(if (over) SoloRounds.size else 3)) {
+        if (points == null) repo.bust(gameId, player) else repo.scorePoints(gameId, player, points)
+        repo.closeRoundAndStartNext(gameId)
+    }
+    return gameId
+}
+
+/**
+ * "On a tie: One more round": Philip and Anna score 42 a round (210 after round 5), the third
+ * player 30; closing round 5 doesn't end the game, round 6 runs with the third player scored.
+ */
+private suspend fun seedTie(repo: GameRepository, seated: List<Long>): Long {
+    val gameId = repo.startGame(seated, onTie = TieRule.ONE_MORE_ROUND)
+    repeat(5) {
+        seated.forEachIndexed { i, id -> repo.scorePoints(gameId, id, if (i < 2) 42 else 30) }
+        repo.closeRoundAndStartNext(gameId)
+    }
+    repo.scorePoints(gameId, seated.last(), 25)
+    return gameId
+}
+
 /** A full grid (12 cards, sum 9) and one with a column cleared (9 cards, sum 21). */
 private val SkyjoGrid: List<SkyjoCard> = listOf(-2, 0, 1, 3, 2, -1, 4, 0, 1, 0, -1, 2).map(SkyjoCard::of)
 private val SkyjoClearedGrid: List<SkyjoCard> = listOf(5, 2, 8, 1, 0, 3, -1, 3, 0).map(SkyjoCard::of)
@@ -189,7 +247,9 @@ private suspend fun seedHistory(context: Context, ids: List<Long>) {
     /** [rounds] rounds; [winners] (indices into [players]) reach 200 in the last one (or lead when it is ended early). */
     suspend fun play(players: List<Long>, start: Long, rounds: Int, winners: Set<Int>, endEarly: Boolean = false) {
         t = start
-        val gameId = if (SeedSkyjo) repo.startGame(players, target = SKYJO_TARGET, kind = GameKind.SKYJO) else repo.startGame(players)
+        // Several winners = a shared win (one more round on a tie would keep that game going).
+        val onTie = if (winners.size > 1) TieRule.SHARED_WIN else TieRule.ONE_MORE_ROUND
+        val gameId = if (SeedSkyjo) repo.startGame(players, target = SKYJO_TARGET, kind = GameKind.SKYJO) else repo.startGame(players, onTie = onTie)
         val win = if (endEarly) 40 else (200 + rounds - 1) / rounds
         // Skyjo: the winners stay low, the others pass 100 only in the last round.
         val lose = 80 / rounds

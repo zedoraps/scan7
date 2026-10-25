@@ -12,10 +12,17 @@ import net.moesli.scan7.game.EnderPenalty
 import net.moesli.scan7.game.GameKind
 import net.moesli.scan7.game.ResultSource
 import net.moesli.scan7.game.ResultStatus
+import net.moesli.scan7.game.TieRule
+import net.moesli.scan7.game.hasSoloResult
+import net.moesli.scan7.game.isSolo
+import net.moesli.scan7.game.soloResult
 import net.moesli.scan7.scoring.Card
 import net.moesli.scan7.skyjo.SkyjoCard
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -358,6 +365,81 @@ class MigrationTest {
                 // An edit without the choice takes the +15 back.
                 repo.scoreCards(id, 1, flip7, ResultSource.MANUAL)
                 assertEquals(mapOf(1L to 49, 2L to -4), checkNotNull(repo.loadGame(id)).totals)
+            }
+        } finally {
+            room.close()
+        }
+    }
+
+    @Test
+    fun v8ToV9_oldGamesShareTheWin_newGamesStoreTheirTieRule() {
+        helper.createDatabase(dbName, 8).use { db ->
+            db.execSQL(
+                "INSERT INTO players (id, name, avatarFace, avatarPattern, avatarColor, createdAt, archived, joinedOnly) VALUES " +
+                    "(1, 'Anna', 'grin', 'plain', 'amber', 10, 0, 0), (2, 'Ben', 'grin', 'plain', 'sand', 11, 0, 0)",
+            )
+            // A finished game whose two players tied at 210 (a shared win before version 9).
+            db.execSQL(
+                "INSERT INTO games (id, startedAt, finishedAt, abandoned, endedEarly, target, viewMode, kind, enderPenalty, " +
+                    "brutalNegative, brutalBustMinus, brutalStealBonus) VALUES (7, 100, 300, 0, 0, 200, NULL, 'FLIP7', 'OFFICIAL', 0, 0, 0)",
+            )
+            db.execSQL(
+                "INSERT INTO game_players (gameId, playerId, seatIndex, tableX, tableY, joinedRound, leftRound) VALUES " +
+                    "(7, 1, 0, 0.5, 0.0, 1, NULL), (7, 2, 1, 0.5, 1.0, 1, NULL)",
+            )
+            db.execSQL("INSERT INTO rounds (id, gameId, number, closedAt, endedBy) VALUES (1, 7, 1, 250, NULL)")
+            db.execSQL(
+                "INSERT INTO round_results (id, roundId, playerId, status, points, source, updatedAt, bonusTarget) VALUES " +
+                    "(1, 1, 1, 'SCORED', 210, 'MANUAL', 120, NULL), (2, 1, 2, 'SCORED', 210, 'MANUAL', 130, NULL)",
+            )
+        }
+
+        // Validates against the exported 9.json.
+        helper.runMigrationsAndValidate(dbName, 9, true).use { db ->
+            db.query("SELECT onTie FROM games").use { c ->
+                c.moveToFirst()
+                assertEquals("SHARED_WIN", c.getString(0))
+            }
+        }
+
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val room = Room.databaseBuilder(context, Scan7Database::class.java, dbName).addMigrations(*MIGRATIONS).build()
+        try {
+            runBlocking {
+                val repo = GameRepository(room, clock = { 1000L })
+                val old = checkNotNull(repo.loadGame(7))
+                assertEquals(TieRule.SHARED_WIN, old.onTie)
+                assertTrue(old.isOver)
+                assertEquals(listOf(1L, 2L), old.winners)
+
+                // A new game plays the rule book: a tie at the end means one more round (stored, not finished).
+                val id = repo.startGame(listOf(1, 2))
+                repo.scorePoints(id, 1, 205)
+                repo.scorePoints(id, 2, 205)
+                repo.closeRoundAndStartNext(id)
+                val tied = checkNotNull(repo.loadGame(id))
+                assertEquals(TieRule.ONE_MORE_ROUND, tied.onTie)
+                assertFalse(tied.isOver)
+                assertNull(tied.finishedAt)
+                assertEquals(2, tied.currentRound.number)
+                assertTrue(tied.isTieBreak)
+                repo.scorePoints(id, 1, 1)
+                repo.scorePoints(id, 2, 0)
+                repo.closeRoundAndStartNext(id)
+                val won = checkNotNull(repo.loadGame(id))
+                assertTrue(won.isOver)
+                assertEquals(listOf(1L), won.winners)
+
+                // "Shared win" round-trips too, and a solo game (one player) can be stored and played.
+                val shared = repo.startGame(listOf(1, 2), onTie = TieRule.SHARED_WIN)
+                assertEquals(TieRule.SHARED_WIN, checkNotNull(repo.loadGame(shared)).onTie)
+                val solo = repo.startGame(listOf(2))
+                repo.scorePoints(solo, 2, 200)
+                repo.closeRoundAndStartNext(solo)
+                val soloState = checkNotNull(repo.loadGame(solo))
+                assertTrue(soloState.isSolo)
+                assertTrue(soloState.hasSoloResult)
+                assertEquals(1, soloResult(soloState, repo.pastGames.first().map { it.state })!!.rounds)
             }
         } finally {
             room.close()

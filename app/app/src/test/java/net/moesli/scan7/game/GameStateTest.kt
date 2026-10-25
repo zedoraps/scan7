@@ -361,8 +361,10 @@ class GameStateTest {
 
     @Test
     fun tie_sharedWin() {
-        val g = start.playRound(210, 100, 210)
+        val g = start.copy(onTie = TieRule.SHARED_WIN).playRound(210, 100, 210)
         assertEquals(listOf(1L, 3L), g.winners)
+        // The rule book's default: one more round instead (TieRuleTest).
+        assertFalse(start.playRound(210, 100, 210).isOver)
     }
 
     @Test

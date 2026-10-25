@@ -16,6 +16,7 @@ import net.moesli.scan7.game.RoundState
 import net.moesli.scan7.game.ScoreAdjustment
 import net.moesli.scan7.game.Seat
 import net.moesli.scan7.game.TablePosition
+import net.moesli.scan7.game.TieRule
 import net.moesli.scan7.game.ViewMode
 
 /**
@@ -63,6 +64,8 @@ data class GameDto(
     val departed: List<DepartedDto> = emptyList(),
     /** With a Vengeance's Brutal mode rules (absent = off). */
     val brutal: BrutalDto = BrutalDto(),
+    /** "On a tie" (absent = the rule book's one more round, like a new game). */
+    val onTie: TieRule = TieRule.ONE_MORE_ROUND,
 ) {
     fun toState() = GameState(
         id = id,
@@ -72,6 +75,7 @@ data class GameDto(
         seats = seats.map { Seat(it.playerId, TablePosition(it.x, it.y)) },
         rounds = rounds.map { it.toRound(kind.rules) },
         brutal = brutal.toOptions(),
+        onTie = onTie,
         startedAt = startedAt,
         finishedAt = finishedAt,
         abandoned = abandoned,
@@ -99,6 +103,7 @@ data class GameDto(
             joinedRounds = s.joinedRounds.map { (p, r) -> JoinedDto(p, r) },
             departed = s.departed.map { DepartedDto(it.playerId, it.joinedRound, it.leftRound) },
             brutal = BrutalDto.of(s.brutal),
+            onTie = s.onTie,
         )
     }
 }

@@ -139,8 +139,14 @@ class LineupTest {
     }
 
     @Test(expected = IllegalArgumentException::class)
-    fun removePlayer_keepsAtLeastTwoPlayers() {
-        GameState.newGame(listOf(anna, ben)).removePlayer(2, now = 1)
+    fun removePlayer_skyjoKeepsAtLeastTwoPlayers() {
+        GameState.newGame(listOf(anna, ben), kind = GameKind.SKYJO, target = 100).removePlayer(2, now = 1)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun removePlayer_flip7KeepsAtLeastOnePlayer() {
+        // Down to one is fine (a solo game from here on), nobody is not.
+        GameState.newGame(listOf(anna, ben)).removePlayer(2, now = 1).removePlayer(1, now = 2)
     }
 
     @Test(expected = IllegalStateException::class)

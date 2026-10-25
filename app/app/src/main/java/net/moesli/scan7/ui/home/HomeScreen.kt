@@ -282,8 +282,8 @@ fun HomeScreen(
                             dates,
                             onClick = { onPastGame(game.gameId) },
                             onDelete = { pendingDelete = game.gameId },
-                            // Only while at least two of its players are still stored (not deleted).
-                            onSamePlayers = if (game.lineup.size >= MIN_PLAYERS) ({ onSamePlayers(game) }) else null,
+                            // Only while enough of its players for that game are still stored (not deleted).
+                            onSamePlayers = if (game.lineup.size >= maxOf(MIN_PLAYERS, game.kind.rules.minPlayers)) ({ onSamePlayers(game) }) else null,
                             modifier = Modifier.animateItem(),
                         )
                     }

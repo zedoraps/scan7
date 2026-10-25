@@ -44,6 +44,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import net.moesli.scan7.data.GameSnapshot
+import net.moesli.scan7.game.GameKind
+import net.moesli.scan7.game.SoloResult
+import net.moesli.scan7.ui.text.bestLine
+import net.moesli.scan7.ui.text.headline
 import net.moesli.scan7.ui.components.LeaderBadge
 import net.moesli.scan7.ui.components.PlayerUi
 import net.moesli.scan7.ui.components.adjustmentText
@@ -72,20 +76,24 @@ data class GameOverUi(
     val rounds: Int,
     val target: Int,
     val standings: List<StandingUi>,
+    /** A solo game (one player): its rounds to the target and the best result so far; `null` = a game with others. */
+    val solo: SoloResult? = null,
 ) {
     val winners: List<StandingUi> get() = standings.filter { it.isWinner }
 
-    val headline: UiText get() = winnerHeadline(winners.map { it.player.name })
+    /** "Ben wins" / "… share the win"; a solo game: "200 in 7 rounds". */
+    val headline: UiText get() = solo?.headline() ?: winnerHeadline(winners.map { it.player.name })
 }
 
-/** Game over data for a finished game. */
-fun GameSnapshot.toGameOverUi(): GameOverUi {
+/** Game over data for a finished game; [solo] = its solo result ([net.moesli.scan7.game.soloResult]) for a solo game. */
+fun GameSnapshot.toGameOverUi(solo: SoloResult? = null): GameOverUi {
     val uis = state.everyoneIds.zip(state.playerUis(players, ids = state.everyoneIds)).toMap()
     return GameOverUi(
         gameId = state.id,
         rounds = state.rounds.size,
         target = state.target,
         standings = standingsOf(state).map { s -> StandingUi(s.playerId, s.rank, uis.getValue(s.playerId).copy(isLeader = s.isWinner), s.isWinner, s.left) },
+        solo = solo,
     )
 }
 
@@ -142,7 +150,8 @@ fun GameOverScreen(
                     .verticalScroll(rememberScrollState())
                     .padding(top = Scan7Spacing.l, bottom = Scan7Spacing.l + bottomPadding),
             ) {
-                Winners(state)
+                val solo = state.solo
+                if (solo != null) SoloOutcome(state, solo) else Winners(state)
                 Column(verticalArrangement = Arrangement.spacedBy(Scan7Spacing.s)) {
                     SectionLabel(stringResource(R.string.gameover_standings), Modifier.padding(bottom = Scan7Spacing.xxs))
                     state.standings.forEach { StandingRow(it) }
@@ -207,6 +216,58 @@ private fun Winners(state: GameOverUi) {
             style = Scan7Type.total18,
             textAlign = TextAlign.Center,
         )
+    }
+}
+
+/**
+ * A solo game's result instead of the winner block: the player's ring (with the leader badge once
+ * the target was reached), "SOLO CHALLENGE", "200 in 7 rounds" big, the total, and the best result
+ * at this target ("New best! Before: 9 rounds" in cyan, else muted).
+ */
+@Composable
+private fun SoloOutcome(state: GameOverUi, solo: SoloResult) {
+    val colors = Scan7Theme.colors
+    val player = state.standings.firstOrNull()?.player ?: return
+    val headline = solo.headline().resolve()
+    val best = solo.bestLine()?.resolve()
+    val total = pluralStringResource(R.plurals.points, player.total, player.total)
+    val label = stringResource(R.string.gameover_solo)
+    val description = listOfNotNull(label, player.name, headline, total, best).joinToString(", ")
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(Scan7Spacing.m),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clearAndSetSemantics { contentDescription = description },
+    ) {
+        Box {
+            ScoreRing(1f, player.avatar, 128.dp, 64.dp)
+            if (solo.reached) {
+                LeaderBadge(
+                    size = 32.dp,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .offset(x = 2.dp, y = (-2).dp),
+                )
+            }
+        }
+        SectionLabel(label, color = colors.accent)
+        Text(
+            headline,
+            color = colors.text,
+            style = Scan7Type.roundNumberList,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.semantics { heading() },
+        )
+        Text(total, color = colors.accent, style = Scan7Type.total18, textAlign = TextAlign.Center)
+        if (best != null) {
+            Text(
+                best,
+                color = if (solo.isNewBest) colors.accent else colors.textMuted,
+                style = Scan7Type.text15,
+                textAlign = TextAlign.Center,
+            )
+        }
     }
 }
 
@@ -299,6 +360,16 @@ private fun GameOverPreview() {
 @Composable
 private fun GameOverSharedPreview() {
     Scan7Theme { GameOverScreen(sampleGameOver(shared = true), {}, {}, {}) }
+}
+
+@Preview(widthDp = 390, heightDp = 844)
+@Composable
+private fun GameOverSoloPreview() {
+    Scan7Theme {
+        val one = sampleGameOver().standings.first().copy(rank = 1)
+        val state = GameOverUi(1, 7, 200, listOf(one), SoloResult(one.playerId, GameKind.FLIP7, 200, 7, reached = true, previousBest = 9))
+        GameOverScreen(state, {}, {}, {})
+    }
 }
 
 @Preview(widthDp = 390)

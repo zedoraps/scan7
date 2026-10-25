@@ -10,6 +10,9 @@ import net.moesli.scan7.game.EnderPenalty
 import net.moesli.scan7.game.GameKind
 import net.moesli.scan7.game.GameState
 import net.moesli.scan7.game.Player
+import net.moesli.scan7.game.TieRule
+import net.moesli.scan7.game.hasSoloResult
+import net.moesli.scan7.game.isSolo
 import net.moesli.scan7.ui.components.PlayerUi
 import net.moesli.scan7.ui.players.playerUis
 import net.moesli.scan7.ui.text.UiText
@@ -51,12 +54,21 @@ data class PastGameUi(
     val kind: GameKind = GameKind.FLIP7,
     val enderPenalty: EnderPenalty = EnderPenalty.OFFICIAL,
     val brutal: BrutalOptions = BrutalOptions.OFF,
+    val onTie: TieRule = TieRule.ONE_MORE_ROUND,
+    /** One player only (the solo challenge): "Solo" in the [detail]. */
+    val solo: Boolean = false,
+    /** A solo game that reached the [target]: the headline is "Mia: 200 in 7 rounds". */
+    val soloReached: Boolean = false,
 ) {
-    /** "Mia won", "Ben and Mia won", "Mia led" (abandoned), "Not finished" (abandoned, no points). */
+    /**
+     * "Mia won", "Ben and Mia won", "Mia led" (abandoned), "Not finished" (abandoned, no points); a
+     * solo game that reached the target: "Mia: 200 in 7 rounds".
+     */
     val headline: UiText
         get() {
             val names = UiText.Names(winners.map { it.name })
             return when {
+                soloReached && players.size == 1 -> uiPlural(R.plurals.history_solo_reached, rounds, players[0].name, target, rounds)
                 outcome == PastOutcome.ABANDONED -> if (winners.isEmpty()) uiText(R.string.history_not_finished) else uiPlural(R.plurals.history_led, winners.size, winners.size, names)
                 winners.isEmpty() -> uiText(R.string.history_no_winner)
                 else -> uiPlural(R.plurals.history_won, winners.size, winners.size, names)
@@ -69,7 +81,7 @@ data class PastGameUi(
      */
     val headlineWithPoints: UiText
         get() {
-            if (winners.isEmpty()) return headline
+            if (winners.isEmpty() || soloReached) return headline
             val names = UiText.Names(winners.map { it.name })
             val points = uiPlural(R.plurals.points_with, points)
             val id = if (outcome == PastOutcome.ABANDONED) R.plurals.history_led_points else R.plurals.history_won_points
@@ -89,7 +101,8 @@ data class PastGameUi(
             // Flip 7 is the default and unnamed; other games say which ("Skyjo · 6 rounds").
             val game = kind.takeIf { it != GameKind.FLIP7 }?.title()
             val text = if (joined == null) base else UiText.Join(listOf(base, joined))
-            return if (game == null) text else UiText.Join(listOf(game, text))
+            val parts = listOfNotNull(game, uiText(R.string.history_solo).takeIf { solo }, text)
+            return if (parts.size == 1) text else UiText.Join(parts)
         }
 }
 
@@ -119,6 +132,9 @@ fun GameState.toPastGameUi(players: Map<Long, Player>, joinedFrom: String? = nul
         kind = kind,
         enderPenalty = enderPenalty,
         brutal = brutal,
+        onTie = onTie,
+        solo = isSolo,
+        soloReached = hasSoloResult,
     )
 }
 

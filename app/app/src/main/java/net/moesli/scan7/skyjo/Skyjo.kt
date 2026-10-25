@@ -55,6 +55,12 @@ object SkyjoRules : GameRules {
     override val hasRoundEnder = true
     override val hasDetector = true
 
+    /** No solo game: Skyjo needs two players. */
+    override val minPlayers = 2
+
+    /** A tie at the end shares the win (as before; no "On a tie" option). */
+    override val hasTieRule = false
+
     /** Twelve −2 cards (more than the deck has, but a safe floor for a typed total). */
     override val minPoints = -2 * SKYJO_SLOTS
 

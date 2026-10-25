@@ -18,10 +18,11 @@ const val DEFAULT_ELLIPSE_RY = 0.5f
 /**
  * Default card positions for [count] players (the single source of truth for new games, missing
  * stored positions and the demo screens): evenly spaced on the prototype's ellipse around the area
- * center, the first seat at the top, then clockwise (prototype `defaultPos`).
+ * center, the first seat at the top, then clockwise (prototype `defaultPos`). A solo game's one
+ * seat is at the bottom, nearest to the player holding the phone, under the round number.
  */
 fun defaultPositions(count: Int): List<TablePosition> = List(count) { i ->
-    val a = 2.0 * PI * i / count
+    val a = if (count == 1) PI else 2.0 * PI * i / count
     TablePosition(
         x = (0.5 + DEFAULT_ELLIPSE_RX * sin(a)).toFloat(),
         y = (0.5 - DEFAULT_ELLIPSE_RY * cos(a)).toFloat(),

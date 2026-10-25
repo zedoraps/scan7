@@ -11,6 +11,7 @@ import net.moesli.scan7.game.EnderPenalty
 import net.moesli.scan7.game.GameKind
 import net.moesli.scan7.game.ResultSource
 import net.moesli.scan7.game.ResultStatus
+import net.moesli.scan7.game.TieRule
 import net.moesli.scan7.game.ViewMode
 
 // Enums are stored by name (TEXT) via Room's built-in enum support: never rename enum constants.
@@ -59,6 +60,11 @@ data class GameEntity(
     @ColumnInfo(defaultValue = "0") val brutalNegative: Boolean = false,
     @ColumnInfo(defaultValue = "0") val brutalBustMinus: Boolean = false,
     @ColumnInfo(defaultValue = "0") val brutalStealBonus: Boolean = false,
+    /**
+     * "On a tie" (TieRule): one more round or a shared win. Added in DB version 9; older games keep
+     * the shared win they were started with (new games default to the rule book's one more round).
+     */
+    @ColumnInfo(defaultValue = "SHARED_WIN") val onTie: TieRule = TieRule.SHARED_WIN,
 )
 
 @Entity(

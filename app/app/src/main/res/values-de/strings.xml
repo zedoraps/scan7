@@ -240,6 +240,35 @@
     <string name="brutal_short_bust_minus">Malus gegen Raus</string>
     <string name="brutal_short_steal_bonus">Flip 7: −15 für andere</string>
     <string name="brutal_summary">Mega-Fies-Variante: %1$s</string>
+
+    <!-- "Bei Gleichstand" (Neues Spiel, Flip 7 + With a Vengeance) und die Solo-Herausforderung -->
+    <string name="newgame_on_tie">Bei Gleichstand</string>
+    <string name="tie_one_more_round">Noch eine Runde</string>
+    <string name="tie_shared_win">Geteilter Sieg</string>
+    <string name="tie_one_more_round_description">Nur eine Person gewinnt: alle spielen weiter, bis jemand allein vorne liegt.</string>
+    <string name="tie_shared_win_description">Alle mit der besten Summe gewinnen.</string>
+    <string name="newgame_pick_players">Wähle die Spieler – oder nur dich für ein Solo-Spiel.</string>
+    <string name="newgame_solo_hint">Solo-Herausforderung: Wie viele Runden brauchst du bis %1$d?</string>
+    <string name="progress_tie">Gleichstand! Noch eine Runde · %1$d/%2$d</string>
+    <string name="round_tie_message">Gleichstand! Noch eine Runde · %1$s mit %2$d</string>
+    <string name="gameover_solo">Solo-Herausforderung</string>
+    <plurals name="gameover_solo_reached">
+        <item quantity="one">%1$d in %2$d Runde</item>
+        <item quantity="other">%1$d in %2$d Runden</item>
+    </plurals>
+    <plurals name="gameover_solo_ended">
+        <item quantity="one">Beendet nach %d Runde</item>
+        <item quantity="other">Beendet nach %d Runden</item>
+    </plurals>
+    <string name="gameover_solo_first">Dein erstes Solo bis %1$d</string>
+    <string name="gameover_solo_new_best">Neuer Bestwert! Vorher: %1$s</string>
+    <string name="gameover_solo_tied_best">Genau dein Bestwert bis %1$d</string>
+    <string name="gameover_solo_best">Dein Bestwert bis %1$d: %2$s</string>
+    <string name="history_solo">Solo</string>
+    <plurals name="history_solo_reached">
+        <item quantity="one">%1$s: %2$d in %3$d Runde</item>
+        <item quantity="other">%1$s: %2$d in %3$d Runden</item>
+    </plurals>
     <string name="flip7_choice_title">Flip 7 für %1$s!</string>
     <string name="flip7_choice_body">Behalte den Bonus oder zieh ihn jemand anderem ab.</string>
     <string name="flip7_choice_me">+15 für mich</string>

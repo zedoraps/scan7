@@ -254,6 +254,35 @@
     <string name="brutal_short_bust_minus">Minus cards on busts</string>
     <string name="brutal_short_steal_bonus">Flip 7: −15 for others</string>
     <string name="brutal_summary">Brutal mode: %1$s</string>
+
+    <!-- "On a tie" (New game, Flip 7 + With a Vengeance) and the solo challenge -->
+    <string name="newgame_on_tie">On a tie</string>
+    <string name="tie_one_more_round">One more round</string>
+    <string name="tie_shared_win">Shared win</string>
+    <string name="tie_one_more_round_description">Only one can win: everyone plays on until one player leads.</string>
+    <string name="tie_shared_win_description">Everyone with the best total wins.</string>
+    <string name="newgame_pick_players">Pick the players, or just yourself for a solo game.</string>
+    <string name="newgame_solo_hint">Solo challenge: how many rounds do you need to reach %1$d?</string>
+    <string name="progress_tie">Tie! One more round · %1$d/%2$d</string>
+    <string name="round_tie_message">Tie! One more round · %1$s at %2$d</string>
+    <string name="gameover_solo">Solo challenge</string>
+    <plurals name="gameover_solo_reached">
+        <item quantity="one">%1$d in %2$d round</item>
+        <item quantity="other">%1$d in %2$d rounds</item>
+    </plurals>
+    <plurals name="gameover_solo_ended">
+        <item quantity="one">Ended after %d round</item>
+        <item quantity="other">Ended after %d rounds</item>
+    </plurals>
+    <string name="gameover_solo_first">Your first solo game to %1$d</string>
+    <string name="gameover_solo_new_best">New best! Before: %1$s</string>
+    <string name="gameover_solo_tied_best">Ties your best to %1$d</string>
+    <string name="gameover_solo_best">Your best to %1$d: %2$s</string>
+    <string name="history_solo">Solo</string>
+    <plurals name="history_solo_reached">
+        <item quantity="one">%1$s: %2$d in %3$d round</item>
+        <item quantity="other">%1$s: %2$d in %3$d rounds</item>
+    </plurals>
     <string name="flip7_choice_title">Flip 7 for %1$s!</string>
     <string name="flip7_choice_body">Keep the bonus, or take it off someone else\'s total.</string>
     <string name="flip7_choice_me">+15 for me</string>

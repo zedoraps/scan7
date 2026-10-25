@@ -24,8 +24,11 @@ import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import net.moesli.scan7.BuildConfig
+import net.moesli.scan7.game.isSolo
+import net.moesli.scan7.game.soloResult
 import net.moesli.scan7.R
 import net.moesli.scan7.camera.CameraScreen
 import net.moesli.scan7.data.AppGraph
@@ -208,7 +211,7 @@ private fun Screen(route: Route, nav: EntryNav, debug: DebugLaunch, modelInfo: S
             // Multiplayer: with a radio (play flavor), or the in-process demo in debug builds.
             onJoin = if (shareRuntime.radioAvailable || BuildConfig.DEBUG) ({ nav.push(Route.Join()) }) else null,
             // Like Game over's "Same players": New game opens on Seats with that game's order and target.
-            onSamePlayers = { g -> nav.push(Route.NewGame(g.lineup, g.target, g.kind, g.enderPenalty, g.brutal)) },
+            onSamePlayers = { g -> nav.push(Route.NewGame(g.lineup, g.target, g.kind, g.enderPenalty, g.brutal, Route.NewGame.tieChoice(g.kind, g.onTie))) },
         )
         Route.Players -> PlayersRoute(onBack = back)
         is Route.NewGame -> NewGameRoute(
@@ -223,6 +226,7 @@ private fun Screen(route: Route, nav: EntryNav, debug: DebugLaunch, modelInfo: S
             initialKind = route.kind,
             initialPenalty = route.enderPenalty,
             initialBrutal = route.brutal,
+            initialTie = route.onTie,
         )
         is Route.Round -> {
             val navigator = remember(route.gameId, nav) { roundNavigator(route.gameId, nav) }
@@ -298,8 +302,18 @@ private fun GameOverRoute(gameId: Long, nav: EntryNav) {
         LaunchedEffect(gameId) { nav.replaceTop(Route.Round(gameId)) }
         return Loading()
     }
+    // A solo game: its rounds and the best result so far (this phone's own past solo games).
+    val past by remember(gameId, snap.state.isSolo) {
+        if (snap.state.isSolo) repository.pastGames else flowOf(emptyList())
+    }.collectAsStateWithLifecycle(initialValue = null)
+    val solo = if (snap.state.isSolo) {
+        val games = past ?: return Loading()
+        soloResult(snap.state, games.filter { !it.isJoined }.map { it.state })
+    } else {
+        null
+    }
     GameOverScreen(
-        state = snap.toGameOverUi(),
+        state = snap.toGameOverUi(solo),
         // A joined game: only the host starts the next one (this phone follows it).
         onNewGameSamePlayers = if (snap.isJoined) null else ({ nav.reset(Route.Home, Route.NewGame.samePlayers(snap.state)) }),
         onHome = { nav.reset(Route.Home) },

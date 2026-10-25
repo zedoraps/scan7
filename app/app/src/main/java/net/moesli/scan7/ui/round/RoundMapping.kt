@@ -9,6 +9,7 @@ import net.moesli.scan7.game.ScanDirection
 import net.moesli.scan7.game.ViewMode
 import net.moesli.scan7.ui.components.RoundView
 import net.moesli.scan7.ui.players.playerUis
+import net.moesli.scan7.ui.text.tieBreakMessage
 
 /*
  * Plain mapping from the stored game (GameRepository snapshot) to the Round screen state, plus the
@@ -59,6 +60,7 @@ fun GameSnapshot.toRoundUiState(arranging: Boolean = false, typeEntry: Boolean =
         nextOpenId = s.nextOpenPlayer(after = s.lastDonePlayer())?.toString(),
         typeEntry = typeEntry,
         lowestWins = s.rules.lowestWins,
+        tieBreak = s.tieBreakMessage { player(it).name },
     )
 }
 

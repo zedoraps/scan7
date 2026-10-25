@@ -36,6 +36,7 @@ internal fun GameWithDetails.toState(): GameState {
         kind = game.kind,
         enderPenalty = game.enderPenalty,
         brutal = BrutalOptions(game.brutalNegative, game.brutalBustMinus, game.brutalStealBonus),
+        onTie = game.onTie,
         target = game.target,
         seats = ordered.mapIndexed { i, s ->
             val pos = if (s.tableX != null && s.tableY != null) TablePosition(s.tableX, s.tableY) else fallback[i]
@@ -86,6 +87,7 @@ internal fun GameState.toGameEntity() = GameEntity(
     brutalNegative = brutal.negativePoints,
     brutalBustMinus = brutal.bustMinus,
     brutalStealBonus = brutal.stealBonus,
+    onTie = onTie,
 )
 
 /** Seated players (seatIndex 0…n-1), then the departed ones (after them, without a table spot). */

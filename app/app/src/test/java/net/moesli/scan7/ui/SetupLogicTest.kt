@@ -7,6 +7,7 @@ import net.moesli.scan7.game.AvatarCatalog
 import net.moesli.scan7.game.ConfirmedCard
 import net.moesli.scan7.game.GameState
 import net.moesli.scan7.game.Player
+import net.moesli.scan7.game.TieRule
 import net.moesli.scan7.game.ResultStatus
 import net.moesli.scan7.scoring.Card
 import net.moesli.scan7.scoring.scoreRow
@@ -103,11 +104,16 @@ class SetupLogicTest {
     }
 
     @Test
-    fun canContinueNeedsTwoToTenPlayers() {
-        assertFalse(canContinue(1))
-        assertTrue(canContinue(2))
-        assertTrue(canContinue(10))
-        assertFalse(canContinue(11))
+    fun canContinue_theGamesMinimumToTenPlayers() {
+        // Skyjo: two to ten.
+        assertFalse(canContinue(1, minPlayers = 2))
+        assertTrue(canContinue(2, minPlayers = 2))
+        assertTrue(canContinue(10, minPlayers = 2))
+        assertFalse(canContinue(11, minPlayers = 2))
+        // Flip 7 / With a Vengeance: a solo game with one.
+        assertFalse(canContinue(0, minPlayers = 1))
+        assertTrue(canContinue(1, minPlayers = 1))
+        assertFalse(canContinue(11, minPlayers = 1))
     }
 
     // ---- texts -----------------------------------------------------------------------------
@@ -162,7 +168,7 @@ class SetupLogicTest {
     // ---- standings / scoreboard ------------------------------------------------------------
 
     private fun finishedGame(): GameState {
-        var g = GameState.newGame(listOf(anna, ben, mia), target = 100)
+        var g = GameState.newGame(listOf(anna, ben, mia), target = 100, onTie = TieRule.SHARED_WIN)
         g = g.scorePoints(1, 120, now = 1).scorePoints(2, 120, now = 1).bust(4, now = 1).closeRound(now = 2)
         return g
     }

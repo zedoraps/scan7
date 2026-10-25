@@ -8,8 +8,11 @@ import net.moesli.scan7.scoring.scoreRow
 
 const val MAX_PLAYERS = 10
 
-/** Fewest players a game can have (a game of Flip 7 needs at least two; also mid-game). */
-const val MIN_PLAYERS = 2
+/**
+ * Fewest players any game can have: one (Flip 7's solo challenge, "how many rounds do you need to
+ * reach 200?"). Each game's own minimum is [GameRules.minPlayers] (Skyjo: two).
+ */
+const val MIN_PLAYERS = 1
 const val DEFAULT_TARGET = 200
 
 /**

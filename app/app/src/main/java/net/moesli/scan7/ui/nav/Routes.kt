@@ -7,6 +7,7 @@ import net.moesli.scan7.game.BrutalOptions
 import net.moesli.scan7.game.EnderPenalty
 import net.moesli.scan7.game.GameKind
 import net.moesli.scan7.game.GameState
+import net.moesli.scan7.game.TieRule
 import net.moesli.scan7.ui.round.scanNextAfter
 
 /** How a scan route opens [net.moesli.scan7.ui.scan.ScanFlow]. */
@@ -53,10 +54,15 @@ sealed interface Route : NavKey {
         val kind: GameKind = Brand.games.first(),
         val enderPenalty: EnderPenalty = EnderPenalty.OFFICIAL,
         val brutal: BrutalOptions = BrutalOptions.OFF,
+        val onTie: TieRule = TieRule.ONE_MORE_ROUND,
     ) : Route {
         companion object {
             /** "Same players, new game" after [state]. */
-            fun samePlayers(state: GameState) = NewGame(state.playerIds, state.target, state.kind, state.enderPenalty, state.brutal)
+            fun samePlayers(state: GameState) =
+                NewGame(state.playerIds, state.target, state.kind, state.enderPenalty, state.brutal, tieChoice(state.kind, state.onTie))
+
+            /** The "On a tie" choice New game starts with after a game of [kind] that played [onTie] (Skyjo has none: the default). */
+            fun tieChoice(kind: GameKind, onTie: TieRule): TieRule = if (kind.rules.hasTieRule) onTie else TieRule.ONE_MORE_ROUND
         }
     }
 

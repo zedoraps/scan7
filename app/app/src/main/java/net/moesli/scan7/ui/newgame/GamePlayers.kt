@@ -148,6 +148,7 @@ fun GamePlayersRoute(
             },
             onNewPlayer = { editorKey = EditorTarget.New.key },
             onTargetChange = null,
+            minPlayers = state.rules.minPlayers,
             onNext = {
                 val lineup = pickedLineup(state, liveSelected)
                 if (lineup.toSet() == state.playerIds.toSet()) {

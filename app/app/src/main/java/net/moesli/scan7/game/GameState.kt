@@ -71,6 +71,12 @@ data class GameState(
     val scanOnly: Set<Long>? = null,
     /** With a Vengeance: the Brutal mode rules this game plays (chosen on New game); off for the other games. */
     val brutal: BrutalOptions = BrutalOptions.OFF,
+    /**
+     * "On a tie" (chosen on New game, Flip 7 + With a Vengeance): what happens when the game would
+     * end but the best total is shared ([isOver], [isTieBreak]). Games without
+     * [GameRules.hasTieRule] (Skyjo) always share the win, whatever is stored.
+     */
+    val onTie: TieRule = TieRule.ONE_MORE_ROUND,
 ) {
     init {
         require(seats.isNotEmpty()) { "A game needs at least one player" }
@@ -247,10 +253,46 @@ data class GameState(
     }
 
     /**
-     * Game over: the last round is closed and someone reached [target] or the game was
-     * [endedEarly]. Never mid-round.
+     * Game over: the last round is closed and someone reached [target] (with [TieRule.ONE_MORE_ROUND]
+     * only once one player has the best total alone, see [tiedAtTop]) or the game was [endedEarly]
+     * (that ends it also on a tie: the leaders share the win). Never mid-round.
      */
-    val isOver: Boolean get() = currentRound.isClosed && (endedEarly || seatedTotals.values.any { it >= target })
+    val isOver: Boolean
+        get() = currentRound.isClosed && (endedEarly || (reachedTarget(seatedTotals) && !(playsTieOff && tiedAtTop(seatedTotals))))
+
+    /** The game plays one more round on a tie at the end ([onTie] = [TieRule.ONE_MORE_ROUND] and the game has the option). */
+    val playsTieOff: Boolean get() = onTie == TieRule.ONE_MORE_ROUND && rules.hasTieRule
+
+    /** Someone of [seated] (player → total) reached [target]. */
+    private fun reachedTarget(seated: Map<Long, Int>): Boolean = seated.values.any { it >= target }
+
+    /** The best total of [seated] (player → total) is shared by two or more players. */
+    private fun tiedAtTop(seated: Map<Long, Int>): Boolean {
+        val best = (if (rules.lowestWins) seated.values.minOrNull() else seated.values.maxOrNull()) ?: return false
+        return seated.values.count { it == best } > 1
+    }
+
+    /**
+     * The running round is one more round because of a tie ([TieRule.ONE_MORE_ROUND]): closing the
+     * round before it would have ended the game, but the best total was shared. `false` once the
+     * round is closed. The tied players: [tieBreakLeaders].
+     */
+    val isTieBreak: Boolean
+        get() = tieBreakLeaders.isNotEmpty()
+
+    /**
+     * The seated players who were tied for the best total after the round before the running one,
+     * when that tie kept the game going ([isTieBreak]), in seating order; empty otherwise.
+     */
+    val tieBreakLeaders: List<Long>
+        get() {
+            val r = currentRound
+            if (r.isClosed || r.number < 2 || !playsTieOff || abandoned) return emptyList()
+            val before = totalsThrough(r.number - 1).filterKeys { it in playerIds }
+            if (!reachedTarget(before) || !tiedAtTop(before)) return emptyList()
+            val best = before.values.max()
+            return before.filterValues { it == best }.keys.toList()
+        }
 
     /**
      * Closing the running round now would end the game ([isOver] after [closeRound]; a Skyjo round
@@ -260,8 +302,9 @@ data class GameState(
     fun closingEndsGame(): Boolean = !currentRound.isClosed && !abandoned && closeRound(now = 0L).isOver
 
     /**
-     * Best total of the seated players once [isOver] (several on an exact tie = shared win), in
-     * seating order. A player who left can't win.
+     * Best total of the seated players once [isOver] (several on an exact tie = shared win: with
+     * [TieRule.SHARED_WIN], or a game [endedEarly] on a tie), in seating order. A player who left
+     * can't win.
      */
     val winners: List<Long>
         get() {
@@ -541,7 +584,7 @@ data class GameState(
     /**
      * [playerId] leaves the running round: any result they have in it is dropped, their past
      * results and adjustments stay ("left" in the scoreboard). Someone who joined this very round
-     * and has nothing recorded just goes. The game keeps at least [MIN_PLAYERS] players.
+     * and has nothing recorded just goes. The game keeps at least [GameRules.minPlayers] players.
      */
     fun removePlayer(playerId: Long, now: Long): GameState {
         seatIndex(playerId)
@@ -551,13 +594,13 @@ data class GameState(
     /**
      * The changed lineup from the "Players" flow in one step: [lineup] (seating order + table
      * positions) is the new table. Seated players missing from it leave ([removePlayer]), new ones
-     * join the running round as open ([addPlayer]). [MIN_PLAYERS]..[MAX_PLAYERS] players.
+     * join the running round as open ([addPlayer]). [GameRules.minPlayers]..[MAX_PLAYERS] players.
      */
     fun withLineup(lineup: List<Seat>, now: Long): GameState {
         check(canChangePlayers) { "Players can only change during a running round" }
         val ids = lineup.map { it.playerId }
         require(ids.toSet().size == ids.size) { "Duplicate player" }
-        require(ids.size in MIN_PLAYERS..MAX_PLAYERS) { "A game has $MIN_PLAYERS to $MAX_PLAYERS players" }
+        require(ids.size in rules.minPlayers..MAX_PLAYERS) { "A game has ${rules.minPlayers} to $MAX_PLAYERS players" }
         val round = currentRound
         val leaving = playerIds.filter { it !in ids }
         val joining = ids.filter { it !in playerIds }
@@ -681,6 +724,7 @@ data class GameState(
             kind: GameKind = GameKind.FLIP7,
             enderPenalty: EnderPenalty = EnderPenalty.OFFICIAL,
             brutal: BrutalOptions = BrutalOptions.OFF,
+            onTie: TieRule = TieRule.ONE_MORE_ROUND,
         ): GameState {
             require(players.isNotEmpty()) { "A game needs at least one player" }
             require(players.size <= MAX_PLAYERS) { "At most $MAX_PLAYERS players" }
@@ -697,6 +741,8 @@ data class GameState(
                 startedAt = startedAt,
                 // Only With a Vengeance has Brutal mode (a stale choice from another game is dropped).
                 brutal = if (kind == GameKind.VENGEANCE) brutal else BrutalOptions.OFF,
+                // A game without the "On a tie" option (Skyjo) stores the shared win it plays.
+                onTie = if (kind.rules.hasTieRule) onTie else TieRule.SHARED_WIN,
             )
         }
 

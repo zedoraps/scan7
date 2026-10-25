@@ -6,6 +6,9 @@ import net.moesli.scan7.game.AvatarCatalog
 import net.moesli.scan7.game.BrutalOptions
 import net.moesli.scan7.game.EnderPenalty
 import net.moesli.scan7.game.GameKind
+import net.moesli.scan7.game.GameState
+import net.moesli.scan7.game.SoloResult
+import net.moesli.scan7.game.TieRule
 import net.moesli.scan7.scoring.Card
 import net.moesli.scan7.scoring.CardKind
 import net.moesli.scan7.scoring.RowScore
@@ -138,6 +141,49 @@ fun EnderPenalty.description(): UiText = when (this) {
     EnderPenalty.ALWAYS -> uiText(R.string.ender_always_description)
     EnderPenalty.CRAZY -> uiText(R.string.ender_crazy_description)
     EnderPenalty.OFF -> uiText(R.string.ender_off_description)
+}
+
+/** New game "On a tie" segment: "One more round" (the rule book) / "Shared win". */
+fun TieRule.label(): UiText = when (this) {
+    TieRule.ONE_MORE_ROUND -> uiText(R.string.tie_one_more_round)
+    TieRule.SHARED_WIN -> uiText(R.string.tie_shared_win)
+}
+
+/** The tie rules in the order New game offers them (the rule book first). */
+val TieRuleChoices: List<TieRule> = listOf(TieRule.ONE_MORE_ROUND, TieRule.SHARED_WIN)
+
+/** What the [TieRule] does, under the segments. */
+fun TieRule.description(): UiText = when (this) {
+    TieRule.ONE_MORE_ROUND -> uiText(R.string.tie_one_more_round_description)
+    TieRule.SHARED_WIN -> uiText(R.string.tie_shared_win_description)
+}
+
+/**
+ * A round played because of a tie ([GameState.isTieBreak]): "Tie! One more round · Anna and Ben at
+ * 212" (the tied players' names from [names], in seating order); `null` in any other round.
+ */
+fun GameState.tieBreakMessage(names: (Long) -> String): UiText? {
+    val tied = tieBreakLeaders
+    if (tied.isEmpty()) return null
+    val total = totalsThrough(currentRound.number - 1).getValue(tied.first())
+    return uiText(R.string.round_tie_message, UiText.Names(tied.map(names)), total)
+}
+
+/** Game over headline of a solo game: "200 in 7 rounds", or "Ended after 7 rounds" below the target. */
+fun SoloResult.headline(): UiText =
+    if (reached) uiPlural(R.plurals.gameover_solo_reached, rounds, target, rounds) else uiPlural(R.plurals.gameover_solo_ended, rounds)
+
+/**
+ * The line under it about the best solo result at this target: "New best! Before: 9 rounds",
+ * "Ties your best to 200", "Your best to 200: 6 rounds", "Your first solo game to 200"; `null`
+ * below the target without any earlier result.
+ */
+fun SoloResult.bestLine(): UiText? = when {
+    reached && previousBest == null -> uiText(R.string.gameover_solo_first, target)
+    isNewBest -> uiText(R.string.gameover_solo_new_best, uiPlural(R.plurals.rounds, previousBest!!))
+    tiesBest -> uiText(R.string.gameover_solo_tied_best, target)
+    previousBest != null -> uiText(R.string.gameover_solo_best, target, uiPlural(R.plurals.rounds, previousBest))
+    else -> null
 }
 
 /**

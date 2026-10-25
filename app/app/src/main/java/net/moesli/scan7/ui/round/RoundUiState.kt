@@ -63,6 +63,12 @@ data class RoundUiState(
      * `TableTurn.kt`), a local view setting; positions in [players] stay the host's.
      */
     val tableTurns: Int = 0,
+    /**
+     * One more round because of a tie (`GameState.isTieBreak`): "Tie! One more round · Anna and Ben
+     * at 212" (a snackbar when the round starts; the strip says "Tie! One more round"), `null` = a
+     * normal round.
+     */
+    val tieBreak: UiText? = null,
 ) {
     /** The player for "Scan next", or null when nobody is open. */
     val nextOpen: RoundPlayer?
