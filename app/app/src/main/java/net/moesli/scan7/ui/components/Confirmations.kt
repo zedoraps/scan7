@@ -55,14 +55,18 @@ object Confirmations {
      * Close round while [openNames] (in seating order) are still open; [playerCount] players play.
      * Nobody open → `null` (closes at once). Some open → a normal confirm (they become BUST).
      * Nobody scored at all → destructive (marking everyone BUST is most likely an accident).
+     * While sharing, every guest phone with open players to scan adds a line ([stillScanning]:
+     * "Anna's phone is still scanning Ben.", docs/dev/MULTI_DEVICE.md §2).
      */
-    fun closeRound(round: Int, openNames: List<String>, playerCount: Int): ConfirmSpec? {
+    fun closeRound(round: Int, openNames: List<String>, playerCount: Int, stillScanning: List<StillScanning> = emptyList()): ConfirmSpec? {
         if (openNames.isEmpty()) return null
         val nobodyScored = openNames.size >= playerCount
+        val lines = listOfNotNull(unscoredWarning(openNames, nobodyScored)) +
+            stillScanning.map { uiText(R.string.confirm_close_round_still_scanning, it.phone, UiText.Names(it.names)) }
         return ConfirmSpec(
             title = uiText(R.string.confirm_close_round_title, round),
             confirmLabel = uiText(R.string.action_close_round),
-            body = unscoredWarning(openNames, nobodyScored),
+            body = if (lines.size == 1) lines[0] else UiText.Join(lines, "\n"),
             destructive = nobodyScored,
         )
     }
@@ -142,6 +146,9 @@ object Confirmations {
     }
 }
 
+
+/** A guest phone ([phone] = "Anna's phone") that still has the open players [names] to scan. */
+data class StillScanning(val phone: UiText, val names: List<String>)
 
 /**
  * Close-round warning: "Anna and David haven't been scored. They'll be marked BUST." (one player:

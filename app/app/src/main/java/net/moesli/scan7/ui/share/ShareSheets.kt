@@ -1,5 +1,8 @@
 package net.moesli.scan7.ui.share
 
+import net.moesli.scan7.ui.text.UiText
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.input.pointer.pointerInput
 import net.moesli.scan7.ui.components.centeredMaxWidth
 import net.moesli.scan7.ui.components.headerInsets
@@ -106,6 +109,16 @@ fun QrCode(text: String, description: String, modifier: Modifier = Modifier) {
     }
 }
 
+/** Faded look of a player the host can't pick in "You are". */
+private const val DISABLED_ALPHA = 0.45f
+
+/**
+ * Share sheet "You are": the phone ("Dora's phone") of the other connected guest that already is
+ * player [id], or `null` when the host may pick them (docs/dev/MULTI_DEVICE.md §2, Q-2).
+ */
+fun takenByPhone(host: HostInfo, id: Long, players: Map<Long, Player>): UiText? =
+    host.guests.firstOrNull { it.connected && it.me == id }?.let { ShareText.phone(it.label(players)) }
+
 /**
  * Host: "Share this game" (docs/dev/MULTI_DEVICE.md §2, P2): the QR + short code, the connected phones
  * (who they are, whom they scan, online / offline, Remove) and Stop sharing. Needs the design pass.
@@ -165,7 +178,13 @@ fun ShareSheet(
                 Row(horizontalArrangement = Arrangement.spacedBy(Scan7Spacing.s), modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
                     seated.forEach { p ->
                         val selected = host.self.me == p.id
-                        val description = stringResource(R.string.share_you_are_player, p.name)
+                        // Another connected phone is this player: not the host's to take (Q-2), "Dora's phone".
+                        val takenBy = takenByPhone(host, p.id, players)?.resolve()
+                        val description = if (takenBy != null) {
+                            stringResource(R.string.share_you_are_taken, p.name, takenBy)
+                        } else {
+                            stringResource(R.string.share_you_are_player, p.name)
+                        }
                         // Avatar + name: the avatars alone don't tell who is who.
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
@@ -173,8 +192,12 @@ fun ShareSheet(
                             modifier = Modifier
                                 .width(72.dp)
                                 .border(2.dp, if (selected) colors.accent else colors.line, RoundedCornerShape(Scan7Radii.iconButton))
-                                .selectable(selected = selected, role = Role.RadioButton) { onClaimSelf(p.id) }
-                                .clearAndSetSemantics { contentDescription = description }
+                                .selectable(selected = selected, enabled = takenBy == null, role = Role.RadioButton) { onClaimSelf(p.id) }
+                                .clearAndSetSemantics {
+                                    contentDescription = description
+                                    if (takenBy != null) disabled()
+                                }
+                                .alpha(if (takenBy != null) DISABLED_ALPHA else 1f)
                                 .padding(vertical = Scan7Spacing.s, horizontal = Scan7Spacing.xxs),
                         ) {
                             PlayerAvatar(p.avatar, 36.dp)
@@ -185,6 +208,9 @@ fun ShareSheet(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
+                            if (takenBy != null) {
+                                Text(takenBy, color = colors.textMuted, style = Scan7Type.text12, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
                         }
                     }
                 }

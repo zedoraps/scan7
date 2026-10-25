@@ -107,6 +107,7 @@
     <string name="confirm_close_round_one">%1$s hasn\'t been scored. They\'ll be marked BUST.</string>
     <string name="confirm_close_round_some">%1$s haven\'t been scored. They\'ll be marked BUST.</string>
     <string name="confirm_close_round_nobody">Nobody has been scored yet – mark everyone BUST?</string>
+    <string name="confirm_close_round_still_scanning">%1$s is still scanning %2$s.</string>
     <string name="confirm_end_game_title">End the game now?</string>
     <string name="confirm_end_game_body">The round is closed as it is; open players count as BUST. The leader wins.</string>
     <string name="confirm_start_game_title">Start a new game?</string>
@@ -689,6 +690,7 @@
     <string name="share_hint">Scan this code with Scan7 on the other phones.</string>
     <string name="share_you_are">You are</string>
     <string name="share_you_are_player">You are %1$s</string>
+    <string name="share_you_are_taken">%1$s, on %2$s</string>
     <string name="share_code">Code %1$s</string>
     <string name="share_qr_description">QR code to join this game</string>
     <string name="share_no_phones">No phones connected yet</string>

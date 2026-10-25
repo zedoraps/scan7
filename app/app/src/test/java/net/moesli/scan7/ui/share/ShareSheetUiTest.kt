@@ -1,5 +1,6 @@
 package net.moesli.scan7.ui.share
 
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onLast
@@ -50,6 +51,9 @@ class ShareSheetUiTest {
         compose.onNodeWithText("Anna's phone").performScrollTo()
         compose.onNodeWithText("Scans Anna, Cleo").assertExists()
         compose.onNodeWithContentDescription("You are Cleo").performClick()
+        assertEquals(3L, you)
+        // Anna is the guest's phone: greyed, named by that phone, not the host's to pick (Q-2).
+        compose.onNodeWithContentDescription("Anna, on Anna's phone").assertIsNotEnabled().performClick()
         assertEquals(3L, you)
 
         compose.onNodeWithContentDescription("Remove Anna's phone").performScrollTo().performClick()

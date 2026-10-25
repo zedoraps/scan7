@@ -29,6 +29,7 @@ import net.moesli.scan7.ui.components.Confirmations
 import net.moesli.scan7.ui.components.DialogPanel
 import net.moesli.scan7.ui.components.PlayerUi
 import net.moesli.scan7.ui.components.Scan7ConfirmDialog
+import net.moesli.scan7.ui.components.StillScanning
 import net.moesli.scan7.ui.components.samplePlayers
 import net.moesli.scan7.ui.theme.Scan7Radii
 import net.moesli.scan7.ui.theme.Scan7Spacing
@@ -42,7 +43,8 @@ private val ChipAvatar = avatarSizeForHeight(21.dp)
  * N?", the [openPlayers]' tokens + names, "Anna and David haven't been scored. They'll be marked
  * BUST." Cancel / Close round. If nobody is scored ([playerCount] players, all open): "Nobody has
  * been scored yet – mark everyone BUST?" with the destructive (warning) button. Shows nothing
- * when nobody is open (the round then closes at once).
+ * when nobody is open (the round then closes at once). While sharing, [stillScanning] adds
+ * "Anna's phone is still scanning Ben." per guest phone with open players.
  */
 @Composable
 fun CloseRoundDialog(
@@ -52,8 +54,9 @@ fun CloseRoundDialog(
     onCancel: () -> Unit,
     onConfirm: () -> Unit,
     modifier: Modifier = Modifier,
+    stillScanning: List<StillScanning> = emptyList(),
 ) {
-    val spec = Confirmations.closeRound(round, openPlayers.map { it.name }, playerCount) ?: return
+    val spec = Confirmations.closeRound(round, openPlayers.map { it.name }, playerCount, stillScanning) ?: return
     Scan7ConfirmDialog(spec, onConfirm, onCancel, modifier) { NameChips(openPlayers) }
 }
 

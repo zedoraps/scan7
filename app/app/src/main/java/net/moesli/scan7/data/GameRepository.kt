@@ -374,9 +374,11 @@ class GameRepository(
     }
 
     /** One player joins the running round (seated after the last seat). */
-    suspend fun addPlayerToGame(gameId: Long, playerId: Long): GameState = db.withTransaction {
+    suspend fun addPlayerToGame(gameId: Long, playerId: Long): GameState {
+        // Read outside a transaction, like changePlayers: while shared, [apply] goes to the session
+        // thread, whose store needs the database a surrounding transaction would hold (MP-6).
         val player = checkNotNull(playerDao.byId(playerId)) { "No player $playerId" }.toPlayer()
-        apply(gameId) { s -> ChangeLineup.of(s.addPlayer(playerId, clock()).seats, listOf(player)) }
+        return apply(gameId) { s -> ChangeLineup.of(s.addPlayer(playerId, clock()).seats, listOf(player)) }
     }
 
     /** One player leaves the running round. */

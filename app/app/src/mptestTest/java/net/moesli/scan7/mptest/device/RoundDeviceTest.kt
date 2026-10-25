@@ -2,7 +2,6 @@ package net.moesli.scan7.mptest.device
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
-import net.moesli.scan7.testing.KnownBug
 import org.junit.Test
 
 /** Rounds closing and the game ending while guests are mid-entry (MULTI_DEVICE.md §2 Scan flow, §4.1 explicit round, §10 Conflicts). */
@@ -85,11 +84,10 @@ class RoundDeviceTest : MpDeviceTest() {
     }
 
     @Test
-    @KnownBug("MP-7")
     fun hostCloseRoundConfirmation_saysWhoIsStillScanning() {
         joinedGame()
         host.tap("Close round")
         // §2 Round screen host: "Anna's phone is still scanning Anna."
-        host.waitUi(Regex(".*still scanning.*"))
+        host.waitUi(Regex(".*still scanning Anna.*", RegexOption.DOT_MATCHES_ALL))
     }
 }

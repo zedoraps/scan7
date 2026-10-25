@@ -76,8 +76,9 @@ class ScoringDeviceTest : MpDeviceTest() {
         assertConverged()
         guest.op("score", "player" to "Anna", "points" to 5)
         eventually("refused") { guestInfo().obj("refusal") != null }
-        assertEquals("Host", guestInfo().obj("refusal").str("by"))
-        guest.waitUi("Already scored by Host")
+        // Q-4: the host is its profile player Philip.
+        assertEquals("Philip", guestInfo().obj("refusal").str("by"))
+        guest.waitUi("Already scored by Philip's phone")
         guest.tap("OK")
         assertEquals("40", result(hostGameState(), "Anna"))
         assertConverged()

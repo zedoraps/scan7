@@ -72,6 +72,7 @@ import net.moesli.scan7.ui.share.JoinRoute
 import net.moesli.scan7.ui.share.SavePlayersDialog
 import net.moesli.scan7.ui.share.StartOwnGameSheet
 import net.moesli.scan7.ui.share.rememberRadioPermissionRequest
+import net.moesli.scan7.ui.share.ResumeSharingOnStart
 import net.moesli.scan7.ui.gameover.GuestNextUi
 import net.moesli.scan7.ui.gameover.HostNextUi
 import net.moesli.scan7.ui.newgame.newGameMinPlayers
@@ -183,6 +184,8 @@ fun AppNavHost(debug: DebugLaunch, models: List<BundledModel>, joinLink: String?
     val share = remember { AppGraph.share(context) }
     val shareState by share.state.collectAsStateWithLifecycle()
     val joinedId = shareState.guest?.localGameId
+    // A saved host session shares again on app start, from any screen (U12).
+    ResumeSharingOnStart()
     var lastJoinedId by remember { mutableStateOf(joinedId) }
     LaunchedEffect(joinedId) {
         val top = stack.top

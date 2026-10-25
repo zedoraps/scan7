@@ -98,6 +98,7 @@
     <string name="confirm_close_round_one">%1$s ist noch nicht gewertet und gilt dann als RAUS.</string>
     <string name="confirm_close_round_some">%1$s sind noch nicht gewertet und gelten dann als RAUS.</string>
     <string name="confirm_close_round_nobody">Noch niemand ist gewertet – alle auf RAUS setzen?</string>
+    <string name="confirm_close_round_still_scanning">%1$s scannt noch %2$s.</string>
     <string name="confirm_end_game_title">Spiel jetzt beenden?</string>
     <string name="confirm_end_game_body">Die Runde endet so, wie sie ist; wer noch offen ist, gilt als RAUS. Wer vorne liegt, gewinnt.</string>
     <string name="confirm_start_game_title">Neues Spiel starten?</string>
@@ -659,6 +660,7 @@
     <string name="share_hint">Scanne diesen Code mit Scan7 auf den anderen Handys.</string>
     <string name="share_you_are">Du bist</string>
     <string name="share_you_are_player">Du bist %1$s</string>
+    <string name="share_you_are_taken">%1$s, auf %2$s</string>
     <string name="share_code">Code %1$s</string>
     <string name="share_qr_description">QR-Code zum Beitreten</string>
     <string name="share_no_phones">Noch keine Handys verbunden</string>

@@ -7,13 +7,19 @@ fails and asks for the mark to be removed. Fix the app, remove the mark, move th
 
 ## Multiplayer
 
+- **Flaky (2026-10-26):** `ConnectionDeviceTest.hostRemovesAPhone_itIsToldAndStaysOut_untilItScansTheCodeAgain` sometimes times out at "back in after scanning" (the guest's deep link is swallowed on the 2 GB emulator); passes on rerun. Infrastructure, not an app bug.
+
 Suites (docs/dev/MULTI_DEVICE.md §11): device scenarios on two emulators over the TCP test radio
 (`scripts/mp-tests.sh`, `app/app/src/mptestTest/.../device/*DeviceTest`), deterministic races on
 `FakeNetwork` (`multiplayer/MultiplayerReleaseTest`, JVM) and the transport itself
 (`mptest/TcpTransportTest`, JVM). Evidence of a failing device scenario (both phones' connection
 log, state JSON, screen texts, screenshot, logcat) lands in `app/app/build/mptest/<Test>/<method>/`.
 
-**Last run (2026-10-25, emu-1 + emu-2, debug `.tcp`):** 124 cases. Device scenarios 71: 66 pass,
+**Last run (2026-10-26, emu-1 + emu-2, debug `.tcp`, after the MP-4…MP-7 / Q-2 UI / Q-4 fixes):**
+device scenarios 73: all pass, ~18 min (one earlier run had one flake, `hostRemovesAPhone_…`: the
+guest's deep link after the removal was swallowed; passed on rerun).
+
+**Previous run (2026-10-25):** 124 cases. Device scenarios 71: 66 pass,
 4 known bugs (MP-4, MP-5, MP-6, MP-7), 1 infrastructure flake (the 2 GB guest emulator's low-memory
 killer took the app right after joining; passed on rerun), ~23 min. `MultiplayerReleaseTest` 42:
 36 pass, 6 known (MP-1 ×2, MP-2, MP-3, Q-1, Q-2). `TcpTransportTest` 11: pass.
@@ -45,7 +51,7 @@ wrong behaviour with a workaround; **low** = latent (no UI path today) or cosmet
   (`ownEarlierEntry_thenTheHostChangedIt_…`, `anotherPhonesEntryInBetween_isStale_…`); the `by`
   survives a host restart (`ownOfflineCorrection_survivesAHostRestartInBetween`). MULTI_DEVICE.md §4.2.3.
 
-### MP-4 · After a host restart, sharing resumes only once the round screen is opened (medium)
+### MP-4 · After a host restart, sharing resumes only once the round screen is opened (medium) · fixed 2026-10-26
 - **Test:** `ConnectionDeviceTest.hostReopensTheAppToHome_sharingResumesWithoutOpeningTheRound`.
 - **Spec:** U12 "The game is in the host's DB. Reopening Scan7 resumes sharing with the same QR,
   and guests reconnect"; §4.6 "When the host shares again, the session resumes".
@@ -58,7 +64,7 @@ wrong behaviour with a workaround; **low** = latent (no UI path today) or cosmet
   again; wait 15 s.
 - Could also be read as "reopening the game": see question Q-3.
 
-### MP-5 · "Stop sharing" on the round screen shares again at once with the same code (high)
+### MP-5 · "Stop sharing" on the round screen shares again at once with the same code (high) · fixed 2026-10-26
 - **Test:** `ConnectionDeviceTest.stopSharing_guestsAreTold_andTheOldCodeNoLongerWorks`.
 - **Spec:** §4.6 / §10 "Host stops sharing: the radio stops, every phone is disconnected, and
   nobody gets back in with the old code"; "Then the radio stops (no advertising) and the session row
@@ -91,7 +97,7 @@ wrong behaviour with a workaround; **low** = latent (no UI path today) or cosmet
   already is them just gets the roster) instead of seating a new one. Also
   `addMe_againAfterAReconnect_claimsTheSeatedPlayer_noSecondSeat`.
 
-### MP-7 · The host's Close round confirmation doesn't say a guest is still scanning (medium)
+### MP-7 · The host's Close round confirmation doesn't say a guest is still scanning (medium) · fixed 2026-10-26
 - **Test:** `RoundDeviceTest.hostCloseRoundConfirmation_saysWhoIsStillScanning`.
 - **Spec:** §2 Round screen host: "Close round: if a guest still has an open player, the existing
   confirmation adds 'Anna's phone is still scanning Ben.'"
@@ -110,14 +116,39 @@ wrong behaviour with a workaround; **low** = latent (no UI path today) or cosmet
   (closing keeps scored / bust entries unchanged; only open players become BUST, and reopening turns
   those back to open), so after a reopen the guest's entry is its own again on both sides.
 
-### MP-6 · `GameRepository.addPlayerToGame` hangs while the game is shared (low, latent)
-- **Test:** `GameDeviceTest.addPlayerToGame_whileSharing_doesNotHang`.
-- **Actual:** it wraps the routed `apply` in `db.withTransaction`; while sharing, the action goes
-  to the session thread, whose store (`applyLocal`) needs the database the outer transaction holds:
-  the call never returns (ANR of the caller; the harness saw "Broadcast of Intent … ANR").
-- **Reachability:** the Players screen uses `changePlayers` (works, covered by
-  `GameDeviceTest.playerAddedMidGame_appearsUnclaimedEverywhere`); `addPlayerToGame` has no UI
-  caller today. Fix: build the action outside the transaction like `changePlayers`.
+### Fixed (2026-10-26)
+- **MP-5 · "Stop sharing" on the round screen shared again at once with the same code (high).**
+  Cause: `ShareRuntime.stopHostingNow` published `host = null` (via `HostSession.end()`) and waited the
+  500 ms radio flush before deleting the `share_sessions` row; the round screen's / Game over's
+  auto-resume found the row in that window. Fix: the row is deleted first (and the stopping session
+  is never written back, `Hosting.stopping`), before anything says this phone stopped sharing.
+  Tests: `ConnectionDeviceTest.stopSharing_guestsAreTold_andTheOldCodeNoLongerWorks` (device, mark
+  removed), `ShareRuntimeTest.appStart_resumesTheSavedHostSession_sameCode_butNeverAStoppedOne` (JVM).
+- **MP-4 · Sharing resumed only once the round screen was opened (medium).** Decided (Q-3): a saved
+  host session resumes **on app start**. `ResumeSharingOnStart` (AppNavHost, on every resume while
+  the radio permissions are missing) → `ShareRuntime.resumeSavedHost`: the newest saved session, if
+  it is a host one, shares again with the same code. Tests:
+  `ConnectionDeviceTest.hostReopensTheAppToHome_sharingResumesWithoutOpeningTheRound` (device, mark
+  removed), `ShareRuntimeTest.appStart_resumes…` (JVM).
+- **MP-7 · The host's Close round confirmation didn't say a guest was still scanning (medium).** The
+  confirmation adds one line per connected guest phone with open players it scans ("Anna's phone is
+  still scanning Ben." / "Annas Handy scannt noch Ben.", `confirm_close_round_still_scanning`,
+  `stillScanning` in RoundShare.kt). Tests: `RoundDeviceTest.hostCloseRoundConfirmation_saysWhoIsStillScanning`
+  (device, mark removed), `ConfirmationsTest.closeRoundSaysWhichGuestPhoneIsStillScanning`,
+  `RoundShareTest.hostCloseRound_namesTheConnectedGuestPhonesThatStillScan` (JVM).
+- **MP-6 · `GameRepository.addPlayerToGame` hung while shared (low, latent).** The routed action ran
+  inside `db.withTransaction`; now the player is read first and the action is applied outside a
+  transaction, like `changePlayers`. Test: `GameDeviceTest.addPlayerToGame_whileSharing_doesNotHang` (mark removed).
+- **Q-4 (decided) · The host is its "My profile" player** when that player is in the game and no
+  other phone is them (`ShareRuntime.claimOwnProfile`, on sharing a fresh session and on each new
+  game); guests show "Philip" instead of "Host", joined copies record the host's name. Tests:
+  `JoinDeviceTest.hostIsItsProfilePlayer_guestsSeeItsName` (device),
+  `ShareRuntimeTest.hostIsItsProfilePlayer_whenThatPlayerPlays` (JVM);
+  `ScoringDeviceTest.guestNeverReplacesAValueTheHostEntered_andIsToldWhy` now expects "Philip's phone".
+- **Q-2 (decided, UI part) · "You are" on the share sheet** greys out players that already are another
+  connected phone, named by that phone ("Anna, on Anna's phone"). Tests:
+  `JoinDeviceTest.hostCantPickAGuestsPerson_inYouAre` (device), `ShareSheetUiTest` (JVM). The session
+  side (`MultiplayerReleaseTest.hostTakingAGuestsMe_guestIsAskedWhoItIsNow`) is HostSession work.
 
 ### Open questions (spec ambiguous)
 - **Q-1 · Same profile on two phones, both "Add me".** Decided 2026-10-25 (user): the second
@@ -132,13 +163,8 @@ wrong behaviour with a workaround; **low** = latent (no UI path today) or cosmet
   `HostSession.claim` refuses such a `me` anyway (returns `false`, nothing changes; the host's
   claims still win for scans), so no guest is left a nameless "Joining…" phone. Test
   `MultiplayerReleaseTest.hostTakingAGuestsMe_isRefused_theGuestStaysThatPlayer`. MULTI_DEVICE.md §4.3.
-- **Q-3 · What does "reopening Scan7" resume (U12)?** Today only opening the shared game's round
-  (or Game over) screen shares again (MP-4). Should the app resume a saved host session on start,
-  from Home, too?
-- **Q-4 · Host label.** The host's "My profile" names a seated player (Philip), but the host isn't
-  that player until it picks "You are" on the share sheet, so guests show "Host" and their history
-  row says "Joined" without a name (`games.joinedFrom` = ""). Auto-claim the host's own profile
-  player too (like a guest's rule 28 b)?
+- **Q-3 · What does "reopening Scan7" resume (U12)?** Decided 2026-10-26 (user): a saved host session resumes on app start (`ResumeSharingOnStart`, see MP-4); a deliberately stopped share never resumes (MP-5).
+- **Q-4 · Host label.** Decided 2026-10-26 (user): the host is automatically its My profile player when that player is in the game (`ShareRuntime.claimOwnProfile` on a fresh session and each new game); "You are" can still change it. Guests see "Philip's phone", history rows get the host name.
 
 ### Checked and fine (highlights)
 Join by link with profile auto-claim, Add me, I'm one of these + alias on rejoin, helpers, other

@@ -37,6 +37,7 @@ import net.moesli.scan7.share.ShareText
 import net.moesli.scan7.game.Player
 import net.moesli.scan7.ui.components.FitText
 import net.moesli.scan7.ui.components.ShareMark
+import net.moesli.scan7.ui.components.StillScanning
 import net.moesli.scan7.ui.text.uiText
 import net.moesli.scan7.ui.theme.Scan7Radii
 import net.moesli.scan7.ui.theme.Scan7Spacing
@@ -61,6 +62,16 @@ fun RoundUiState.hosted(host: HostInfo?, players: Map<Long, Player>): RoundUiSta
         players = this.players.map { p -> p.copy(player = p.player.copy(share = marks[p.id.toLong()])) },
     )
 }
+
+/**
+ * Host's Close round: each connected guest phone that still has open players to scan, in join
+ * order ("Anna's phone is still scanning Ben."); [open] is in seating order.
+ */
+fun stillScanning(host: HostInfo?, open: List<Long>, players: Map<Long, Player>): List<StillScanning> =
+    host?.guests.orEmpty().filter { it.connected }.mapNotNull { d ->
+        val names = open.filter { it in d.scans }.mapNotNull { players[it]?.name }
+        if (names.isEmpty()) null else StillScanning(ShareText.phone(d.label(players)), names)
+    }
 
 /**
  * A guest's Round screen (ids are local): its own players highlighted, the other phones' players

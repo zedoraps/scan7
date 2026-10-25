@@ -137,6 +137,26 @@ class JoinDeviceTest : MpDeviceTest() {
     }
 
     @Test
+    fun hostIsItsProfilePlayer_guestsSeeItsName() {
+        // Q-4 (decided): the host's "My profile" (Philip) plays, so the host is Philip from the start.
+        joinedGame()
+        assertEquals("Philip", hostInfo().obj("self").str("me"))
+        eventually("guest names the host") { guestInfo().str("host") == "Philip" }
+        assertEquals("Philip", guestGameState().str("joinedFrom"))
+    }
+
+    @Test
+    fun hostCantPickAGuestsPerson_inYouAre() {
+        // Q-2 (decided, UI): Anna is the guest's phone: greyed in the host's "You are", named by that phone.
+        joinedGame()
+        host.tap(host.waitUi(Regex("Share this game.*")))
+        val anna = host.waitUi("Anna, on Anna's phone")
+        assertEquals(false, anna.enabled)
+        host.tap(anna)
+        stays("the host didn't take Anna", 2_000) { hostInfo().obj("self").str("me") == "Philip" && guestInfo().str("me") == "Anna" }
+    }
+
+    @Test
     fun aFakeThirdPhoneJoins_andEveryPhoneSeesIt() {
         val link = joinedGame()
         val ben = fakeGuest(link, "ben-phone", profile = "Ben")

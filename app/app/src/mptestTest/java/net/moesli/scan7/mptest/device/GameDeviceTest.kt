@@ -4,7 +4,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
-import net.moesli.scan7.testing.KnownBug
 import org.junit.Test
 
 /**
@@ -61,7 +60,6 @@ class GameDeviceTest : MpDeviceTest() {
     }
 
     @Test
-    @KnownBug("MP-6")
     fun addPlayerToGame_whileSharing_doesNotHang() {
         joinedGame()
         // GameRepository.addPlayerToGame wraps the routed action in a transaction (UI: changePlayers instead).

@@ -575,6 +575,7 @@ fun RoundRoute(
             playerCount = snap.state.playerIds.size,
             onCancel = { flags.confirmClose = false },
             onConfirm = controller::closeRound,
+            stillScanning = stillScanning(host, snap.state.openPlayers(), snap.players),
         )
     }
     if (flags.pickEnder) {

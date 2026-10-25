@@ -4,7 +4,6 @@ import net.moesli.scan7.multiplayer.ScorePoints
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
-import net.moesli.scan7.testing.KnownBug
 import org.junit.Test
 
 /**
@@ -78,7 +77,6 @@ class ConnectionDeviceTest : MpDeviceTest() {
     }
 
     @Test
-    @KnownBug("MP-4")
     fun hostReopensTheAppToHome_sharingResumesWithoutOpeningTheRound() {
         // U12: "Reopening Scan7 resumes sharing with the same QR, and guests reconnect."
         val link = joinedGame()
@@ -145,7 +143,6 @@ class ConnectionDeviceTest : MpDeviceTest() {
     }
 
     @Test
-    @KnownBug("MP-5")
     fun stopSharing_guestsAreTold_andTheOldCodeNoLongerWorks() {
         val link = joinedGame()
         host.op("stophost")

@@ -67,6 +67,15 @@ class ConfirmationsTest {
     }
 
     @Test
+    fun closeRoundSaysWhichGuestPhoneIsStillScanning() {
+        val phone = net.moesli.scan7.share.ShareText.phone(net.moesli.scan7.multiplayer.DeviceLabel.OfPlayer("Anna"))
+        val spec = Confirmations.closeRound(2, listOf("Anna", "Ben"), 4, listOf(StillScanning(phone, listOf("Anna", "Ben"))))!!
+        assertEquals("Anna and Ben haven't been scored. They'll be marked BUST.\nAnna's phone is still scanning Anna and Ben.", spec.body!!.en)
+        assertEquals("Anna und Ben sind noch nicht gewertet und gelten dann als RAUS.\nAnnas Handy scannt noch Anna und Ben.", spec.body!!.de)
+        assertFalse(spec.destructive)
+    }
+
+    @Test
     fun endGameIsDestructive() {
         val spec = Confirmations.endGame()
         assertEquals("End game", spec.confirmLabel.en)

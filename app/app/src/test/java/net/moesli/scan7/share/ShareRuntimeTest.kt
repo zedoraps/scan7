@@ -286,6 +286,48 @@ class ShareRuntimeTest {
         runBlocking { phone.stopHosting().join() }
     }
 
+    @Test
+    fun appStart_resumesTheSavedHostSession_sameCode_butNeverAStoppedOne() {
+        val game = runBlocking { repo.startGame(listOf(repo.addPlayer("Anna"))) }
+        val before = ShareRuntime(context, repo, SilentRadio())
+        before.host(game, LinkMode.RADIO)
+        await("hosting") { before.state.value.host != null }
+        val code = before.state.value.host!!.link
+        // Process death: a new runtime on the same database; the app start resumes it from Home (U12).
+        val after = ShareRuntime(context, repo, SilentRadio())
+        runBlocking { after.resumeSavedHost().join() }
+        await("shared again") { after.state.value.host != null }
+        assertEquals(game, after.state.value.host!!.gameId)
+        assertEquals(code, after.state.value.host!!.link)
+
+        // Stop sharing: the next app start shares nothing (MP-5: a stopped share never comes back).
+        runBlocking { after.stopHosting().join() }
+        assertEquals(null, runBlocking { repo.shareSession(game) })
+        val again = ShareRuntime(context, repo, SilentRadio())
+        runBlocking { again.resumeSavedHost().join() }
+        Thread.sleep(200)
+        assertEquals(null, again.state.value.host)
+    }
+
+    @Test
+    fun hostIsItsProfilePlayer_whenThatPlayerPlays() {
+        val (anna, ben) = runBlocking { listOf(repo.addPlayer("Anna"), repo.addPlayer("Ben")) }
+        runBlocking { repo.saveMyProfile("Anna", net.moesli.scan7.game.Avatar.DEFAULT) }
+        val game = runBlocking { repo.startGame(listOf(anna, ben)) }
+        runtime.host(game, LinkMode.IN_PROCESS)
+        await("hosting as Anna") { runtime.state.value.host?.self?.me == anna }
+        // "You are" on the share sheet still changes it.
+        runtime.hostClaim(ben, listOf(ben))
+        await("now Ben") { runtime.state.value.host?.self?.me == ben }
+        runBlocking { runtime.stopHosting().join() }
+
+        // Not in the game: the host is nobody.
+        val other = runBlocking { repo.startGame(listOf(ben)) }
+        runtime.host(other, LinkMode.IN_PROCESS)
+        await("hosting") { runtime.state.value.host != null }
+        assertEquals(null, runtime.state.value.host!!.self.me)
+    }
+
     // ---- Several games in a row (MULTI_DEVICE §2) ---------------------------------------------
 
     /** Host game with Anna, Ben, Cleo; the in-process guest joined and is Anna (scans Anna). */
@@ -387,5 +429,24 @@ class ShareRuntimeTest {
         assertEquals(setOf("Anna", "Zoe"), runBlocking { repo.players.first() }.map { it.name }.toSet())
         val game = runBlocking { repo.startGame(seating) }
         assertEquals(seating, runBlocking { repo.loadGame(game)!!.playerIds })
+    }
+
+    @Test
+    fun appStart_resumesAFinishedGameOnlyWithinTenMinutes() {
+        val game = runBlocking { repo.startGame(listOf(repo.addPlayer("Anna"), repo.addPlayer("Ben"))) }
+        val before = ShareRuntime(context, repo, SilentRadio())
+        before.host(game, LinkMode.RADIO)
+        await("hosting") { before.state.value.host != null }
+        val ended = runBlocking { repo.endGame(game) }.finishedAt!!
+        // 9 minutes later: Play again / New game should still take the phones along.
+        val soon = ShareRuntime(context, repo, SilentRadio(), now = { ended + 9 * 60_000L })
+        runBlocking { soon.resumeSavedHost().join() }
+        await("shared again") { soon.state.value.host != null }
+        // 11 minutes later (another app start): forgotten, nothing shares, the saved row is gone.
+        val late = ShareRuntime(context, repo, SilentRadio(), now = { ended + 11 * 60_000L })
+        runBlocking { late.resumeSavedHost().join() }
+        Thread.sleep(200)
+        assertEquals(null, late.state.value.host)
+        assertEquals(null, runBlocking { repo.shareSession(game) })
     }
 }

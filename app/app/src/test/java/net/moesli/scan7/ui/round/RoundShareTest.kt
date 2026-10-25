@@ -38,6 +38,20 @@ class RoundShareTest {
     }
 
     @Test
+    fun hostCloseRound_namesTheConnectedGuestPhonesThatStillScan() {
+        val anna = DeviceInfo("a", me = 1, scans = listOf(1, 3))
+        val gone = DeviceInfo("c", me = 3, scans = listOf(3), connected = false)
+        val host = HostInfo(7, link, LinkMode.IN_PROCESS, listOf(anna, gone), DeviceInfo(HOST_DEVICE, me = 2), mapOf(1L to anna, 3L to anna))
+        val scanning = stillScanning(host, listOf(1L, 2L, 3L), byId)
+        assertEquals(1, scanning.size)
+        assertEquals("Anna's phone", scanning[0].phone.en)
+        assertEquals(listOf("Anna", "Cleo"), scanning[0].names)
+        // Anna's players done: nothing to say; not sharing: nothing either.
+        assertTrue(stillScanning(host, listOf(2L), byId).isEmpty())
+        assertTrue(stillScanning(null, listOf(1L), byId).isEmpty())
+    }
+
+    @Test
     fun guest_hasNoRoundEnding_ownHighlight_andWaitingLines() {
         val g = guest(myScans = setOf(1L))
         val s = ui().joined(g)

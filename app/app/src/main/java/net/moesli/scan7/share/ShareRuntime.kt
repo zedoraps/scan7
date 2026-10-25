@@ -149,6 +149,8 @@ class ShareRuntime(
     private val radio: RadioSupport,
     /** Test seam: phones simulated in one JVM test share one session thread with their fake radio. */
     executor: ExecutorService = Executors.newSingleThreadExecutor { r -> Thread(r, "scan7-share") },
+    /** Test seam: the wall clock (resume on app start compares it with a finished game's end). */
+    private val now: () -> Long = System::currentTimeMillis,
 ) {
     private val context = context.applicationContext
     private val dispatcher = executor.asCoroutineDispatcher()
@@ -177,6 +179,8 @@ class ShareRuntime(
         var radioStats: LinkStats? = null
         var added: PlayerAdded? = null
         var profileId: String? = null
+        /** Stopping for good: its session row is gone and must not be written back. */
+        var stopping = false
         val jobs = mutableListOf<Job>()
     }
 
@@ -277,10 +281,47 @@ class ShareRuntime(
             h.jobs += scope.launch { r.stats.collect { h.radioStats = it; publish() } }
         }
         session.start()
+        if (restored == null) claimOwnProfile(session)
         saveHost(h)
         if (mode == LinkMode.RADIO) radio.sessionActive(context, true)
         updateHostFilter(h)
         publish()
+    }
+
+    /**
+     * App start / back in the app (U12): shares the newest saved host session again (same code), so
+     * the guests come back without the host opening the game. Nothing while this phone already
+     * hosts, starts or joins a game; a stopped share has no row ([stopHostingNow] deletes it before
+     * anything else), so it never resumes by itself.
+     */
+    fun resumeSavedHost() = scope.launch {
+        if (hosting != null || starting != null || joined != null) return@launch
+        // The newest session only: a host session paused by joining another game (still saved)
+        // stays paused while that joined game is the newer one (its round screen rejoins it).
+        val row = repository.shareSessions().maxByOrNull { it.updatedAt }?.takeIf { it.role == ROLE_HOST } ?: return@launch
+        val game = repository.loadGame(row.gameId) ?: return@launch
+        // A finished game shares on only shortly after it ended (Play again / New game take the
+        // phones along); an older one is forgotten instead of sharing on every app start (user,
+        // 2026-10-26). A running game always resumes.
+        val ended = game.finishedAt
+        if (ended != null && now() - ended > FINISHED_RESUME_WINDOW_MS) {
+            repository.deleteShareSession(row.gameId)
+            return@launch
+        }
+        hostNow(row.gameId, LinkMode.RADIO)
+    }
+
+    /**
+     * Q-4: the host is its "My profile" player when that player plays and no other phone is them
+     * (guests then show "Philip" instead of "Host", their history names the host). Only while the
+     * host is nobody yet; "You are" on the share sheet still changes it.
+     */
+    private suspend fun claimOwnProfile(session: HostSession) {
+        val self = session.roster.firstOrNull { it.deviceId == HOST_DEVICE }
+        if (self?.me != null) return
+        val mine = repository.myPlayerId() ?: return
+        if (mine !in session.state.playerIds || session.roster.any { it.deviceId != HOST_DEVICE && it.me == mine }) return
+        session.claim(mine, (self?.scans.orEmpty() + mine).distinct())
     }
 
     /** "Same players, new game" while sharing: the guests move along to [gameId]. */
@@ -303,6 +344,7 @@ class ShareRuntime(
             h.profileId?.let { repository.setHostProfile(gameId, it) }
             h.session.onPlayerAdded = { p -> playerAdded(p) }
             h.session.newGame(game, players)
+            claimOwnProfile(h.session)
             repository.route(gameId) { build -> withContext(dispatcher) { h.session.perform(build(h.session.state)) } }
             h.session.onChange = { hostChanged(moved) }
             saveHost(moved)
@@ -345,6 +387,13 @@ class ShareRuntime(
     private suspend fun stopHostingNow(keepSession: Boolean = false) {
         hostGeneration++
         val h = hosting ?: return
+        if (!keepSession) {
+            // Delete the saved session first, while this phone still shows as sharing: the round /
+            // Game over screens resume a saved host session as soon as `host` turns null, and during
+            // the flush below they found the row and shared the same code again (MP-5).
+            h.stopping = true
+            repository.deleteShareSession(h.gameId)
+        }
         hosting = null
         if (!keepSession) {
             // For good: the guests are told (their Game over offers to go on without this phone);
@@ -357,7 +406,6 @@ class ShareRuntime(
         h.jobs.forEach { it.cancel() }
         repository.route(h.gameId, null)
         repository.setScanFilter(h.gameId, null)
-        if (!keepSession) repository.deleteShareSession(h.gameId)
         if (h.mode == LinkMode.RADIO && joined?.mode != LinkMode.RADIO) radio.sessionActive(context, false)
         if (h.mode == LinkMode.IN_PROCESS && joined == null) inProcess = null
         publish()
@@ -385,7 +433,7 @@ class ShareRuntime(
     }
 
     private fun saveHost(h: Hosting) {
-        if (hosting !== h) return // stopped (or moved on): don't write its session back
+        if (hosting !== h || h.stopping) return // stopped (or moved on): don't write its session back
         runCatching {
             runBlocking {
                 repository.saveShareSession(
@@ -718,3 +766,6 @@ class ShareRuntime(
 
 /** Id of a shared game across phones (`sessionId:hostGameId`): a rejoin updates the same joined copy. */
 internal fun sharedGameUid(sessionId: String, hostGameId: Long) = "$sessionId:$hostGameId"
+
+/** How long after a game ended its share still resumes on app start (later: forgotten). */
+const val FINISHED_RESUME_WINDOW_MS = 10 * 60 * 1000L
