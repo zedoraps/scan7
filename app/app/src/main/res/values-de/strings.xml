@@ -239,9 +239,9 @@
     <string name="ender_body">Tippe auf die Person, die zuerst alle Karten aufgedeckt hat.</string>
     <!-- With a Vengeance / "Voll fies!": die Mega-Fies-Variante der Spielregel. -->
     <string name="brutal_mode">Mega-Fies-Variante</string>
-    <string name="brutal_short_negative">Minuspunkte</string>
-    <string name="brutal_short_bust_minus">Malus gegen Raus</string>
-    <string name="brutal_short_steal_bonus">Flip 7: −15 für andere</string>
+    <string name="brutal_short_negative">Negative Punkte erlauben</string>
+    <string name="brutal_short_bust_minus">Minuskarten auch an Ausgeschiedene geben</string>
+    <string name="brutal_short_steal_bonus">Flip 7: jemand anderem −15 geben statt +15 für dich</string>
     <string name="brutal_summary">Mega-Fies-Variante: %1$s</string>
 
     <!-- "Bei Gleichstand" (Neues Spiel, Flip 7 + With a Vengeance) und die Solo-Herausforderung -->

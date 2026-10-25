@@ -30,8 +30,8 @@ class BrutalUiTest {
     @Test
     fun summary_namesTheActiveRules() {
         assertNull(BrutalOptions.OFF.summary())
-        assertEquals("Brutal mode: Negative points · Minus cards on busts · Flip 7: −15 for others", BrutalOptions.ALL.summary()!!.en)
-        assertEquals("Mega-Fies-Variante: Minuspunkte", BrutalOptions(negativePoints = true).summary()!!.de)
+        assertEquals("Brutal mode: Allow negative points · Give minus cards to busted players · Flip 7: give another player −15 instead of +15 for you", BrutalOptions.ALL.summary()!!.en)
+        assertEquals("Mega-Fies-Variante: Negative Punkte erlauben", BrutalOptions(negativePoints = true).summary()!!.de)
     }
 
     @Test

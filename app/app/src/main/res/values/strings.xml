@@ -254,9 +254,9 @@
     <string name="ender_body">Tap who revealed all their cards first.</string>
     <!-- With a Vengeance: Brutal mode (the rule book's variant; German edition "Mega-Fies-Variante"). -->
     <string name="brutal_mode">Brutal mode</string>
-    <string name="brutal_short_negative">Negative points</string>
-    <string name="brutal_short_bust_minus">Minus cards on busts</string>
-    <string name="brutal_short_steal_bonus">Flip 7: −15 for others</string>
+    <string name="brutal_short_negative">Allow negative points</string>
+    <string name="brutal_short_bust_minus">Give minus cards to busted players</string>
+    <string name="brutal_short_steal_bonus">Flip 7: give another player −15 instead of +15 for you</string>
     <string name="brutal_summary">Brutal mode: %1$s</string>
 
     <!-- "On a tie" (New game, Flip 7 + With a Vengeance) and the solo challenge -->
