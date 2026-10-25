@@ -16,15 +16,16 @@ import net.moesli.scan7.data.outlivingUi
 import net.moesli.scan7.game.Avatar
 import net.moesli.scan7.game.Player
 import net.moesli.scan7.multiplayer.PlayerProfile
-import net.moesli.scan7.ui.components.rememberScan7SheetState
-import net.moesli.scan7.ui.players.EditorTarget
-import net.moesli.scan7.ui.players.PlayerEditorSheet
+import net.moesli.scan7.ui.players.AvatarEditorDialog
+import net.moesli.scan7.ui.players.AvatarEditorState
+import net.moesli.scan7.ui.players.rememberAvatarEditorState
+import net.moesli.scan7.ui.players.suggestedAvatar
 
 /**
  * "My profile" (Home ⋮ → My profile, and once on the first Join): name + avatar of the person on this
  * phone, saved with [net.moesli.scan7.data.GameRepository.saveMyProfile] (the random profile id is made
  * on the first save). Starts from [profile], else from [suggestion] (the player this phone last said
- * it is). [onSaved] runs after the sheet slid down.
+ * it is). [onSaved] runs after the editor closed.
  */
 @Composable
 fun MyProfileSheet(
@@ -36,7 +37,7 @@ fun MyProfileSheet(
     val repository = AppGraph.repository(LocalContext.current)
     val stored by repository.players.collectAsStateWithLifecycle(initialValue = emptyList())
     val scope = rememberCoroutineScope()
-    val sheetState = rememberScan7SheetState()
+    val editorState = rememberAvatarEditorState()
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val saveError = stringResource(R.string.error_save)
@@ -46,13 +47,13 @@ fun MyProfileSheet(
         players = stored,
         busy = busy,
         error = error,
-        sheetState = sheetState,
+        state = editorState,
         onDismiss = onDismiss,
         onSave = { name, avatar ->
             busy = true
             scope.launch {
                 runCatching { outlivingUi { repository.saveMyProfile(name, avatar) } }
-                    .onSuccess { saved -> sheetState.hideThen({ onSaved(saved) }) }
+                    .onSuccess { saved -> editorState.hideThen { onSaved(saved) } }
                     .onFailure {
                         error = saveError
                         busy = false
@@ -62,28 +63,27 @@ fun MyProfileSheet(
     )
 }
 
-/**
- * The one place the profile uses the player editor (ui/players): a parallel redesign ("avatar first,
- * no keyboard") replaces that editor, and only this wrapper has to follow it.
- */
+/** The profile in the shared "avatar first" editor (ui/players), titled "My profile". */
 @Composable
 private fun ProfileEditor(
     start: Player?,
     players: List<Player>,
     busy: Boolean,
     error: String?,
-    sheetState: net.moesli.scan7.ui.components.Scan7SheetState,
+    state: AvatarEditorState,
     onDismiss: () -> Unit,
     onSave: (String, Avatar) -> Unit,
 ) {
-    PlayerEditorSheet(
-        target = start?.let(EditorTarget::Edit) ?: EditorTarget.New,
-        players = players,
+    val avatar = remember(start) { start?.avatar ?: suggestedAvatar(players) }
+    AvatarEditorDialog(
+        title = stringResource(R.string.profile_title),
+        initialName = start?.name.orEmpty(),
+        initialAvatar = avatar,
         onSave = onSave,
         onDismiss = onDismiss,
+        state = state,
         error = error,
         busy = busy,
-        sheetState = sheetState,
     )
 }
 

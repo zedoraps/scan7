@@ -7,7 +7,7 @@
 ## Players
 - The phone stores players locally, each with a name and an **avatar**: color, pattern and face from the avatar kit ([../design/avatars/AVATARS.md](../../design/avatars/AVATARS.md): 15 colors, 6 patterns including plain, 12 faces; never cyan or magenta). Players can be added, renamed and deleted at any time. A game has at most 10 players.
 - The avatar replaces the old initial token everywhere (round cards inside the score ring, list rows, camera header, review/manual, sheets, scoreboard, game over, resume card, players list, new game). The name always stays visible next to it. TalkBack reads "Mia, sand avatar, grin face".
-- The **avatar editor** (player sheet) shows a live preview (88 dp) and the name at the top, with shuffle in the header. Below come Face (3×4), Pattern (1×6) and Color (3×5). Save stays pinned at the bottom.
+- The **avatar editor** ("avatar first, no keyboard") is a full-screen dialog over the current screen (M3 full-screen dialog: ← title … **Save** in the header; Back / ← close it). From the top: a big live preview with shuffle next to it, the name field (✎; **never focused on open**, the keyboard only opens on a tap; IME Done closes it again), the tabs **Face | Pattern | Color** and one compact grid of that tab's options (faces 4×3, patterns 3×2, colors 5×3; fits without scrolling on a normal phone, else it scrolls inside its own area). Save is disabled until there is a name ("Enter a name to save" under the field); the counter shows from 16/20 characters. While the keyboard is open the preview shrinks and Delete (edit only, at the bottom, confirms first) hides. The same editor serves Players → add / edit, New game → New player and the guest's **Change avatar** (name locked, Save only after a change); "My profile" reuses it (`AvatarEditorDialog`, `NameMode`).
 - **Colors may repeat within a game.** Colors used by other players of the current game (or the game being set up in New game) show a small dot so people can avoid duplicates. Nothing is blocked.
 - A new player gets a random face and pattern and the first color nobody uses. In New game, "nobody" means none of the selected players; in the players list, no stored player. If every color is used, the player gets the first color.
 - No groups.
@@ -109,7 +109,7 @@ Every confirmation uses one pattern: `Scan7ConfirmDialog` (ui/components, built 
 
 | Where | When it asks | Title · action | Style |
 |---|---|---|---|
-| Player editor → Delete | always | "Delete Anna?" · Delete, then the sheet slides down to the list | destructive |
+| Player editor → Delete | always | "Delete Anna?" · Delete, then the editor fades out to the list | destructive |
 | Player sheet → Reset last entry | player is scored or bust | "Reset the last entry for Anna?" · Reset (body: removes +46 / the BUST) | destructive |
 | Round → Close round | someone is open (nobody open: it closes at once) | "Close round N?" with chips and "… marked BUST." · Close round | primary |
 | Close round, nobody scored | all players open | "Nobody has been scored yet – mark everyone BUST?" · Close round | destructive |

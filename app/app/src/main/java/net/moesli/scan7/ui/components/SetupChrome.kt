@@ -414,6 +414,8 @@ fun Scan7TextField(
     placeholder: String = "",
     label: String? = null,
     onDone: () -> Unit = {},
+    /** Decoration at the end of the field (e.g. the player editor's ✎ while it is not focused). */
+    trailing: (@Composable (focused: Boolean) -> Unit)? = null,
 ) {
     val colors = Scan7Theme.colors
     val shape = RoundedCornerShape(Scan7Radii.iconButton)
@@ -441,8 +443,13 @@ fun Scan7TextField(
                     .border(1.5.dp, if (focused) colors.accent else colors.line, shape)
                     .padding(horizontal = Scan7Spacing.l),
             ) {
-                if (value.isEmpty()) Text(placeholder, color = colors.textMuted, style = Scan7Type.text15)
-                inner()
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Scan7Spacing.s)) {
+                    Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                        if (value.isEmpty()) Text(placeholder, color = colors.textMuted, style = Scan7Type.text15)
+                        inner()
+                    }
+                    trailing?.invoke(focused)
+                }
             }
         },
     )

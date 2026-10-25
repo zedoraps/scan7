@@ -16,6 +16,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -27,7 +29,8 @@ import net.moesli.scan7.ui.theme.Scan7Type
 
 /**
  * One choice of a few [options]: an M3 `SingleChoiceSegmentedButtonRow` in the Scan7 colors (selected
- * = cyan). [spoken] replaces a label for TalkBack (no arrow glyphs). Used by the round menu settings
+ * = cyan). [spoken] replaces a label for TalkBack (no arrow glyphs); [fitOneLine] shrinks a label to one line
+ * instead of wrapping (one-word tabs like "Pattern", which would break mid-word). Used by the round menu settings
  * and New game's game options.
  */
 @Composable
@@ -38,6 +41,7 @@ fun <T> SegmentedChoice(
     onSelect: (T) -> Unit,
     modifier: Modifier = Modifier,
     spoken: ((T) -> UiText)? = null,
+    fitOneLine: Boolean = false,
 ) {
     val colors = Scan7Theme.colors
     SingleChoiceSegmentedButtonRow(
@@ -69,7 +73,18 @@ fun <T> SegmentedChoice(
             ) {
                 // Two lines at large font scales on narrow screens ("Nächster / Spieler") instead of cutting the label;
                 // a label too long for one word per line carries its own break ("↺ Gegen-\nuhrzeigersinn").
-                Text(text, style = Scan7Type.text13, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, modifier = Modifier.clearAndSetSemantics {})
+                if (fitOneLine) {
+                    Text(
+                        text,
+                        style = Scan7Type.text13,
+                        maxLines = 1,
+                        autoSize = TextAutoSize.StepBased(minFontSize = 6.sp, maxFontSize = Scan7Type.text13.fontSize),
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.clearAndSetSemantics {},
+                    )
+                } else {
+                    Text(text, style = Scan7Type.text13, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, modifier = Modifier.clearAndSetSemantics {})
+                }
             }
         }
     }

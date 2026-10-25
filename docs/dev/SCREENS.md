@@ -64,10 +64,11 @@ Manages the stored players.
 
 States: empty list ("Add your first player").
 
-### 2a Player editor (sheet or dialog)
-- Name field.
-- Color picker (fixed palette) and/or emoji picker.
-- Save / Delete.
+### 2a Player editor (full-screen dialog)
+- Header: ← title · Save. Big avatar preview + shuffle.
+- Name field (no auto focus, keyboard only on tap).
+- Tabs Face | Pattern | Color over one compact option grid.
+- Delete (edit only).
 
 Note: player colors must stay distinguishable from accent cyan and bust magenta.
 
