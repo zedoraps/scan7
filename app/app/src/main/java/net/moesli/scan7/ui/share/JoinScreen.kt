@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -51,6 +50,7 @@ import net.moesli.scan7.share.LinkMode
 import net.moesli.scan7.share.ShareText
 import net.moesli.scan7.ui.components.PrimaryButton
 import net.moesli.scan7.ui.components.ScreenHeader
+import net.moesli.scan7.ui.components.headerInsets
 import net.moesli.scan7.ui.text.resolve
 import net.moesli.scan7.ui.theme.Scan7Radii
 import net.moesli.scan7.ui.theme.Scan7Spacing
@@ -86,10 +86,9 @@ fun JoinRoute(initialLink: String?, onBack: () -> Unit, onJoined: (Long) -> Unit
         modifier = Modifier
             .fillMaxSize()
             .background(colors.ground)
-            .statusBarsPadding()
             .padding(horizontal = Scan7Spacing.screenMargin),
     ) {
-        ScreenHeader(stringResource(R.string.join_title), onBack, trailing = { BetaTag() })
+        ScreenHeader(stringResource(R.string.join_title), onBack, trailing = { BetaTag() }, modifier = Modifier.headerInsets())
         when {
             guest?.joinRejection != null -> {
                 Text(ShareText.joinRejection(guest.joinRejection).resolve(), color = colors.text, style = Scan7Type.text15)
