@@ -2,6 +2,7 @@
 <!-- Scanjo: the strings that name the app or its game (they override main/res; see app/build.gradle.kts "Brand"). -->
 <resources>
     <string name="app_name" translatable="false">Scanjo</string>
+    <string name="home_intro_title">Scan your cards, get the score.</string>
     <string name="home_intro_players">Pick who\'s playing, then enter each player\'s grid of cards at the end of a round. Scanjo adds it up, and the lowest total wins.</string>
     <string name="home_version">Scanjo %1$s (%2$d)</string>
     <string name="about_disclaimer">Unofficial score counter for Skyjo. Not affiliated with Magilano.</string>

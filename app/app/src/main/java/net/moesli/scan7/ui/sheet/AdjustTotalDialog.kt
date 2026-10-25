@@ -28,6 +28,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalDensity
@@ -169,7 +170,19 @@ internal fun DeltaField(
                     .border(1.5.dp, colors.line, shape)
                     .padding(horizontal = Scan7Spacing.l),
             ) {
-                if (value.isEmpty()) Text("0", color = colors.textMuted, style = Scan7Type.total18)
+                // The hint starts just right of the centred caret: centred itself, the caret was drawn over it.
+                if (value.isEmpty()) {
+                    Text(
+                        "0",
+                        color = colors.textMuted,
+                        style = Scan7Type.total18,
+                        modifier = Modifier.layout { measurable, constraints ->
+                            val hint = measurable.measure(constraints.copy(minWidth = 0))
+                            val width = constraints.maxWidth
+                            layout(width, hint.height) { hint.place(width / 2 + Scan7Spacing.xxs.roundToPx(), 0) }
+                        },
+                    )
+                }
                 inner()
             }
         },

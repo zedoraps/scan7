@@ -25,7 +25,7 @@ import net.moesli.scan7.debug.DebugSeedLaunch
 import net.moesli.scan7.debug.ScanDemoLaunch
 import net.moesli.scan7.debug.photoCapture
 import net.moesli.scan7.debug.seedAndOpen
-import net.moesli.scan7.detection.readModelInfo
+import net.moesli.scan7.detection.readBundledModels
 import net.moesli.scan7.ui.nav.AppNavHost
 import net.moesli.scan7.ui.nav.DebugLaunch
 import net.moesli.scan7.ui.nav.Route
@@ -102,7 +102,7 @@ class MainActivity : ComponentActivity() {
             Scan7Theme {
                 ThemedWindow()
                 val context = LocalContext.current
-                val modelInfo = remember { readModelInfo(context) }
+                val models = remember { readBundledModels(context) }
                 // One call site for AppNavHost in every case: its saved back stack is keyed by its
                 // position, so a recreated seeded launch (seedNow == null then) still restores it.
                 val stack by produceState<List<Route>?>(null) { if (seedNow != null) value = seedAndOpen(context, seedNow) }
@@ -112,7 +112,7 @@ class MainActivity : ComponentActivity() {
                 } else {
                     AppNavHost(
                         debug = if (seeded == null) debug else DebugLaunch(debug.photo, debug.scanDemo, debug.gamePhotoCapture, seeded),
-                        modelInfo = modelInfo,
+                        models = models,
                         joinLink = joinLink,
                     )
                 }

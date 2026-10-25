@@ -125,10 +125,18 @@ class GmsConnectionsApi(private val client: ConnectionsClient) : ConnectionsApi 
         }
         addOnFailureListener { e ->
             val code = (e as? ApiException)?.statusCode ?: -1
-            val line = "$what failed: $code ${ConnectionsStatusCodes.getStatusCodeString(code)} ${e.message}"
-            ConnectionLog.w(TAG, line)
-            RadioLog.app.add("nearby", line)
-            done(failure(code, e.message))
+            val result = failure(code, e.message)
+            if (result.error == ApiError.ALREADY_ACTIVE) {
+                // 8001 / 8002: our own advertising / discovery still runs; the transports treat it as success.
+                val line = "$what: ${ConnectionsStatusCodes.getStatusCodeString(code)} (already running, ok)"
+                ConnectionLog.i(TAG, line)
+                RadioLog.app.add("nearby", line)
+            } else {
+                val line = "$what failed: $code ${ConnectionsStatusCodes.getStatusCodeString(code)} ${e.message}"
+                ConnectionLog.w(TAG, line)
+                RadioLog.app.add("nearby", line)
+            }
+            done(result)
         }
     }
 

@@ -101,9 +101,10 @@ data class PastGameUi(
             val joined = joinedFrom?.let { if (it.isBlank()) uiText(R.string.history_joined_plain) else uiText(R.string.history_joined, it) }
             // Flip 7 is the default and unnamed; other games say which ("Skyjo · 6 rounds").
             val game = kind.takeIf { it != GameKind.FLIP7 }?.title()
-            val text = if (joined == null) base else UiText.Join(listOf(base, joined))
-            val parts = listOfNotNull(game, uiText(R.string.history_solo).takeIf { solo }, text)
-            return if (parts.size == 1) text else UiText.Join(parts)
+            // Tags first ("Joined · Philip · 5 rounds · not finished"): at large font scales the
+            // ellipsis hid a trailing "Joined".
+            val parts = listOfNotNull(game, uiText(R.string.history_solo).takeIf { solo }, joined, base)
+            return if (parts.size == 1) base else UiText.Join(parts)
         }
 }
 

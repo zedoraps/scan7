@@ -27,6 +27,13 @@ object ShareText {
         return uiText(if (sibilant) R.string.device_phone_of_s else R.string.device_phone_of, name.trim())
     }
 
+    /**
+     * TalkBack for the guest's joined mark: "Joined Philip's game · …"; a host without a player of
+     * its own ([hostName] blank) is "the host" (it said "Joined 's game").
+     */
+    fun joinedHeader(hostName: String): UiText =
+        if (hostName.isBlank()) uiText(R.string.joined_header_description_host) else uiText(R.string.joined_header_description, hostName.trim())
+
     /** The guest's dialog after the host refused an action. */
     fun refusal(reason: RejectReason, by: DeviceLabel?, roundClosed: Boolean): UiText = when {
         roundClosed -> uiText(R.string.refusal_closed)
@@ -45,7 +52,7 @@ object ShareText {
     /**
      * The foreground-service notification while sharing: hosting wins (over the radio a phone is
      * never both); `null` = nothing shared. Host: "Sharing your game · 2 phones connected" + Stop
-     * sharing; guest: "Joined the game on Philip's phone" + Leave game.
+     * sharing; guest: "Joined the game on Philip's phone" (before the first join: "Joining a game") + Leave game.
      */
     fun notice(state: ShareState): ShareNotice? {
         state.host?.let { h ->
@@ -55,7 +62,13 @@ object ShareText {
         }
         val g = state.guest ?: return null
         val text = uiText(if (g.status == ClientStatus.JOINED) R.string.share_notification_text else R.string.join_connecting)
-        return ShareNotice(uiText(R.string.share_notification_joined, phone(g.host)), text, ShareNotice.Action.LEAVE)
+        // "Joined" only once it has joined (now or before, reconnecting); until then "Joining a game".
+        val title = if (g.status == ClientStatus.JOINED || g.localGameId != null) {
+            uiText(R.string.share_notification_joined, phone(g.host))
+        } else {
+            uiText(R.string.share_notification_joining)
+        }
+        return ShareNotice(title, text, ShareNotice.Action.LEAVE)
     }
 
     /** A refused claim that the user can't override ("Add me to the game" failed); `null` = none to explain. */

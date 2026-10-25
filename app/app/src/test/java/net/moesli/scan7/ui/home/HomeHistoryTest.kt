@@ -84,6 +84,9 @@ class HomeHistoryTest {
         assertEquals(129, ui.points)
         assertEquals(1, ui.rounds)
         assertEquals("1 round · not finished", ui.detail.en)
+        // A joined copy: the tag comes first, so an ellipsis at large font scales never hides it.
+        assertEquals("Joined · Philip · 1 round · not finished", g.toPastGameUi(players, joinedFrom = "Philip").detail.en)
+        assertEquals("Beigetreten · 1 Runde · nicht beendet", g.toPastGameUi(players, joinedFrom = "").detail.de)
     }
 
     @Test

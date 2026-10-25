@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -36,6 +35,7 @@ import net.moesli.scan7.share.GuestInfo
 import net.moesli.scan7.share.HostInfo
 import net.moesli.scan7.share.ShareText
 import net.moesli.scan7.game.Player
+import net.moesli.scan7.ui.components.FitText
 import net.moesli.scan7.ui.components.ShareMark
 import net.moesli.scan7.ui.text.uiText
 import net.moesli.scan7.ui.theme.Scan7Radii
@@ -54,6 +54,7 @@ fun RoundUiState.hosted(host: HostInfo?, players: Map<Long, Player>): RoundUiSta
         share = RoundShareUi(
             guest = false,
             phones = host.guests.count { it.connected },
+            sharing = true,
             notice = host.added?.let { uiText(R.string.share_player_added, it.name) },
             noticeKey = host.added?.count ?: 0,
         ),
@@ -153,6 +154,7 @@ internal fun NoticeSnackbarHost(key: Int, message: String?, modifier: Modifier =
 internal fun WaitingLine(text: String, modifier: Modifier = Modifier) {
     val colors = Scan7Theme.colors
     Box(contentAlignment = Alignment.Center, modifier = modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
-        Text(text, color = colors.textMuted, style = Scan7Type.text15, textAlign = TextAlign.Center, maxLines = 2)
+        // Shrinks at large font scales: two lines at 2.0 overflowed the bottom-button height.
+        FitText(text, Scan7Type.text15, Modifier.fillMaxWidth(), color = colors.textMuted, maxLines = 2, textAlign = TextAlign.Center)
     }
 }

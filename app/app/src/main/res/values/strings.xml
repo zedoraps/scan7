@@ -4,7 +4,7 @@
     one (lint MissingTranslation is an error). German says "RAUS" for BUST; card names stay as printed
     (Freeze, Flip Three, Second Chance, Flip 7). Conventions: AGENTS.md "Strings".
 -->
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="app_name" translatable="false">Scan7</string>
 
     <!-- Shared words and actions -->
@@ -522,8 +522,11 @@
     <string name="about_disclaimer">Unofficial score keeper for Flip 7. Not affiliated with The Op Games.</string>
     <string name="about_version">Version %1$s (%2$d)</string>
     <string name="about_model">Detector model: %1$s</string>
-    <!-- %1$s = the model's release date, e.g. "18 Oct 2026". -->
-    <string name="about_model_date">Card model from %1$s</string>
+    <!-- About, one line per bundled detector: %1$s = the game ("With a Vengeance"), %2$s = its release date ("18 Oct 2026"). -->
+    <string name="about_model_game_date">%1$s: card model from %2$s</string>
+    <!-- Without a date in its version: %2$s = the technical line. -->
+    <string name="about_model_game">%1$s: %2$s</string>
+    <string name="about_model_none">none</string>
     <string name="about_license_body">Scan7 is free software: you may use, study, share and change it under the GNU Affero General Public License v3.0. Its source code is public.</string>
     <string name="about_source">Source code</string>
     <string name="about_privacy">Privacy policy</string>
@@ -645,6 +648,7 @@
     <string name="share_notification_channel">Multiplayer</string>
     <string name="share_notification_title">Scan7 is sharing a game</string>
     <string name="share_notification_hosting">Sharing your game</string>
+    <string name="share_notification_joining">Joining a game</string>
     <string name="share_notification_joined">Joined the game on %1$s</string>
     <string name="share_notification_text">The phones at your table stay connected.</string>
     <string name="share_action">Share this game</string>
@@ -778,6 +782,7 @@
     <string name="action_join_again">Join again</string>
     <!-- Guest header icon (TalkBack): connected to the host's game / not connected. -->
     <string name="joined_header_description">Joined %1$s\'s game · who you are and scan</string>
+    <string name="joined_header_description_host">Joined the host\'s game · who you are and scan</string>
     <string name="joined_header_offline">Not connected to the host · join again</string>
     <plurals name="banner_pending">
         <item quantity="one">%d scan waiting to be sent</item>
@@ -800,6 +805,7 @@
     <string name="history_joined_plain">Joined</string>
     <string name="save_players_action">Save players to my list</string>
     <string name="save_players_title">Save players</string>
+    <string name="save_players_hint">Players who aren\'t in your list yet. Untick anyone you don\'t want to keep.</string>
     <string name="save_players_none">All players are already in your list.</string>
     <string name="save_players_done">Players saved</string>
     <!-- My profile + join matching (docs/dev/MULTI_DEVICE.md §4.4) -->
@@ -822,4 +828,6 @@
     <string name="join_mismatch_ids">Shared from %1$s · this phone: %2$s</string>
     <string name="join_build_test">test version</string>
     <string name="join_build_store">store version</string>
+    <!-- Overrides Compose UI's own label of a bottom sheet's scrim (TalkBack); its German is "Tabelle schließen" (sheet as in spreadsheet). -->
+    <string name="close_sheet" tools:ignore="PrivateResource,UnusedResources">Close sheet</string>
 </resources>

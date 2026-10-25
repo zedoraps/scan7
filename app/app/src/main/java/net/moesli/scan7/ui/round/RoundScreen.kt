@@ -47,6 +47,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.keepScreenOn
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -208,7 +209,9 @@ fun RoundScreen(
                 modifier = Modifier
                     .offset(y = m.stripTop)
                     .padding(horizontal = Scan7Spacing.screenMargin)
-                    .alpha(dim),
+                    // A guest's connection banner stays at the toast spot over the strip: hidden
+                    // under it (its bottom edge peeked out below the banner).
+                    .alpha(if (state.share?.banner != null) 0f else dim),
             )
 
             if (bottomBar == null) Box(
@@ -251,7 +254,13 @@ fun RoundScreen(
                 status = state.share?.banner?.let { ConnectionStatus(it.resolve(), state.share.rejoin) },
                 onRejoin = actions::onRejoin,
                 modifier = Modifier
-                    .offset(y = m.toastTop)
+                    // Bottom-anchored at the toast spot's bottom (= toastTop at one line): two lines at large
+                    // font scales grow upwards over the table edge, not down over the waiting line.
+                    .layout { measurable, constraints ->
+                        val banner = measurable.measure(constraints)
+                        val bottom = (m.toastTop + Scan7Spacing.minTouch).roundToPx()
+                        layout(banner.width, banner.height) { banner.place(0, minOf(bottom - banner.height, m.toastTop.roundToPx())) }
+                    }
                     .padding(horizontal = Scan7Spacing.screenMargin)
                     .zIndex(19f),
             )

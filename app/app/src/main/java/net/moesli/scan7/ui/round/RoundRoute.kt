@@ -499,7 +499,9 @@ fun RoundRoute(
         controller.autoNextDue()
     }
     // Type mode: the in-card / bottom scan buttons show the keypad / "Enter next".
-    CompositionLocalProvider(LocalTypeEntry provides typeEntry, LocalBustAllowed provides snap.state.rules.hasBust) {
+    // Also around the overlays below (the player sheet's Bust button reads them).
+    val roundLocals = arrayOf(LocalTypeEntry provides typeEntry, LocalBustAllowed provides snap.state.rules.hasBust)
+    CompositionLocalProvider(*roundLocals) {
         val base = snap.toRoundUiState(flags.arranging, typeEntry = typeEntry).copy(
             canArrange = !readOnly,
             // Only a joined copy turns its table (this phone's view of the host's seats).
@@ -540,27 +542,29 @@ fun RoundRoute(
             } else {
                 null
             }
-            PlayerSheet(
-                state = PlayerSheetUi(player, round, snap.state.result(id, round).cards, snap.state.adjustmentsOf(id), scoredBy)
-                    .withBrutal(snap, id, round, editable = scoredBy == null && !(snap.isJoined && guest == null)),
-                onScan = { controller.sheetAction(id, SheetAction.Scan) },
-                onEnterManually = { controller.sheetAction(id, SheetAction.Manual) },
-                onBust = {
-                    haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-                    controller.sheetAction(id, SheetAction.Bust)
-                },
-                onEdit = { controller.sheetAction(id, SheetAction.Edit) },
-                onRescan = { controller.sheetAction(id, SheetAction.Rescan) },
-                // A closed round has no open players: "Reset to open" would mean reopening the round.
-                onResetToOpen = if (closed) null else ({ controller.sheetAction(id, SheetAction.Reset) }),
-                onDismiss = { flags.sheetPlayer = null },
-                // Guests can't change totals.
-                adjust = remember(id) { controller.adjustActions(id) }.takeIf { !readOnly },
-                typeEntry = entry == EntryMode.TYPE,
-                // Guests: their own player and the players they scan (the host stores it, not queued offline).
-                onChangeAvatar = if (guest?.status == ClientStatus.JOINED && id in guest.avatarPlayers) ({ avatarPlayer = id }) else null,
-                onBustMinus = { controller.setBustMinus(id, it) },
-            )
+            CompositionLocalProvider(*roundLocals) {
+                PlayerSheet(
+                    state = PlayerSheetUi(player, round, snap.state.result(id, round).cards, snap.state.adjustmentsOf(id), scoredBy)
+                        .withBrutal(snap, id, round, editable = scoredBy == null && !(snap.isJoined && guest == null)),
+                    onScan = { controller.sheetAction(id, SheetAction.Scan) },
+                    onEnterManually = { controller.sheetAction(id, SheetAction.Manual) },
+                    onBust = {
+                        haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                        controller.sheetAction(id, SheetAction.Bust)
+                    },
+                    onEdit = { controller.sheetAction(id, SheetAction.Edit) },
+                    onRescan = { controller.sheetAction(id, SheetAction.Rescan) },
+                    // A closed round has no open players: "Reset to open" would mean reopening the round.
+                    onResetToOpen = if (closed) null else ({ controller.sheetAction(id, SheetAction.Reset) }),
+                    onDismiss = { flags.sheetPlayer = null },
+                    // Guests can't change totals.
+                    adjust = remember(id) { controller.adjustActions(id) }.takeIf { !readOnly },
+                    typeEntry = entry == EntryMode.TYPE,
+                    // Guests: their own player and the players they scan (the host stores it, not queued offline).
+                    onChangeAvatar = if (guest?.status == ClientStatus.JOINED && id in guest.avatarPlayers) ({ avatarPlayer = id }) else null,
+                    onBustMinus = { controller.setBustMinus(id, it) },
+                )
+            }
         }
     }
     if (flags.confirmClose) {

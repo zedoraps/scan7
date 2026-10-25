@@ -29,7 +29,7 @@ class RoundShareTest {
         val anna = DeviceInfo("a", me = 1, scans = listOf(1, 3))
         val host = HostInfo(7, link, LinkMode.IN_PROCESS, listOf(anna), DeviceInfo(HOST_DEVICE, me = 2), mapOf(1L to anna, 3L to anna))
         val s = ui().hosted(host, byId)
-        assertEquals(RoundShareUi(guest = false, phones = 1), s.share)
+        assertEquals(RoundShareUi(guest = false, phones = 1, sharing = true), s.share)
         assertEquals("A", s.players.first { it.id == "3" }.player.share!!.initial)
         assertEquals("Scanned by Anna's phone", s.players.first { it.id == "1" }.player.share!!.description.en)
         assertNull(s.players.first { it.id == "2" }.player.share)

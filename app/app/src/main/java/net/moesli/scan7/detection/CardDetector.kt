@@ -39,6 +39,14 @@ enum class DetectorModel(dir: String) {
     ;
 
     val modelAsset = dir + MODEL_ASSET
+
+    /** The game whose cards this model reads (About lists them by game). */
+    val game: GameKind
+        get() = when (this) {
+            FLIP7 -> GameKind.FLIP7
+            VENGEANCE -> GameKind.VENGEANCE
+            SKYJO -> GameKind.SKYJO
+        }
     val labelsAsset = dir + LABELS_ASSET
     val versionAsset = dir + MODEL_VERSION_ASSET
 
@@ -235,16 +243,24 @@ object DetectorHolder {
 /** The bundled model: version line (from [MODEL_VERSION_ASSET], `null` if missing) and file size. */
 data class ModelDetails(val version: String?, val bytes: Long)
 
-/** [ModelDetails] of the bundled model, `null` if there is no model asset. */
-fun readModelDetails(context: Context): ModelDetails? = runCatching {
+/** [ModelDetails] of [model]'s bundled detector, `null` if this build has no such model asset. */
+fun readModelDetails(context: Context, model: DetectorModel = DetectorModel.FLIP7): ModelDetails? = runCatching {
     val version = runCatching {
-        context.assets.open(MODEL_VERSION_ASSET).bufferedReader().readLine()?.trim()
+        context.assets.open(model.versionAsset).bufferedReader().use { it.readLine() }?.trim()
     }.getOrNull()
-    ModelDetails(version, context.assets.openFd(MODEL_ASSET).use { it.length })
+    ModelDetails(version, context.assets.openFd(model.modelAsset).use { it.length })
 }.getOrNull()
 
-/** Footer text: model version string (from [MODEL_VERSION_ASSET]) and file size. */
-fun readModelInfo(context: Context): String = readModelDetails(context)?.let { d ->
+/** Footer text of [model]: asset, version string (from its [MODEL_VERSION_ASSET]) and file size; `null` if not bundled. */
+fun readModelInfo(context: Context, model: DetectorModel = DetectorModel.FLIP7): String? = readModelDetails(context, model)?.let { d ->
     val mb = "%.1f MB".format(java.util.Locale.ROOT, d.bytes / 1e6)
-    "$MODEL_ASSET ${d.version ?: ""} ($mb)".replace("  ", " ")
-} ?: "none"
+    "${model.modelAsset} ${d.version ?: ""} ($mb)".replace("  ", " ")
+}
+
+/** Every detector this build bundles, for About: the game it reads and its footer text. */
+fun readBundledModels(context: Context): List<BundledModel> = DetectorModel.entries.mapNotNull { m ->
+    readModelInfo(context, m)?.let { BundledModel(m.game, it) }
+}
+
+/** A bundled detector on the About screen: the game whose cards it reads and its version line. */
+data class BundledModel(val game: GameKind, val info: String)

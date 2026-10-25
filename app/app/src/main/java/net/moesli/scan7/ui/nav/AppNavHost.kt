@@ -43,6 +43,7 @@ import net.moesli.scan7.debug.ConnectionLogScreen
 import net.moesli.scan7.debug.DebugHomeScreen
 import net.moesli.scan7.debug.MultiplayerDemoScreen
 import net.moesli.scan7.debug.PhotoDetectScreen
+import net.moesli.scan7.detection.BundledModel
 import net.moesli.scan7.detection.DetectorModel
 import net.moesli.scan7.debug.ScanDemoLaunch
 import net.moesli.scan7.debug.ScanFlowDemoScreen
@@ -152,7 +153,7 @@ fun initialStack(debug: DebugLaunch): List<Route> = when {
  * on the stack.
  */
 @Composable
-fun AppNavHost(debug: DebugLaunch, modelInfo: String, joinLink: String? = null) {
+fun AppNavHost(debug: DebugLaunch, models: List<BundledModel>, joinLink: String? = null) {
     val entries = rememberSerializable(serializer = NavBackStack.serializer(Route.serializer())) {
         val initial = if (joinLink != null) listOf(Route.Home, Route.Join(joinLink)) else initialStack(debug)
         NavBackStack(*Stack.normalize(initial).toTypedArray())
@@ -196,7 +197,7 @@ fun AppNavHost(debug: DebugLaunch, modelInfo: String, joinLink: String? = null) 
                 // Opaque per screen: during a transition the other screen must not show through.
                 Box(Modifier.fillMaxSize().background(Scan7Theme.colors.ground)) {
                     val nav = remember(stack, current) { EntryNav(stack, current) }
-                    Screen(current, nav, debug, modelInfo, bustToast)
+                    Screen(current, nav, debug, models, bustToast)
                 }
             }
         },
@@ -204,7 +205,7 @@ fun AppNavHost(debug: DebugLaunch, modelInfo: String, joinLink: String? = null) 
 }
 
 @Composable
-private fun Screen(route: Route, nav: EntryNav, debug: DebugLaunch, modelInfo: String, bustToast: BustToastState) {
+private fun Screen(route: Route, nav: EntryNav, debug: DebugLaunch, models: List<BundledModel>, bustToast: BustToastState) {
     val back: () -> Unit = nav::pop
     val shareRuntime = AppGraph.share(LocalContext.current)
     when (route) {
@@ -276,7 +277,7 @@ private fun Screen(route: Route, nav: EntryNav, debug: DebugLaunch, modelInfo: S
         is Route.Scoreboard -> ScoreboardRoute(route.gameId, nav)
         is Route.GameOver -> GameOverRoute(route.gameId, nav)
         is Route.About -> when (val license = LicenseText.fromId(route.license)) {
-            null -> AboutScreen(modelInfo = modelInfo, onBack = back, onLicense = { nav.push(Route.About(it.id)) })
+            null -> AboutScreen(models = models, onBack = back, onLicense = { nav.push(Route.About(it.id)) })
             else -> LicenseTextScreen(license, onBack = back)
         }
         // Release builds have no debug menu (nothing pushes a debug route there; just in case: Home).
@@ -383,7 +384,8 @@ private fun ScoreboardRoute(gameId: Long, nav: EntryNav) {
 
 @Composable
 private fun GameOverRoute(gameId: Long, nav: EntryNav) {
-    val repository = AppGraph.repository(LocalContext.current)
+    val context = LocalContext.current
+    val repository = AppGraph.repository(context)
     val game by remember(gameId) { repository.observeGame(gameId) }.collectAsStateWithLifecycle(initialValue = null)
     // Back from Game over goes Home (the stack below may be gone after a reset anyway).
     BackHandler { nav.reset(Route.Home) }
@@ -404,6 +406,8 @@ private fun GameOverRoute(gameId: Long, nav: EntryNav) {
         null
     }
     var saving by remember { mutableStateOf(false) }
+    val shareRuntime = remember { AppGraph.share(context) }
+    val share by shareRuntime.state.collectAsStateWithLifecycle()
     GameOverScreen(
         state = snap.toGameOverUi(solo),
         // A joined game: only the host starts the next one (this phone follows it).
@@ -416,6 +420,11 @@ private fun GameOverRoute(gameId: Long, nav: EntryNav) {
         onHome = { nav.reset(Route.Home) },
         onScoreboard = { nav.push(Route.Scoreboard(gameId)) },
         onSavePlayers = if (snap.isJoined) ({ saving = true }) else null,
+        // A guest's Game over (MULTI_DEVICE §2): Leave ends the joined session; the copy stays.
+        onLeave = if (snap.isJoined && share.guest?.localGameId == gameId) ({
+            shareRuntime.leave()
+            nav.reset(Route.Home)
+        }) else null,
     )
     if (saving) SavePlayersDialog(snap, onDone = { saving = false })
 }

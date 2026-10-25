@@ -66,7 +66,15 @@ fun ConnectionLogScreen(onBack: () -> Unit) {
                 .padding(horizontal = Scan7Spacing.screenMargin),
         ) {
             Row(horizontalArrangement = Arrangement.spacedBy(Scan7Spacing.s), modifier = Modifier.fillMaxWidth()) {
-                PrimaryButton("Share", { if (log != null) share(context, log.readAll()) }, Modifier.weight(1f), height = Scan7Spacing.minTouch, textStyle = Scan7Type.text12)
+                // Nothing to share while the log is empty.
+                PrimaryButton(
+                    "Share",
+                    { if (log != null) share(context, log.readAll()) },
+                    Modifier.weight(1f),
+                    enabled = lines.isNotEmpty(),
+                    height = Scan7Spacing.minTouch,
+                    textStyle = Scan7Type.text12,
+                )
                 SecondaryButton("Refresh", { reload++ }, Modifier.weight(1f), height = Scan7Spacing.minTouch, textStyle = Scan7Type.text12)
                 SecondaryButton(
                     "Clear",
@@ -88,7 +96,8 @@ fun ConnectionLogScreen(onBack: () -> Unit) {
                     .border(1.dp, colors.line, RoundedCornerShape(Scan7Radii.card))
                     .padding(Scan7Spacing.s)
                     .verticalScroll(rememberScrollState(), reverseScrolling = true)
-                    .horizontalScroll(rememberScrollState()),
+                    // Only with lines: the empty note must wrap (in a horizontal scroll it ran off the edge).
+                    .then(if (lines.isEmpty()) Modifier else Modifier.horizontalScroll(rememberScrollState())),
             ) {
                 if (lines.isEmpty()) Text("No lines yet: share or join a game over the radio first.", color = colors.textMuted, style = Scan7Type.text12)
                 lines.forEach { Text(it, color = colors.textMuted, style = Scan7Type.text10, softWrap = false) }

@@ -2,6 +2,7 @@ package net.moesli.scan7.ui.round
 
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -53,9 +54,16 @@ class RoundScreenShareUiTest {
                 shared++
             }
         }
-        compose.setContent { Scan7Theme { RoundScreen(base.copy(share = RoundShareUi(guest = false, phones = 2)), actions) } }
+        compose.setContent { Scan7Theme { RoundScreen(base.copy(share = RoundShareUi(guest = false, phones = 2, sharing = true)), actions) } }
         compose.onNodeWithContentDescription("Share this game, 2 phones connected").assertIsDisplayed().performClick()
         assertEquals(1, shared)
         compose.onNodeWithContentDescription("Close round").assertIsDisplayed()
+    }
+
+    @Test
+    fun host_notSharingYet_iconSaysShareThisGame_withoutAPhoneCount() {
+        compose.setContent { Scan7Theme { RoundScreen(base.copy(share = RoundShareUi(guest = false)), NoRoundActions) } }
+        compose.onNodeWithContentDescription("Share this game").assertIsDisplayed()
+        assertEquals(0, compose.onAllNodesWithContentDescription("Share this game, 0 phones connected").fetchSemanticsNodes().size)
     }
 }

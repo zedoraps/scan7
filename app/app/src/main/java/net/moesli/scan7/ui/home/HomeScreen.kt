@@ -117,6 +117,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.res.stringResource
 import net.moesli.scan7.BuildConfig
 import net.moesli.scan7.R
+import net.moesli.scan7.ui.components.FitText
 import net.moesli.scan7.data.AppGraph
 import net.moesli.scan7.data.GameRepository
 import net.moesli.scan7.data.GameSnapshot
@@ -369,7 +370,9 @@ private fun ResumeCard(game: ResumeGameUi, onResume: () -> Unit, onDelete: () ->
                 // Gap: at large font scales "RESUME GAME" and "to 200" ran together.
                 Row(horizontalArrangement = Arrangement.spacedBy(Scan7Spacing.xl), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        SectionLabel(stringResource(R.string.home_resume_title))
+                        // One line that shrinks at large font scales (ellipsis last): wrapped, the caps label broke
+                        // inside words ("RESUM/E GAME", "SPIE/L FORT/SETZ…").
+                        FitText(stringResource(R.string.home_resume_title).uppercase(), Scan7Type.capsLabel, color = colors.textMuted)
                         // A joined copy: say so (it reconnects to the host when opened).
                         game.joinedFrom?.let {
                             Text(
@@ -459,7 +462,7 @@ private fun PastGameRow(
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         game.players.forEach { PlayerAvatar(it.avatar, PastAvatar) }
                     }
-                    Text(detail, style = Scan7Type.text12, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(detail, style = Scan7Type.text12, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
             },
             trailingContent = if (game.winners.isEmpty()) {

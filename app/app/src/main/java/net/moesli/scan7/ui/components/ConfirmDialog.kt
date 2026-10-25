@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -111,6 +112,36 @@ fun Scan7ConfirmDialog(
     destructive = spec.destructive,
     extra = extra,
 )
+
+/**
+ * An information in the [Scan7ConfirmDialog] look with a single **OK** (nothing to cancel), e.g.
+ * "All players are already in your list". Back and a tap on the scrim dismiss it too.
+ */
+@Composable
+fun Scan7InfoDialog(
+    title: String,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+    body: String? = null,
+    okLabel: String = stringResource(R.string.refusal_ok),
+) {
+    val colors = Scan7Theme.colors
+    val focus = remember { FocusRequester() }
+    Scan7Dialog(onDismiss = onDismiss, modifier = modifier.semantics { paneTitle = title }) {
+        LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+        Text(
+            title,
+            color = colors.text,
+            style = Scan7Type.buttonName,
+            modifier = Modifier
+                .focusRequester(focus)
+                .focusable()
+                .semantics { heading() },
+        )
+        if (body != null) Text(body, color = colors.text, style = Scan7Type.text14)
+        PrimaryButton(okLabel, onDismiss, Modifier.fillMaxWidth(), height = 56.dp, textStyle = Scan7Type.button.copy(fontSize = 14.sp))
+    }
+}
 
 /** Content of [Scan7ConfirmDialog] (previews and the gallery). Call inside a [DialogPanel]. */
 @Composable

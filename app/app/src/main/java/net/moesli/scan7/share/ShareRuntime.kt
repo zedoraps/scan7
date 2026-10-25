@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Log
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.delay
@@ -197,58 +198,87 @@ class ShareRuntime(
 
     /** Share this game: starts (or resumes, same QR) its session. */
     fun host(gameId: Long, mode: LinkMode) {
-        scope.launch {
-            if (hosting?.gameId == gameId && hosting?.mode == mode) return@launch
-            stopHostingNow()
-            // Over the radio a phone is host or guest, not both (Nearby refuses the second role with
-            // STATUS_OUT_OF_ORDER_API_CALL): sharing leaves a joined game. The debug demo does both in-process.
-            if (mode == LinkMode.RADIO && joined?.mode == LinkMode.RADIO) leaveNow()
-            val game = repository.loadGame(gameId) ?: return@launch
-            val players = repository.observeGame(gameId).first()?.everyone.orEmpty()
-            val saved = repository.shareSession(gameId)?.takeIf { it.role == ROLE_HOST }
-            // The code carries this app's id (incl. build suffix), so a joiner of another build says so at once.
-            val link = saved?.let { JoinLink(it.sessionId, it.token, appId = context.packageName) } ?: JoinLink.create(appId = context.packageName)
-            val profile = repository.myProfile()
-            val restored = saved?.let { runCatching { HostSessionState.fromJson(it.stateJson) }.getOrNull() }
-            val radioLink = if (mode == LinkMode.RADIO) radio.host(context, link, scheduler) ?: return@launch else null
-            val transport: HostTransport = radioLink?.transport ?: network().host
-            lateinit var h: Hosting
-            val session = HostSession(
-                sessionId = link.sessionId,
-                token = link.token,
-                initial = game,
-                players = players,
-                transport = transport,
-                clock = System::currentTimeMillis,
-                restored = restored,
-                onApplied = { _, _ -> hosting?.let(::saveHost) },
-                // The hosted game id moves with "Same players, new game" (hostMovedTo).
-                store = { _, action, now, _ -> runBlocking { repository.applyLocal(hosting?.gameId ?: gameId, { action }, now) } },
-                // A guest's "Change avatar": the host's player keeps it (like an edit on this phone).
-                playerStore = { p -> runBlocking { repository.updatePlayer(p.id, p.name, p.avatar) } },
-                // Guests' profiles: aliases and "Add me to the game" use this phone's player list.
-                directory = repositoryDirectory(),
-                hostProfile = profile,
-            )
-            h = Hosting(gameId, link, mode, session)
-            h.profileId = profile?.id
-            hosting = h
-            session.onChange = { hostChanged(h) }
-            session.onPlayerAdded = { p -> playerAdded(p) }
-            profile?.let { repository.setHostProfile(gameId, it.id) }
-            repository.route(gameId) { build -> withContext(dispatcher) { session.perform(build(session.state)) } }
-            // Players edited on this phone while sharing (name, avatar) reach the guests too.
-            h.jobs += scope.launch { repository.players.collect(session::updatePlayers) }
-            radioLink?.let { r ->
-                h.jobs += scope.launch { r.status.collect { h.transportStatus = it; publish() } }
-                h.jobs += scope.launch { r.stats.collect { h.radioStats = it; publish() } }
-            }
-            session.start()
-            saveHost(h)
-            if (mode == LinkMode.RADIO) radio.sessionActive(context, true)
-            updateHostFilter(h)
-            publish()
+        scope.launch { hostNow(gameId, mode) }
+    }
+
+    /** The start in flight (game, mode): a second start meanwhile is dropped (single flight). */
+    private var starting: Pair<Long, LinkMode>? = null
+
+    /** Bumped by every stop: a start that was overtaken by a stop (or a restart) gives up. */
+    private var hostGeneration = 0
+
+    /** The pending debounced [retryHosting]: a newer one replaces it. */
+    private var retryJob: Job? = null
+
+    /**
+     * Single flight: hosting was null while a start (or a "try again" restart) waited for the
+     * database, so the round screen's auto-resume started a second one at once (field log: two
+     * startAdvertising 55 ms apart, the second failed with 8001 ALREADY_ADVERTISING).
+     */
+    private suspend fun hostNow(gameId: Long, mode: LinkMode) {
+        if (hosting?.gameId == gameId && hosting?.mode == mode) return
+        if (starting == gameId to mode) return
+        starting = gameId to mode
+        try {
+            startHosting(gameId, mode)
+        } finally {
+            if (starting == gameId to mode) starting = null
         }
+    }
+
+    private suspend fun startHosting(gameId: Long, mode: LinkMode) {
+        stopHostingNow()
+        val generation = hostGeneration
+        // Over the radio a phone is host or guest, not both (Nearby refuses the second role with
+        // STATUS_OUT_OF_ORDER_API_CALL): sharing leaves a joined game. The debug demo does both in-process.
+        if (mode == LinkMode.RADIO && joined?.mode == LinkMode.RADIO) leaveNow()
+        val game = repository.loadGame(gameId) ?: return
+        val players = repository.observeGame(gameId).first()?.everyone.orEmpty()
+        val saved = repository.shareSession(gameId)?.takeIf { it.role == ROLE_HOST }
+        // The code carries this app's id (incl. build suffix), so a joiner of another build says so at once.
+        val link = saved?.let { JoinLink(it.sessionId, it.token, appId = context.packageName) } ?: JoinLink.create(appId = context.packageName)
+        val profile = repository.myProfile()
+        val restored = saved?.let { runCatching { HostSessionState.fromJson(it.stateJson) }.getOrNull() }
+        // Stopped (or restarted) while this start read the database: don't share anyway.
+        if (generation != hostGeneration) return
+        val radioLink = if (mode == LinkMode.RADIO) radio.host(context, link, scheduler) ?: return else null
+        val transport: HostTransport = radioLink?.transport ?: network().host
+        lateinit var h: Hosting
+        val session = HostSession(
+            sessionId = link.sessionId,
+            token = link.token,
+            initial = game,
+            players = players,
+            transport = transport,
+            clock = System::currentTimeMillis,
+            restored = restored,
+            onApplied = { _, _ -> hosting?.let(::saveHost) },
+            // The hosted game id moves with "Same players, new game" (hostMovedTo).
+            store = { _, action, now, _ -> runBlocking { repository.applyLocal(hosting?.gameId ?: gameId, { action }, now) } },
+            // A guest's "Change avatar": the host's player keeps it (like an edit on this phone).
+            playerStore = { p -> runBlocking { repository.updatePlayer(p.id, p.name, p.avatar) } },
+            // Guests' profiles: aliases and "Add me to the game" use this phone's player list.
+            directory = repositoryDirectory(),
+            hostProfile = profile,
+        )
+        h = Hosting(gameId, link, mode, session)
+        h.profileId = profile?.id
+        hosting = h
+        session.onChange = { hostChanged(h) }
+        session.onPlayerAdded = { p -> playerAdded(p) }
+        profile?.let { repository.setHostProfile(gameId, it.id) }
+        repository.route(gameId) { build -> withContext(dispatcher) { session.perform(build(session.state)) } }
+        // Players edited on this phone while sharing (name, avatar) reach the guests too.
+        h.jobs += scope.launch { repository.players.collect(session::updatePlayers) }
+        radioLink?.let { r ->
+            h.jobs += scope.launch { r.status.collect { h.transportStatus = it; publish() } }
+            h.jobs += scope.launch { r.stats.collect { h.radioStats = it; publish() } }
+        }
+        session.start()
+        saveHost(h)
+        if (mode == LinkMode.RADIO) radio.sessionActive(context, true)
+        updateHostFilter(h)
+        publish()
     }
 
     /** "Same players, new game" while sharing: the guests move along to [gameId]. */
@@ -284,10 +314,17 @@ class ShareRuntime(
      * QR code (paused, then shared again), so phones already connected find it again.
      */
     fun retryHosting(gameId: Long) = scope.launch {
-        val h = hosting?.takeIf { it.gameId == gameId && it.mode == LinkMode.RADIO } ?: return@launch
-        RadioLog.app.add("app", "host: try again")
-        stopHostingNow(keepSession = true)
-        host(h.gameId, LinkMode.RADIO)
+        // Debounced: back from the settings and the checklist's "fixed" both ask for a try within
+        // a few ms; the newer request replaces a pending one, so the radio restarts once.
+        retryJob?.cancel()
+        retryJob = coroutineContext[Job]
+        delay(RETRY_DEBOUNCE_MS)
+        withContext(NonCancellable) {
+            val h = hosting?.takeIf { it.gameId == gameId && it.mode == LinkMode.RADIO } ?: return@withContext
+            RadioLog.app.add("app", "host: try again")
+            stopHostingNow(keepSession = true)
+            hostNow(h.gameId, LinkMode.RADIO)
+        }
     }
 
     /** Host: "who am I · who do I scan" (the host always wins). */
@@ -304,6 +341,7 @@ class ShareRuntime(
      * so opening the game again shares it with the same QR code (RoundRoute's auto-resume).
      */
     private suspend fun stopHostingNow(keepSession: Boolean = false) {
+        hostGeneration++
         val h = hosting ?: return
         hosting = null
         h.session.stop()
@@ -485,6 +523,18 @@ class ShareRuntime(
     /** Leave game: the claims are released; the joined copy stays in the history. */
     fun leave() = scope.launch { leaveNow() }
 
+    /**
+     * Back out of the Join screen for [link]: a join that never connected (no joined copy yet) is
+     * cancelled (discovery and the foreground service stop), so no ghost session keeps searching.
+     * A joined game (or one joined before, now reconnecting) stays: the round screen has Leave.
+     */
+    fun cancelJoin(link: JoinLink) = scope.launch {
+        val j = joined?.takeIf { it.link.sameSession(link) } ?: return@launch
+        if (j.localGameId != null || j.session.view.value.status == ClientStatus.JOINED) return@launch
+        RadioLog.app.add("app", "guest: join cancelled")
+        leaveNow()
+    }
+
     private suspend fun leaveNow() {
         val j = joined ?: return
         joined = null
@@ -646,6 +696,7 @@ class ShareRuntime(
         const val TAG = "ShareRuntime"
         const val ROLE_HOST = "HOST"
         const val ROLE_GUEST = "GUEST"
+        const val RETRY_DEBOUNCE_MS = 300L
         val json = Json { ignoreUnknownKeys = true }
     }
 }

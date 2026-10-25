@@ -54,7 +54,7 @@ class NavFlowTest : FlowTest() {
         seedScoredRound()
         val tester = StateRestorationTester(rule)
         val debug = DebugLaunch(gamePhotoCapture = { _, _ -> syntheticCapture(captureCards) })
-        tester.setContent { Scan7Theme { AppNavHost(debug = debug, modelInfo = "test") } }
+        tester.setContent { Scan7Theme { AppNavHost(debug = debug, models = emptyList()) } }
         clickLabel(str(R.string.home_resume))
         click(hasContentDescription(str(R.string.action_menu)))
         clickLabel(str(R.string.scoreboard_title))

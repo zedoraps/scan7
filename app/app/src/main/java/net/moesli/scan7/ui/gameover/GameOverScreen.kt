@@ -53,6 +53,7 @@ import net.moesli.scan7.ui.components.LeaderBadge
 import net.moesli.scan7.ui.components.PlayerUi
 import net.moesli.scan7.ui.components.adjustmentText
 import net.moesli.scan7.ui.components.ScoreRing
+import net.moesli.scan7.ui.components.PrimaryButton
 import net.moesli.scan7.ui.components.SecondaryButton
 import net.moesli.scan7.ui.components.FitText
 import net.moesli.scan7.ui.components.SectionLabel
@@ -112,6 +113,8 @@ fun GameOverScreen(
     modifier: Modifier = Modifier,
     /** A joined game: "Save players to my list" (U17) above Home; `null` hides it. */
     onSavePlayers: (() -> Unit)? = null,
+    /** A joined game whose session still runs: **Leave game** next to Home ends it; `null` hides it. */
+    onLeave: (() -> Unit)? = null,
 ) {
     val colors = Scan7Theme.colors
     Column(
@@ -145,7 +148,15 @@ fun GameOverScreen(
                             if (onSavePlayers != null) {
                                 SecondaryButton(stringResource(R.string.save_players_action), onSavePlayers, Modifier.fillMaxWidth())
                             }
-                            SecondaryButton(stringResource(R.string.gameover_home), onHome, Modifier.fillMaxWidth())
+                            if (onLeave != null) {
+                                // A guest: Home keeps following the host (its next game comes along); Leave ends that.
+                                Row(horizontalArrangement = Arrangement.spacedBy(Scan7Spacing.s), modifier = Modifier.fillMaxWidth()) {
+                                    SecondaryButton(stringResource(R.string.gameover_home), onHome, Modifier.weight(1f))
+                                    PrimaryButton(stringResource(R.string.menu_leave), onLeave, Modifier.weight(1f))
+                                }
+                            } else {
+                                SecondaryButton(stringResource(R.string.gameover_home), onHome, Modifier.fillMaxWidth())
+                            }
                         }
                     }
                 }

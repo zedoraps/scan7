@@ -48,6 +48,10 @@ import kotlinx.coroutines.withContext
 import net.moesli.scan7.BuildConfig
 import net.moesli.scan7.Brand
 import net.moesli.scan7.R
+import net.moesli.scan7.detection.BundledModel
+import net.moesli.scan7.game.GameKind
+import net.moesli.scan7.ui.text.resolve
+import net.moesli.scan7.ui.text.title
 import net.moesli.scan7.ui.components.ChevronRightIcon
 import net.moesli.scan7.ui.components.ScreenHeader
 import net.moesli.scan7.ui.components.SectionLabel
@@ -114,7 +118,7 @@ val ThirdPartyNotices = listOf(
  */
 @Composable
 fun AboutScreen(
-    modelInfo: String,
+    models: List<BundledModel>,
     onBack: () -> Unit,
     onLicense: (LicenseText) -> Unit,
     modifier: Modifier = Modifier,
@@ -148,7 +152,11 @@ fun AboutScreen(
                         color = colors.text,
                         style = Scan7Type.text13,
                     )
-                    ModelLines(modelInfo)
+                    // Every bundled detector (Flip 7, With a Vengeance, Skyjo), each with its version.
+                    if (models.isEmpty()) {
+                        Text(stringResource(R.string.about_model, stringResource(R.string.about_model_none)), color = colors.textMuted, style = Scan7Type.text12)
+                    }
+                    models.forEach { ModelLines(it) }
                     Text(
                         stringResource(R.string.about_disclaimer),
                         color = colors.textMuted,
@@ -188,24 +196,25 @@ fun AboutScreen(
 }
 
 /**
- * The model in words ("Card model 18 Oct 2026", from the date in its version line) and the
- * technical line (file, training run, precision, size) small below it; only the technical line
- * when the version has no date.
+ * A model in words ("Flip 7: card model from 18 Oct 2026", from the date in its version line) and
+ * the technical line (file, training run, precision, size) small below it; without a date the game
+ * and the technical line in one.
  */
 @Composable
-private fun ModelLines(modelInfo: String) {
+private fun ModelLines(model: BundledModel) {
     val colors = Scan7Theme.colors
     val locale = LocalConfiguration.current.locales[0]
-    val date = remember(modelInfo) { modelDate(modelInfo) }
+    val game = model.game.title().resolve()
+    val date = remember(model.info) { modelDate(model.info) }
     if (date == null) {
-        Text(stringResource(R.string.about_model, modelInfo), color = colors.textMuted, style = Scan7Type.text12)
+        Text(stringResource(R.string.about_model_game, game, model.info), color = colors.textMuted, style = Scan7Type.text12)
         return
     }
     val formatted = remember(date, locale) {
         DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(locale, "dMMMy"), locale).format(date)
     }
-    Text(stringResource(R.string.about_model_date, formatted), color = colors.textMuted, style = Scan7Type.text12)
-    Text(modelInfo, color = colors.textMuted.copy(alpha = 0.7f), style = Scan7Type.text10)
+    Text(stringResource(R.string.about_model_game_date, game, formatted), color = colors.textMuted, style = Scan7Type.text12)
+    Text(model.info, color = colors.textMuted.copy(alpha = 0.7f), style = Scan7Type.text10)
 }
 
 /** An M3 `ListItem` on the done surface (outlined, like the Home history rows) with a chevron. */
@@ -287,6 +296,13 @@ private suspend fun readLicense(context: Context, license: LicenseText): String 
 @Composable
 private fun AboutPreview() {
     Scan7Theme {
-        AboutScreen(modelInfo = "model.tflite ft_v1/best · fp32 (9.9 MB)", onBack = {}, onLicense = {})
+        AboutScreen(
+            models = listOf(
+                BundledModel(GameKind.FLIP7, "model.tflite ft_v5/best · fp32 · 800px · 2026-10-19 (9.9 MB)"),
+                BundledModel(GameKind.VENGEANCE, "vengeance/model.tflite ft_veng4/best · fp32 (9.9 MB)"),
+            ),
+            onBack = {},
+            onLicense = {},
+        )
     }
 }

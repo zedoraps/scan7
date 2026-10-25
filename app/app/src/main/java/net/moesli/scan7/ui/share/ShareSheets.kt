@@ -242,7 +242,7 @@ private fun PhoneRow(d: DeviceInfo, players: Map<Long, Player>, onRemove: () -> 
     ) {
         d.me?.let { players[it] }?.let { PlayerAvatar(it.avatar, 36.dp) } ?: Box(Modifier.size(36.dp))
         Column(Modifier.weight(1f)) {
-            Text(name, color = colors.text, style = Scan7Type.text15, maxLines = 1)
+            Text(name, color = colors.text, style = Scan7Type.text15, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
                 if (scans.isEmpty()) stringResource(R.string.share_scans_nobody) else stringResource(R.string.share_scans, scans.joinToString(", ")),
                 color = colors.textMuted,
@@ -429,8 +429,8 @@ private fun ChoiceRow(p: Player, selected: Boolean, note: String?, label: String
         RadioButton(selected = selected, onClick = null, colors = RadioButtonDefaults.colors(selectedColor = colors.accent))
         PlayerAvatar(p.avatar, 32.dp)
         Column(Modifier.weight(1f)) {
-            Text(label, color = colors.text, style = Scan7Type.text15, maxLines = 1)
-            note?.let { Text(it, color = colors.textMuted, style = Scan7Type.text12, maxLines = 1) }
+            Text(label, color = colors.text, style = Scan7Type.text15, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            note?.let { Text(it, color = colors.textMuted, style = Scan7Type.text12, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }
     }
 }
@@ -449,8 +449,8 @@ private fun CheckRow(p: Player, checked: Boolean, note: String?, onToggle: () ->
         Checkbox(checked = checked, onCheckedChange = null, colors = CheckboxDefaults.colors(checkedColor = colors.accent, checkmarkColor = colors.onAccent))
         PlayerAvatar(p.avatar, 32.dp)
         Column(Modifier.weight(1f)) {
-            Text(p.name, color = colors.text, style = Scan7Type.text15, maxLines = 1)
-            note?.let { Text(it, color = colors.textMuted, style = Scan7Type.text12, maxLines = 1) }
+            Text(p.name, color = colors.text, style = Scan7Type.text15, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            note?.let { Text(it, color = colors.textMuted, style = Scan7Type.text12, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }
     }
 }

@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Scanjo: the strings that name the app or its game (they override main/res; see app/build.gradle.kts "Brand"). -->
 <resources>
+    <string name="home_intro_title">Karten scannen, fertig gezählt.</string>
     <string name="home_intro_players">Wähl aus, wer mitspielt, und gib am Rundenende die Kartenauslage jedes Spielers ein. Scanjo rechnet zusammen, und die niedrigste Summe gewinnt.</string>
     <string name="home_version">Scanjo %1$s (%2$d)</string>
     <string name="about_disclaimer">Inoffizieller Punktezähler für Skyjo. Keine Verbindung zu Magilano.</string>

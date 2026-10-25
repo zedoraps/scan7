@@ -8,7 +8,14 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import net.moesli.scan7.data.GameRepository
 import net.moesli.scan7.data.Scan7Database
+import kotlinx.coroutines.flow.MutableStateFlow
 import net.moesli.scan7.multiplayer.ClientStatus
+import net.moesli.scan7.multiplayer.ClientTransport
+import net.moesli.scan7.multiplayer.HostTransport
+import net.moesli.scan7.multiplayer.PeerId
+import net.moesli.scan7.multiplayer.nearby.JoinLink
+import net.moesli.scan7.multiplayer.nearby.Scheduler
+import net.moesli.scan7.multiplayer.nearby.TransportStatus
 import net.moesli.scan7.multiplayer.RejectReason
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -186,5 +193,96 @@ class ShareRuntimeTest {
         }
         await("mirror") { repo.loadGame(local)!!.total(localAnna) == 20 }
         assertEquals(20, runBlocking { repo.loadGame(game)!!.total(anna) })
+    }
+
+    /** A radio whose host is never found: records the foreground service and the link's disconnect. */
+    private class SilentRadio : RadioSupport {
+        val active = mutableListOf<Boolean>()
+        var disconnects = 0
+        var hosts = 0
+        var hostStops = 0
+        override val available = true
+        override fun missingPermissions(context: Context) = emptyList<String>()
+        override fun host(context: Context, link: JoinLink, scheduler: Scheduler): RadioLink<HostTransport> {
+            hosts++
+            return RadioLink(
+                object : HostTransport {
+                    override fun start(listener: HostTransport.Listener) = Unit
+                    override fun send(peer: PeerId, frame: ByteArray) = Unit
+                    override fun disconnect(peer: PeerId) = Unit
+                    override fun stop() {
+                        hostStops++
+                    }
+                },
+                MutableStateFlow(TransportStatus.Advertising),
+            )
+        }
+        override fun join(context: Context, link: JoinLink, scheduler: Scheduler) = RadioLink<ClientTransport>(
+            object : ClientTransport {
+                override fun start(listener: ClientTransport.Listener) = Unit
+                override fun send(frame: ByteArray) = Unit
+                override fun disconnect() {
+                    disconnects++
+                }
+            },
+            MutableStateFlow(TransportStatus.Discovering),
+        )
+        override fun sessionActive(context: Context, active: Boolean) {
+            this.active += active
+        }
+    }
+
+    @Test
+    fun cancelJoin_beforeItConnected_endsTheSearch_butAJoinedGameStays() {
+        val radio = SilentRadio()
+        val guestPhone = ShareRuntime(context, repo, radio)
+        val link = JoinLink.create()
+        guestPhone.join(link, LinkMode.RADIO)
+        await("searching") { guestPhone.state.value.guest?.status == ClientStatus.CONNECTING }
+        assertEquals(listOf(true), radio.active)
+        // Back from another code's Join screen does nothing.
+        runBlocking { guestPhone.cancelJoin(JoinLink.create()).join() }
+        assertTrue(guestPhone.state.value.guest != null)
+
+        runBlocking { guestPhone.cancelJoin(link).join() }
+        assertEquals(null, guestPhone.state.value.guest)
+        assertEquals(listOf(true, false), radio.active) // the service and its notification stop
+        assertEquals(1, radio.disconnects) // discovery stops
+
+        // Joined (in-process demo): back from the Join screen keeps the game.
+        val game = runBlocking { repo.startGame(listOf(repo.addPlayer("Anna"))) }
+        runtime.host(game, LinkMode.IN_PROCESS)
+        await("hosting") { runtime.state.value.host != null }
+        val hostLink = runtime.state.value.host!!.link
+        runtime.join(hostLink, LinkMode.IN_PROCESS)
+        await("joined") { runtime.state.value.guest?.status == ClientStatus.JOINED }
+        runBlocking { runtime.cancelJoin(hostLink).join() }
+        assertEquals(ClientStatus.JOINED, runtime.state.value.guest?.status)
+    }
+
+    @Test
+    fun hosting_isSingleFlight_andQuickRetriesRestartTheRadioOnce() {
+        val radio = SilentRadio()
+        val phone = ShareRuntime(context, repo, radio)
+        val game = runBlocking { repo.startGame(listOf(repo.addPlayer("Anna"))) }
+        // Share sheet + the round screen's auto-resume ask at once: one radio start.
+        phone.host(game, LinkMode.RADIO)
+        phone.host(game, LinkMode.RADIO)
+        await("hosting") { phone.state.value.host != null }
+        Thread.sleep(200)
+        assertEquals(1, radio.hosts)
+
+        // Back from the settings + the checklist's "fixed" within a few ms, and the auto-resume
+        // that sees the paused host: one restart, same code.
+        val code = phone.state.value.host!!.link
+        phone.retryHosting(game)
+        phone.retryHosting(game)
+        phone.host(game, LinkMode.RADIO)
+        await("restarted") { radio.hosts >= 2 && phone.state.value.host != null }
+        Thread.sleep(600)
+        assertEquals(2, radio.hosts)
+        assertEquals(1, radio.hostStops)
+        assertEquals(code, phone.state.value.host!!.link)
+        runBlocking { phone.stopHosting().join() }
     }
 }

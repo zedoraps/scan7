@@ -62,6 +62,12 @@ class ShareTextTest {
         assertEquals("Im Spiel auf Philips Handy", joined.title.de)
         assertEquals(ShareNotice.Action.LEAVE, joined.action)
         assertEquals("Connecting to the game…", ShareText.notice(ShareState(guest = guest.copy(status = ClientStatus.CONNECTING)))!!.text.en)
+        // Reconnecting a game it joined before: still "Joined"; never joined yet: "Joining", not "Joined … Host".
+        assertEquals("Joined the game on Philip's phone", ShareText.notice(ShareState(guest = guest.copy(status = ClientStatus.CONNECTING)))!!.title.en)
+        val joining = ShareText.notice(ShareState(guest = guest.copy(status = ClientStatus.CONNECTING, localGameId = null, host = DeviceLabel.Host)))!!
+        assertEquals("Joining a game", joining.title.en)
+        assertEquals("Trete einem Spiel bei", joining.title.de)
+        assertEquals("Verbinde mit dem Spiel …", joining.text.de)
     }
 
     @Test

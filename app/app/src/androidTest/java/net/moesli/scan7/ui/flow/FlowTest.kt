@@ -94,7 +94,7 @@ abstract class FlowTest {
         val debug = DebugLaunch(gamePhotoCapture = { _, _ -> syntheticCapture(captureCards, captureNeighbour) })
         rule.setContent {
             Localized(locale) {
-                Scan7Theme { AppNavHost(debug = debug, modelInfo = "test") }
+                Scan7Theme { AppNavHost(debug = debug, models = emptyList()) }
             }
         }
         rule.waitForIdle()

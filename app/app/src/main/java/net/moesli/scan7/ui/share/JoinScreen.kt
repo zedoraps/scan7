@@ -1,5 +1,6 @@
 package net.moesli.scan7.ui.share
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import net.moesli.scan7.ui.components.BetaTag
@@ -44,6 +45,7 @@ import com.google.zxing.qrcode.QRCodeReader
 import net.moesli.scan7.R
 import net.moesli.scan7.camera.rememberCameraPermission
 import net.moesli.scan7.data.AppGraph
+import net.moesli.scan7.multiplayer.ClientStatus
 import net.moesli.scan7.multiplayer.PlayerProfile
 import net.moesli.scan7.multiplayer.nearby.JoinCompat
 import net.moesli.scan7.multiplayer.nearby.JoinLink
@@ -91,6 +93,14 @@ fun JoinRoute(initialLink: String?, onBack: () -> Unit, onJoined: (Long) -> Unit
     }
     val guest = share.guest?.takeIf { parsed != null && it.link.sameSession(parsed) }
     LaunchedEffect(guest?.localGameId) { guest?.localGameId?.let(onJoined) }
+    // Back before the join connected cancels it: discovery and the "Joining" notification went on
+    // as a ghost session. A joined game stays joined (its round screen has Leave).
+    val back: () -> Unit = {
+        parsed?.let(runtime::cancelJoin)
+        onBack()
+    }
+    // System back too (the header's arrow calls [back]); only while a join could still be pending.
+    BackHandler(enabled = parsed != null && guest?.status != ClientStatus.JOINED, onBack = back)
     var editProfile by rememberSaveable { mutableStateOf(true) }
     var suggestion by remember { mutableStateOf<net.moesli.scan7.game.Player?>(null) }
     LaunchedEffect(needsProfile) { if (needsProfile) suggestion = repository.suggestedProfile() }
@@ -106,15 +116,16 @@ fun JoinRoute(initialLink: String?, onBack: () -> Unit, onJoined: (Long) -> Unit
             .background(colors.ground)
             .padding(horizontal = Scan7Spacing.screenMargin),
     ) {
-        ScreenHeader(stringResource(R.string.join_title), onBack, trailing = { BetaTag() }, modifier = Modifier.headerInsets())
+        ScreenHeader(stringResource(R.string.join_title), back, trailing = { BetaTag() }, modifier = Modifier.headerInsets())
         when {
             mismatch != null -> {
                 Text(stringResource(R.string.join_mismatch_title), color = colors.text, style = Scan7Type.headline16, modifier = Modifier.semantics { heading() })
                 Text(ShareText.joinMismatch(mismatch).resolve(), color = colors.text, style = Scan7Type.text15)
-                parsed.appId?.let { hostId ->
+                // Both ids only when they differ (another protocol of the same build says nothing new here).
+                parsed.appId?.takeIf { it != context.packageName }?.let { hostId ->
                     Text(stringResource(R.string.join_mismatch_ids, hostId, context.packageName), color = colors.textMuted, style = Scan7Type.text12)
                 }
-                PrimaryButton(stringResource(R.string.action_back), onBack, Modifier.fillMaxWidth())
+                PrimaryButton(stringResource(R.string.action_back), back, Modifier.fillMaxWidth())
             }
             needsProfile -> {
                 Text(stringResource(R.string.profile_intro_title), color = colors.text, style = Scan7Type.headline16, modifier = Modifier.semantics { heading() })
@@ -124,7 +135,7 @@ fun JoinRoute(initialLink: String?, onBack: () -> Unit, onJoined: (Long) -> Unit
             profileState == null -> Unit
             guest?.joinRejection != null -> {
                 Text(ShareText.joinRejection(guest.joinRejection).resolve(), color = colors.text, style = Scan7Type.text15)
-                PrimaryButton(stringResource(R.string.action_back), onBack, Modifier.fillMaxWidth())
+                PrimaryButton(stringResource(R.string.action_back), back, Modifier.fillMaxWidth())
             }
             parsed != null -> {
                 // A radio that can't start says why and offers the fix, instead of "Connecting…" forever.

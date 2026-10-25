@@ -95,6 +95,8 @@ data class RoundUiState(
 data class RoundShareUi(
     val guest: Boolean,
     val phones: Int = 0,
+    /** Host: the game is shared right now (else the icon just offers "Share this game"). */
+    val sharing: Boolean = false,
     val waiting: UiText? = null,
     val banner: UiText? = null,
     /** The banner is the "not connected" warning: tapping it opens Join (scan the host's code again). */

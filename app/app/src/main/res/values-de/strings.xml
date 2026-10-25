@@ -3,7 +3,7 @@
     UI-Texte, Deutsch (informell, "du"). Gleiche Namen wie values/strings.xml. BUST heißt hier
     "RAUS"; Kartennamen bleiben wie gedruckt (Freeze, Flip Three, Second Chance, Flip 7).
 -->
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <!-- Shared words and actions -->
     <string name="bust_word">RAUS</string>
     <string name="label_bust">RAUS</string>
@@ -497,7 +497,9 @@
     <string name="about_disclaimer">Inoffizieller Punktezähler für Flip 7. Keine Verbindung zu The Op Games.</string>
     <string name="about_version">Version %1$s (%2$d)</string>
     <string name="about_model">Erkennungsmodell: %1$s</string>
-    <string name="about_model_date">Kartenmodell vom %1$s</string>
+    <string name="about_model_game_date">%1$s: Kartenmodell vom %2$s</string>
+    <string name="about_model_game">%1$s: %2$s</string>
+    <string name="about_model_none">keines</string>
     <string name="about_license_body">Scan7 ist freie Software: Du darfst sie unter der GNU Affero General Public License v3.0 nutzen, untersuchen, weitergeben und verändern. Der Quellcode ist öffentlich.</string>
     <string name="about_source">Quellcode</string>
     <string name="about_privacy">Datenschutzerklärung</string>
@@ -617,6 +619,7 @@
     <string name="share_notification_channel">Mehrspieler</string>
     <string name="share_notification_title">Scan7 teilt ein Spiel</string>
     <string name="share_notification_hosting">Du teilst dein Spiel</string>
+    <string name="share_notification_joining">Trete einem Spiel bei</string>
     <string name="share_notification_joined">Im Spiel auf %1$s</string>
     <string name="share_notification_text">Die Handys an deinem Tisch bleiben verbunden.</string>
     <string name="beta_tag">BETA</string>
@@ -744,6 +747,7 @@
     <string name="banner_offline">Nicht verbunden · das ist nur eine Kopie</string>
     <string name="action_join_again">Neu beitreten</string>
     <string name="joined_header_description">Dem Spiel von %1$s beigetreten · wer du bist und wen du scannst</string>
+    <string name="joined_header_description_host">Dem Spiel des Gastgebers beigetreten · wer du bist und wen du scannst</string>
     <string name="joined_header_offline">Nicht mit dem Host verbunden · neu beitreten</string>
     <string name="banner_lost">Verbindung weg · verbinde neu …</string>
     <plurals name="banner_pending">
@@ -767,6 +771,7 @@
     <string name="history_joined_plain">Beigetreten</string>
     <string name="save_players_action">Spieler in meine Liste übernehmen</string>
     <string name="save_players_title">Spieler übernehmen</string>
+    <string name="save_players_hint">Spieler, die noch nicht in deiner Liste sind. Nimm den Haken weg, wen du nicht übernehmen willst.</string>
     <string name="save_players_none">Alle Spieler sind schon in deiner Liste.</string>
     <string name="save_players_done">Spieler übernommen</string>
     <!-- My profile + join matching (docs/dev/MULTI_DEVICE.md §4.4) -->
@@ -789,4 +794,6 @@
     <string name="join_mismatch_ids">Geteilt aus %1$s · dieses Handy: %2$s</string>
     <string name="join_build_test">Testversion</string>
     <string name="join_build_store">Store-Version</string>
+    <!-- Overrides Compose UI's own label of a bottom sheet's scrim (TalkBack); its German is "Tabelle schließen" (sheet as in spreadsheet). -->
+    <string name="close_sheet" tools:ignore="PrivateResource,UnusedResources">Schließen</string>
 </resources>
