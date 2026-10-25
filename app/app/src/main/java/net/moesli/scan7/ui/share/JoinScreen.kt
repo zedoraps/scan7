@@ -105,7 +105,8 @@ fun JoinRoute(initialLink: String?, onBack: () -> Unit, onJoined: (Long) -> Unit
                 // Back from a settings screen a button opened: one fresh try (never keyed on the status).
                 OnReturnFromSettings(permissions, retry)
                 if (runtime.radioAvailable) {
-                    Column(Modifier.verticalScroll(rememberScrollState())) {
+                    // Clear of the 3-button navigation bar: "Copy log" sat under it.
+                    Column(Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = Scan7Spacing.l)) {
                         RadioPanel(RadioRole.GUEST, guest?.transport, guest?.radioStats, runtime, permissions, onRetry = retry)
                     }
                 } else {
