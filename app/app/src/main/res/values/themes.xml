@@ -3,8 +3,9 @@
     <!--
         Window theme only; the UI is Compose (ui/theme/Theme.kt). The brand default (Deep Cyan,
         dark), with the brand ground as window background so there is no white flash before the
-        first Compose frame. The player's theme (Home ⋮ → Theme) then sets the window background
-        and the system bar icons in MainActivity (ThemedWindow); the splash stays the brand's.
+        first Compose frame. MainActivity swaps it for Theme.Scan7.Window.Light / .Dark after the
+        player's theme (Home ⋮ → Theme) before the window exists, then sets the palette's window
+        background and bar icons (ui/theme/WindowTheme.kt).
     -->
     <style name="Theme.Scan7" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/scan7_ground</item>
@@ -12,11 +13,37 @@
         <item name="android:colorAccent">@color/scan7_accent</item>
     </style>
 
-    <!-- Launch theme (core-splashscreen, all API levels): the launcher icon on the brand ground. -->
+    <!-- The player's light / dark mode for the platform pieces the window theme still draws (text
+         selection toolbar, autofill popup). The window background comes from the palette in code. -->
+    <style name="Theme.Scan7.Window.Light" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:colorAccent">@color/scan7_accent</item>
+    </style>
+    <style name="Theme.Scan7.Window.Dark" parent="android:Theme.Material.NoActionBar">
+        <item name="android:colorAccent">@color/scan7_accent</item>
+    </style>
+
+    <!-- Launch theme (core-splashscreen, all API levels): the launcher icon on the brand ground.
+         Used for the first start and on API 29–32; API 33+ shows the palette's splash below. -->
     <style name="Theme.Scan7.Starting" parent="Theme.SplashScreen.IconBackground">
         <item name="windowSplashScreenBackground">@color/scan7_ground</item>
         <item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
         <item name="windowSplashScreenIconBackgroundColor">@color/ic_launcher_background</item>
         <item name="postSplashScreenTheme">@style/Theme.Scan7</item>
+    </style>
+
+    <!-- Splash per theme palette (ThemePalette.splashTheme), handed to the system with
+         SplashScreen.setSplashScreenTheme (API 33+, kept for the next starts). Light or dark comes
+         from values-night, which follows the player's mode via UiModeManager.setApplicationNightMode. -->
+    <style name="Theme.Scan7.Starting.Brand">
+        <item name="windowSplashScreenBackground">@color/theme_brand_ground</item>
+    </style>
+    <style name="Theme.Scan7.Starting.Forest">
+        <item name="windowSplashScreenBackground">@color/theme_forest_ground</item>
+    </style>
+    <style name="Theme.Scan7.Starting.Sunset">
+        <item name="windowSplashScreenBackground">@color/theme_sunset_ground</item>
+    </style>
+    <style name="Theme.Scan7.Starting.Contrast">
+        <item name="windowSplashScreenBackground">@color/theme_contrast_ground</item>
     </style>
 </resources>

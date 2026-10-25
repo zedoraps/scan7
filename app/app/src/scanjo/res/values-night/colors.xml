@@ -3,4 +3,6 @@
 <resources>
     <color name="scan7_ground">#FF10172E</color>
     <color name="scan7_accent">#FF6FA0FF</color>
+    <!-- Splash background of the Sky palette when picked in Home ⋮ → Theme (ui/theme/BrandTheme.kt). -->
+    <color name="theme_brand_ground">#FF10172E</color>
 </resources>

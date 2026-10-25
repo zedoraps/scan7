@@ -20,6 +20,7 @@ import net.moesli.scan7.MainActivity
 import net.moesli.scan7.R
 import net.moesli.scan7.data.AppGraph
 import net.moesli.scan7.ui.text.resolve
+import net.moesli.scan7.ui.theme.WindowTheme
 
 /**
  * Foreground service while this phone hosts or joins a game over the radio (docs/dev/MULTI_DEVICE.md
@@ -77,6 +78,8 @@ class ShareService : Service() {
         )
         val builder = NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_launcher_monochrome)
+            // Icon / action tint from the player's theme palette (the system keeps it readable on the shade).
+            .setColor(WindowTheme.accentArgb(this))
             .setContentTitle(notice?.title?.resolve(resources) ?: getString(R.string.share_notification_title))
             .setContentText(notice?.text?.resolve(resources) ?: getString(R.string.share_notification_text))
             .setContentIntent(open)

@@ -1,6 +1,7 @@
 package net.moesli.scan7.ui.theme
 
 import androidx.annotation.StringRes
+import androidx.annotation.StyleRes
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
@@ -23,12 +24,14 @@ enum class ThemeMode(val id: String) {
 /**
  * A colour palette with a light and a dark variant (Home ⋮ → Theme). [id] is stored in prefs, so
  * never rename one. [lightScheme] / [darkScheme] override the Material roles derived by
- * [colorSchemeFor] (Deep Cyan dark keeps its hand-tuned scheme).
+ * [colorSchemeFor] (Deep Cyan dark keeps its hand-tuned scheme). [splashTheme] is its launch
+ * splash (res/values/themes.xml, background = its ground in light / values-night; [WindowTheme]).
  */
 @Immutable
 class ThemePalette(
     val id: String,
     @StringRes val name: Int,
+    @StyleRes val splashTheme: Int,
     val light: Scan7Colors,
     val dark: Scan7Colors,
     private val lightScheme: ColorScheme? = null,
@@ -90,6 +93,7 @@ internal fun sharedPalettes(scanBox: Color): List<ThemePalette> = listOf(
     ThemePalette(
         id = "forest",
         name = R.string.theme_palette_forest,
+        splashTheme = R.style.Theme_Scan7_Starting_Forest,
         light = Scan7Colors(
             ground = Color(0xFFEEF5F0), surface = Color(0xFFFFFFFF), surfaceDone = Color(0xFFE2ECE5),
             line = Color(0xFFB9CFC1), lineSubtle = Color(0xFFD3E2D8), lineSubtleDone = Color(0xFFD9E5DD),
@@ -115,6 +119,7 @@ internal fun sharedPalettes(scanBox: Color): List<ThemePalette> = listOf(
     ThemePalette(
         id = "sunset",
         name = R.string.theme_palette_sunset,
+        splashTheme = R.style.Theme_Scan7_Starting_Sunset,
         light = Scan7Colors(
             ground = Color(0xFFFBF3EE), surface = Color(0xFFFFFFFF), surfaceDone = Color(0xFFF3E6DF),
             line = Color(0xFFE2CCC2), lineSubtle = Color(0xFFEEDFD8), lineSubtleDone = Color(0xFFF0E4DE),
@@ -140,6 +145,7 @@ internal fun sharedPalettes(scanBox: Color): List<ThemePalette> = listOf(
     ThemePalette(
         id = "contrast",
         name = R.string.theme_palette_contrast,
+        splashTheme = R.style.Theme_Scan7_Starting_Contrast,
         light = Scan7Colors(
             ground = Color(0xFFFFFFFF), surface = Color(0xFFF2F2F2), surfaceDone = Color(0xFFE8E8E8),
             line = Color(0xFF595959), lineSubtle = Color(0xFF8C8C8C), lineSubtleDone = Color(0xFF8C8C8C),

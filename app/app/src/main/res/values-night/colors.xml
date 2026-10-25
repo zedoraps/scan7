@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Splash backgrounds per theme palette in dark mode (see values/colors.xml). -->
+<resources>
+    <color name="theme_forest_ground">#FF0B1912</color>
+    <color name="theme_sunset_ground">#FF1A0F1F</color>
+    <color name="theme_contrast_ground">#FF000000</color>
+</resources>

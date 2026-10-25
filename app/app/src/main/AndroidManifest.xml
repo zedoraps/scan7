@@ -23,10 +23,14 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.Scan7"
         tools:targetApi="33">
-        <!-- Portrait only: used one-handed over the table, the round layout and the camera framing are
+        <!-- configChanges uiMode: the theme's light / dark mode (UiModeManager app night mode,
+             ui/theme/WindowTheme.kt) and the system's switch recompose instead of recreating the
+             activity (open sheets stay open); Compose reads the configuration itself.
+             Portrait only: used one-handed over the table, the round layout and the camera framing are
              designed for portrait (Android 16+ ignores this on large screens, which is fine). -->
         <activity
             android:name=".MainActivity"
+            android:configChanges="uiMode"
             android:exported="true"
             android:screenOrientation="portrait"
             android:theme="@style/Theme.Scan7.Starting"

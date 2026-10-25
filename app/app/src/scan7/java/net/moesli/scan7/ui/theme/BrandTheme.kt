@@ -68,6 +68,7 @@ internal val BrandPalette: ThemePalette by lazy {
     ThemePalette(
         id = "deep_cyan",
         name = R.string.theme_palette_brand,
+        splashTheme = R.style.Theme_Scan7_Starting_Brand,
         light = DeepCyanLight,
         dark = Scan7Colors(),
         darkScheme = Scan7ColorScheme,

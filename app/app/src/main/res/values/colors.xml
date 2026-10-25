@@ -9,6 +9,13 @@
     <color name="scan7_accent">#FF38D6F5</color>      <!-- brand cyan: scores, buttons, scan boxes -->
     <color name="scan7_bust">#FFFF4F9A</color>        <!-- bust warning (magenta) -->
 
+    <!-- Splash background per theme palette (Home ⋮ → Theme), light here and dark in values-night;
+         the same grounds as ui/theme/Palettes.kt (WindowThemeResourcesTest). The brand palette's
+         theme_brand_ground is in src/<brand>/res. -->
+    <color name="theme_forest_ground">#FFEEF5F0</color>
+    <color name="theme_sunset_ground">#FFFBF3EE</color>
+    <color name="theme_contrast_ground">#FFFFFFFF</color>
+
     <!-- Adaptive launcher icon background -->
     <color name="ic_launcher_background">#FF38D6F5</color>
 </resources>

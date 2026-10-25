@@ -91,7 +91,7 @@ internal val BrandScanBox: Color = ScanBlue
 
 /** Scanjo's own palette "Sky" (first in the theme picker, the default): Sky Day / Sky Night. */
 internal val BrandPalette: ThemePalette by lazy {
-    ThemePalette(id = "sky", name = R.string.theme_palette_brand, light = SkyDay, dark = SkyNight)
+    ThemePalette(id = "sky", name = R.string.theme_palette_brand, splashTheme = R.style.Theme_Scan7_Starting_Brand, light = SkyDay, dark = SkyNight)
 }
 
 // The icon is the same in light and dark mode and never recolored (BRAND.md "Icon").

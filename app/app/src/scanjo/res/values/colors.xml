@@ -5,4 +5,6 @@
     <color name="scan7_ground">#FFEAF3FB</color>
     <color name="scan7_accent">#FF2A6FD8</color>
     <color name="ic_launcher_background">#FF2A6FD8</color>
+    <!-- Splash background of the Sky palette when picked in Home ⋮ → Theme (ui/theme/BrandTheme.kt). -->
+    <color name="theme_brand_ground">#FFEAF3FB</color>
 </resources>

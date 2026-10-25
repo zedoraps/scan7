@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Splash background of Scan7's own palette (Deep Cyan) when picked in Home ⋮ → Theme: light here,
+     dark in values-night (ui/theme/BrandTheme.kt). The launch default stays scan7_ground (dark). -->
+<resources>
+    <color name="theme_brand_ground">#FFEEF3F8</color>
+</resources>

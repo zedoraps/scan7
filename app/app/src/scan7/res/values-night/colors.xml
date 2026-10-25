@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Deep Cyan dark (the brand look), see values/colors.xml. -->
+<resources>
+    <color name="theme_brand_ground">#FF0A1220</color>
+</resources>

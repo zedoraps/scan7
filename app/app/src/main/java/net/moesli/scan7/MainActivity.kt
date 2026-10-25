@@ -1,25 +1,19 @@
 package net.moesli.scan7
 
 import android.content.Context
-import android.content.res.Configuration
-import android.graphics.drawable.ColorDrawable
-import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
-import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import java.io.File
@@ -33,7 +27,11 @@ import net.moesli.scan7.ui.nav.DebugLaunch
 import net.moesli.scan7.ui.nav.Route
 import net.moesli.scan7.ui.text.AppLocales
 import net.moesli.scan7.ui.theme.Scan7Theme
+import net.moesli.scan7.ui.theme.ThemeChoice
 import net.moesli.scan7.ui.theme.ThemeSettings
+import net.moesli.scan7.ui.theme.WindowTheme
+import net.moesli.scan7.ui.theme.currentThemeChoice
+import net.moesli.scan7.ui.theme.systemDark
 
 /**
  * DEBUG BUILDS ONLY: `adb shell am start -n net.moesli.scan7/.MainActivity --es debug_photo <path>`
@@ -61,16 +59,14 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        // Branded splash on every API level (Theme.Scan7.Starting → Theme.Scan7).
+        // Branded splash on every API level (Theme.Scan7.Starting → Theme.Scan7; API 33+: the palette's).
         installSplashScreen()
+        // The player's light / dark window theme, before super.onCreate builds the window.
+        WindowTheme.setWindowTheme(this)
         super.onCreate(savedInstanceState)
-        // Edge-to-edge; the bar icon colours are set again from the theme in setContent (ThemedWindow).
-        val barStyle = if (ThemeSettings.choice(this).isDark(systemDark())) {
-            SystemBarStyle.dark(Color.TRANSPARENT)
-        } else {
-            SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
-        }
-        enableEdgeToEdge(statusBarStyle = barStyle, navigationBarStyle = barStyle)
+        // Edge-to-edge, window background, night mode + splash for the next start (ThemedWindow keeps them current).
+        val themeChoice = ThemeSettings.choice(this)
+        applyWindowTheme(themeChoice, themeChoice.isDark(systemDark()))
         if (BuildConfig.DEBUG && intent.getBooleanExtra(EXTRA_DEBUG_CPU, false)) {
             net.moesli.scan7.detection.DetectorHolder.forceCpu = true
         }
@@ -115,22 +111,19 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun systemDark(): Boolean =
-        (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+    private var appliedTheme: Pair<ThemeChoice, Boolean>? = null
 
-    /**
-     * Keeps the system bar icons and the window background (seen behind the IME and during
-     * transitions) on the current theme: light icons on a dark palette, dark icons on a light one.
-     */
+    private fun applyWindowTheme(choice: ThemeChoice, dark: Boolean) {
+        if (appliedTheme == choice to dark) return
+        appliedTheme = choice to dark
+        WindowTheme.apply(this, choice, dark)
+    }
+
+    /** Keeps the window and the system pieces ([WindowTheme]) on the theme when it changes. */
     @Composable
     private fun ThemedWindow() {
+        val choice = currentThemeChoice()
         val dark = Scan7Theme.isDark
-        val ground = Scan7Theme.colors.ground.toArgb()
-        DisposableEffect(dark, ground) {
-            val style = if (dark) SystemBarStyle.dark(Color.TRANSPARENT) else SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
-            enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
-            window.setBackgroundDrawable(ColorDrawable(ground))
-            onDispose {}
-        }
+        SideEffect { applyWindowTheme(choice, dark) }
     }
 }
