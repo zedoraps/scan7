@@ -31,7 +31,7 @@ from pathlib import Path
 
 from PIL import Image, ImageOps
 
-from lsutil import DATA_ROOT, FROM_NAME, LS, ML_DIR, PROJECTS, load_classes, task_image_relpath
+from lsutil import DATA_ROOT, FROM_NAME, LS, ML_DIR, OUT_SUFFIX, PROJECTS, load_classes, task_image_relpath
 
 
 def exif_orientation(path: Path) -> int:
@@ -103,7 +103,7 @@ def convert_result(results: list[dict], cls_id: dict[str, int], img_wh, where: s
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--out", type=Path, default=ML_DIR / "out" / "real")
+    ap.add_argument("--out", type=Path, default=ML_DIR / "out" / f"real{OUT_SUFFIX}")
     ap.add_argument("--copy", action="store_true", help="copy images instead of symlinking")
     ap.add_argument("--include-unlabeled", action="store_true")
     args = ap.parse_args()

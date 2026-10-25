@@ -14,12 +14,12 @@ from __future__ import annotations
 
 import time
 
-from lsutil import DATA_ROOT, IMAGE_REGEX, LABEL_CONFIG, LS, PROJECTS
+from lsutil import CARDS_YAML, DATA_ROOT, IMAGE_REGEX, LABEL_CONFIG, LS, PROJECTS
 
 
 def ensure_project(ls: LS, title: str, label_config: str, folder) -> dict:
     p = ls.project_by_title(title)
-    desc = f"scan7 Flip 7 card labeling. Photos: ml/data/{folder.relative_to(DATA_ROOT)}"
+    desc = f"{title} card labeling ({CARDS_YAML.name}). Photos: ml/data/{folder.relative_to(DATA_ROOT)}"
     if p is None:
         p = ls.post("/api/projects", {"title": title, "description": desc, "label_config": label_config})
         print(f"[{title}] created project id={p['id']}")

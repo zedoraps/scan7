@@ -1,6 +1,7 @@
 """AI-assisted labeling: render review sheets for unlabeled Label Studio tasks, then upload the decisions.
 
     uv run --project ml python ml/labeling/ai_review.py prepare --split train   # -> ml/out/ai_review/train/
+    LS_GAME=skyjo uv run --project ml python ml/labeling/ai_review.py prepare --split train --imgsz 800 --weights ml/runs/skyjo_ft2/weights/best.pt
     uv run --project ml python ml/labeling/ai_review.py upload  --split train   # reads decisions.json
 
 prepare: for every task in the project WITHOUT an annotation, run the newest model at a low threshold
@@ -34,9 +35,9 @@ import cv2  # noqa: E402
 import numpy as np  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from lsutil import DATA_ROOT, FROM_NAME, HINT_NAME, LS, ML_DIR, PROJECTS, TO_NAME, load_classes, task_image_relpath  # noqa: E402
+from lsutil import DATA_ROOT, FROM_NAME, HINT_NAME, LS, ML_DIR, OUT_SUFFIX, PROJECTS, TO_NAME, load_classes, task_image_relpath  # noqa: E402
 
-OUT = ML_DIR / "out" / "ai_review"
+OUT = ML_DIR / "out" / f"ai_review{OUT_SUFFIX}"
 AI_HINT = "Labeled by Claude (AI) – please spot-check."
 
 
@@ -96,7 +97,7 @@ def crops(img, boxes, cell=260, cols=5):
     return np.vstack([np.hstack(tiles[i:i + cols]) for i in range(0, len(tiles), cols)])
 
 
-def prepare(split: str, conf: float, weights: Path | None):
+def prepare(split: str, conf: float, weights: Path | None, imgsz: int = 640):
     from ultralytics import YOLO
 
     ls = LS()
@@ -110,7 +111,7 @@ def prepare(split: str, conf: float, weights: Path | None):
         path = DATA_ROOT / task_image_relpath(t)
         img = cv2.imread(str(path))  # EXIF applied, same as export_yolo / Label Studio
         h, w = img.shape[:2]
-        r = model.predict(str(path), imgsz=640, conf=conf, device="cpu", verbose=False)[0]
+        r = model.predict(str(path), imgsz=imgsz, conf=conf, device="cpu", verbose=False)[0]
         boxes = [{"i": i, "label": names[int(c)], "score": round(float(s), 3),
                   "box": [round(v, 4) for v in b]}
                  for i, (c, s, b) in enumerate(zip(r.boxes.cls.tolist(), r.boxes.conf.tolist(),
@@ -161,8 +162,9 @@ def main():
     ap.add_argument("--split", choices=list(PROJECTS), required=True)
     ap.add_argument("--conf", type=float, default=0.15)
     ap.add_argument("--weights", type=Path)
+    ap.add_argument("--imgsz", type=int, default=640, help="800 for the 800 px models (ft_v5, Vengeance, Skyjo)")
     a = ap.parse_args()
-    prepare(a.split, a.conf, a.weights) if a.cmd == "prepare" else upload(a.split)
+    prepare(a.split, a.conf, a.weights, a.imgsz) if a.cmd == "prepare" else upload(a.split)
 
 
 if __name__ == "__main__":

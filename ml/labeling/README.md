@@ -41,6 +41,16 @@ purpose, because test labels must never end up in training.
 uv run --project ml python ml/labeling/make_config.py   # then re-run setup_projects.py
 ```
 
+**Skyjo (Scanjo).** Every script here works on the Skyjo projects when `LS_GAME=skyjo` is set:
+**scanjo train** (`skyjo_real/train`) and **scanjo test** (`skyjo_real/test`), labels from
+`config/cards_skyjo.yaml` (`label_config_skyjo.xml`), outputs in `out/real_skyjo` and
+`out/ai_review_skyjo`. The split is by scene: every photo of one layout is on the same side.
+
+```bash
+LS_GAME=skyjo uv run --project ml python ml/labeling/setup_projects.py
+LS_GAME=skyjo uv run --project ml python ml/labeling/export_yolo.py   # -> ml/out/real_skyjo
+```
+
 ## 3. Label
 
 Open a project, click *Label All Tasks*. Select a class (click, or hotkey), then drag a box.
@@ -98,7 +108,7 @@ Do not pre-label the test project (it would bias the test labels towards the mod
 ## Files
 
 - `start.sh` starts the server (env, data dir, first-run admin user).
-- `make_config.py` writes `label_config.xml`, the labeling UI config, from `cards.yaml`.
+- `make_config.py` writes `label_config.xml`, the labeling UI config, from `cards.yaml` (`LS_GAME=skyjo`: `label_config_skyjo.xml` from `cards_skyjo.yaml`).
 - `setup_projects.py` creates the projects and their Local Files storage, then syncs them.
 - `export_yolo.py` turns the annotations into a YOLO dataset.
 - `import_predictions.py` turns YOLO predictions into Label Studio pre-labels.

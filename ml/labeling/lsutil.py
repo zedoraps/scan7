@@ -12,17 +12,31 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ML_DIR = HERE.parent
 DATA_ROOT = ML_DIR / "data"  # = LABEL_STUDIO_LOCAL_FILES_DOCUMENT_ROOT
-CARDS_YAML = ML_DIR / "config" / "cards.yaml"
 CREDS = HERE / "ls_data" / "credentials.txt"
-LABEL_CONFIG = HERE / "label_config.xml"
 
-# Project title -> photo folder (absolute, must be inside DATA_ROOT).
-PROJECTS = {
-    "train": ("scan7 train", DATA_ROOT / "real_photos" / "train"),
-    "test": ("scan7 test", DATA_ROOT / "real_photos" / "test"),
-    # English-edition web photos: evaluation only (language check), never training.
-    "web": ("scan7 web (EN test)", DATA_ROOT / "web_test" / "images"),
-}
+# Which game's projects the scripts work on: LS_GAME=skyjo for Scanjo, default Flip 7.
+GAME = os.environ.get("LS_GAME", "flip7")
+if GAME == "flip7":
+    CARDS_YAML = ML_DIR / "config" / "cards.yaml"
+    LABEL_CONFIG = HERE / "label_config.xml"
+    OUT_SUFFIX = ""
+    # Project title -> photo folder (absolute, must be inside DATA_ROOT).
+    PROJECTS = {
+        "train": ("scan7 train", DATA_ROOT / "real_photos" / "train"),
+        "test": ("scan7 test", DATA_ROOT / "real_photos" / "test"),
+        # English-edition web photos: evaluation only (language check), never training.
+        "web": ("scan7 web (EN test)", DATA_ROOT / "web_test" / "images"),
+    }
+elif GAME == "skyjo":
+    CARDS_YAML = ML_DIR / "config" / "cards_skyjo.yaml"
+    LABEL_CONFIG = HERE / "label_config_skyjo.xml"
+    OUT_SUFFIX = "_skyjo"  # out/real_skyjo, out/ai_review_skyjo
+    PROJECTS = {
+        "train": ("scanjo train", DATA_ROOT / "skyjo_real" / "train"),
+        "test": ("scanjo test", DATA_ROOT / "skyjo_real" / "test"),
+    }
+else:
+    raise SystemExit(f"unknown LS_GAME={GAME!r} (flip7 or skyjo)")
 IMAGE_REGEX = r".*\.(jpe?g|JPE?G|png|PNG)$"
 # Must match the name= attributes in label_config.xml.
 FROM_NAME = "label"
