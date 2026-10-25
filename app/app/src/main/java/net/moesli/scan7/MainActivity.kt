@@ -3,6 +3,7 @@ package net.moesli.scan7
 import android.content.Context
 import android.net.Uri
 import android.os.Bundle
+import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -17,10 +18,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import java.io.File
+import net.moesli.scan7.camera.VolumeKeyShutter
 import net.moesli.scan7.debug.DebugSeedLaunch
 import net.moesli.scan7.debug.ScanDemoLaunch
-import net.moesli.scan7.debug.seedAndOpen
 import net.moesli.scan7.debug.photoCapture
+import net.moesli.scan7.debug.seedAndOpen
 import net.moesli.scan7.detection.readModelInfo
 import net.moesli.scan7.ui.nav.AppNavHost
 import net.moesli.scan7.ui.nav.DebugLaunch
@@ -110,6 +112,11 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+
+    // Volume down = shutter while a scan camera is open (VolumeKeyShutter); otherwise the volume as usual.
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean = VolumeKeyShutter.dispatch(event) || super.onKeyDown(keyCode, event)
+
+    override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean = VolumeKeyShutter.dispatch(event) || super.onKeyUp(keyCode, event)
 
     private var appliedTheme: Pair<ThemeChoice, Boolean>? = null
 

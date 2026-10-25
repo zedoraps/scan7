@@ -66,6 +66,7 @@ import net.moesli.scan7.camera.CameraPreview
 import net.moesli.scan7.camera.CapturedFrame
 import net.moesli.scan7.camera.DetectionAnalyzer
 import net.moesli.scan7.camera.TorchControls
+import net.moesli.scan7.camera.VolumeKeyShutterEffect
 import net.moesli.scan7.camera.ZoomControls
 import net.moesli.scan7.camera.formatZoom
 import net.moesli.scan7.camera.rememberCameraPermission
@@ -228,22 +229,26 @@ internal fun ScanCameraStep(
                     )
                 }
             }
+            // Best-frame shutter: compares the frames around the press (see DetectionAnalyzer.capture).
+            val shoot = {
+                haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                val pressedAt = SystemClock.elapsedRealtime()
+                scope.launch {
+                    capturing = true
+                    notReady = false
+                    val frame = analyzer.capture(pressedAt)
+                    capturing = false
+                    if (frame == null) notReady = true else onCaptured(frame)
+                }
+                Unit
+            }
+            // Volume down takes the photo too (only while the shutter button could).
+            VolumeKeyShutterEffect(enabled = canShoot, onPress = shoot)
             CameraBottomBar(
                 seen = seen,
                 showCount = permission.granted && stats != null,
                 shutterEnabled = canShoot,
-                onShutter = {
-                    // Best-frame shutter: compares the frames around the press (see DetectionAnalyzer.capture).
-                    haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-                    val pressedAt = SystemClock.elapsedRealtime()
-                    scope.launch {
-                        capturing = true
-                        notReady = false
-                        val frame = analyzer.capture(pressedAt)
-                        capturing = false
-                        if (frame == null) notReady = true else onCaptured(frame)
-                    }
-                },
+                onShutter = shoot,
                 onBust = onBust?.let { bust ->
                     {
                         val now = SystemClock.elapsedRealtime()
