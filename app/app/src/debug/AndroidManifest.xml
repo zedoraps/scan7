@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Debug builds only: Debug menu → Connection log → Share hands the radio file log
+     (share/ConnectionLog.kt) to the system share sheet. Release builds have neither the log nor this. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.connectionlog"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/connection_log_paths" />
+        </provider>
+    </application>
+</manifest>

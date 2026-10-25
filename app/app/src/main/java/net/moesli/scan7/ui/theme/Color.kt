@@ -4,7 +4,8 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 
-// Scan7 brand palette "Deep Cyan" (brand/BRAND.md, same values as res/values/colors.xml).
+// Scan7 brand palette "Deep Cyan", dark variant (brand/BRAND.md, same values as res/values/colors.xml).
+// The light variant and the shared palettes are in Palettes.kt / src/scan7 BrandTheme.kt.
 val Scan7Ground = Color(0xFF0A1220)
 val Scan7Surface = Color(0xFF15223A)
 val Scan7Text = Color(0xFFEEF4FA)
@@ -20,6 +21,10 @@ val Scan7LineSubtleDone = Color(0xFF131F33)
 val Scan7TextDone = Color(0xFF7F90A8)
 val Scan7AccentTint = Color(0xFF12384A)
 val Scan7OpenOutline = Color(0xFF3A5075)
+
+// Modifier-card echo on the scan screens (orange like the physical +N / ×2 cards).
+val Scan7ModifierInk = Color(0xFFFFB561)
+val Scan7ModifierLine = Color(0xFF6B4A1F)
 
 // Player colors live in the avatar catalog (game/Avatar.kt, AvatarCatalog.colors; never cyan or magenta).
 
@@ -85,6 +90,10 @@ data class Scan7Colors(
     val scanBoxOutline: Color = Color.White,
     /** Background behind labels drawn over the camera image. */
     val scanLabelBackground: Color = Scan7Ground.copy(alpha = 0.75f),
+    /** Ink of modifier cards (+N, ×2, −N, ÷2) on the scan screens: warm orange, as on the drafts. */
+    val modifierInk: Color = Scan7ModifierInk,
+    /** Border of modifier chips. */
+    val modifierLine: Color = Scan7ModifierLine,
 ) {
     /** Older name of [textMuted]. */
     val muted: Color get() = textMuted

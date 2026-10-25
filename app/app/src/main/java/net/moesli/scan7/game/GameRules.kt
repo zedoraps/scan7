@@ -1,6 +1,8 @@
 package net.moesli.scan7.game
 
+import kotlinx.serialization.Serializable
 import net.moesli.scan7.scoring.Deck
+import net.moesli.scan7.scoring.RowRules
 import net.moesli.scan7.scoring.scoreRow
 import net.moesli.scan7.skyjo.SkyjoRules
 
@@ -9,8 +11,11 @@ interface GameCard {
     val label: String
 }
 
-/** Points of one result from its cards; [bust] = the result is a bust (Flip 7 only). */
-data class CardsScore(val points: Int, val bust: Boolean = false)
+/**
+ * Points of one result from its cards; [bust] = the result is a bust (Flip 7 only); [flip7] = the
+ * points include the Flip 7 bonus (Brutal mode may give it away instead, [PlayerResult.bonusTarget]).
+ */
+data class CardsScore(val points: Int, val bust: Boolean = false, val flip7: Boolean = false)
 
 /**
  * What differs between the games Scan7 keeps score for. [GameState] asks these instead of knowing
@@ -115,21 +120,57 @@ object Flip7Rules : GameRules {
 
 /**
  * Flip 7: With a Vengeance: Flip 7's race to 200 with its own cards (0–13, Lucky 13, Unlucky 7,
- * The Zero, ÷2 and minus cards; [scoreRow] knows them). Its own detector model (assets/vengeance/). Brutal mode
- * (negative rounds) is not supported yet.
+ * The Zero, ÷2 and minus cards; [scoreRow] knows them). Its own detector model (assets/vengeance/).
+ * A game may play Brutal mode rules ([BrutalOptions], [GameState.brutal]): [withBrutal] gives the
+ * rules for them.
  */
-object VengeanceRules : GameRules {
+open class VengeanceGameRules(val brutal: BrutalOptions) : GameRules {
     override val defaultTarget = DEFAULT_TARGET
     override val lowestWins = false
     override val hasBust = true
     override val hasRoundEnder = false
-    override val minPoints = 0
+
+    /** Typed-in points ("points only"): negative with Brutal mode's negative points. */
+    override val minPoints = if (brutal.negativePoints) -MAX_ADJUSTMENT else 0
     override val hasDetector = true
 
     override fun cardFromLabel(label: String): GameCard? = Deck.VENGEANCE.cardFromLabel(label)
 
     override fun score(cards: List<ConfirmedCard>): CardsScore {
-        val row = scoreRow(cards.countedCards())
-        return CardsScore(row.total, row.bust)
+        val row = scoreRow(cards.countedCards(), brutal.rowRules)
+        return CardsScore(row.total, row.bust, flip7 = !row.bust && row.flip7Bonus > 0)
+    }
+
+    /** These rules with the game's Brutal mode [options]. */
+    fun withBrutal(options: BrutalOptions): VengeanceGameRules =
+        if (options == brutal) this else if (options == BrutalOptions.OFF) VengeanceRules else VengeanceGameRules(options)
+}
+
+/** With a Vengeance by the printed rules (no Brutal mode). */
+object VengeanceRules : VengeanceGameRules(BrutalOptions.OFF)
+
+/**
+ * With a Vengeance's Brutal mode (German edition: "Mega-Fies-Variante"), each rule its own option
+ * per game (chosen on New game; the "Brutal mode" switch turns all three on or off). Serializable
+ * for the New game route ("Same players"); the wire uses its own DTO (multiplayer/Snapshot.kt).
+ */
+@Serializable
+data class BrutalOptions(
+    /** Rule 1: a round can score below 0 (no floor) and the total may go negative. */
+    val negativePoints: Boolean = false,
+    /** Rule 2: minus cards can be played against busted players: a bust scores −(its minus cards). */
+    val bustMinus: Boolean = false,
+    /** Rule 3: a Flip 7 may give "−15 for someone else" instead of "+15 for me" ([PlayerResult.bonusTarget]). */
+    val stealBonus: Boolean = false,
+) {
+    /** At least one Brutal mode rule is on. */
+    val any: Boolean get() = negativePoints || bustMinus || stealBonus
+
+    /** How one row scores with these options. */
+    val rowRules: RowRules get() = RowRules(floorAtZero = !negativePoints, bustKeepsMinus = bustMinus)
+
+    companion object {
+        val OFF = BrutalOptions()
+        val ALL = BrutalOptions(negativePoints = true, bustMinus = true, stealBonus = true)
     }
 }

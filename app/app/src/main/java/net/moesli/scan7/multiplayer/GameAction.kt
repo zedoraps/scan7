@@ -70,9 +70,20 @@ data class ScoreCards(
     override val round: Int,
     val cards: List<WireCard>,
     val manual: Boolean = false,
+    /** Brutal mode, a Flip 7: the player who gets −15 instead of this player's +15 (`null` = +15 for me). */
+    val bonusTarget: Long? = null,
 ) : PlayerAction {
+    override fun apply(state: GameState, now: Long, seq: Long) = state.scoreCards(
+        playerId, cards.map { it.toCard(state.rules) }, if (manual) ResultSource.MANUAL else ResultSource.SCAN, now, round, bonusTarget,
+    )
+}
+
+/** Brutal mode: the minus cards played against busted [playerId] ([GameState.withBustMinus]). */
+@Serializable
+@SerialName("set_bust_minus")
+data class SetBustMinus(override val playerId: Long, override val round: Int, val minus: List<WireCard>) : PlayerAction {
     override fun apply(state: GameState, now: Long, seq: Long) =
-        state.scoreCards(playerId, cards.map { it.toCard(state.rules) }, if (manual) ResultSource.MANUAL else ResultSource.SCAN, now, round)
+        state.withBustMinus(playerId, minus.map { it.toCard(state.rules) }, now, round)
 }
 
 @Serializable

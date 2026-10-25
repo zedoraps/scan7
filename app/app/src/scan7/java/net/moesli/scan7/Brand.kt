@@ -1,6 +1,7 @@
 package net.moesli.scan7
 
 import net.moesli.scan7.game.GameKind
+import net.moesli.scan7.ui.theme.ThemeMode
 
 /**
  * Scan7, the Flip 7 score keeper: the default brand (app/build.gradle.kts "Brand"; brand/BRAND.md).
@@ -13,8 +14,8 @@ object Brand {
     /** The games New game offers, the first is the default (debug builds can add the Skyjo preview). */
     val games: List<GameKind> = listOf(GameKind.FLIP7, GameKind.VENGEANCE)
 
-    /** Always dark: people play in dim rooms, and the brand has no light palette. */
-    const val FOLLOWS_SYSTEM_THEME = false
+    /** Theme mode until the player picks one (Home ⋮ → Theme): dark, people play in dim rooms. */
+    val DEFAULT_THEME_MODE: ThemeMode = ThemeMode.DARK
 
     /** Display font (ui/theme/BrandTheme.kt), named for the About notices. */
     const val DISPLAY_FONT = "Unbounded"

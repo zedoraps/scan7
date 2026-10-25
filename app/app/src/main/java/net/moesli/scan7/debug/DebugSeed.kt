@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import java.io.File
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import net.moesli.scan7.Brand
 import net.moesli.scan7.game.GameKind
@@ -25,7 +26,8 @@ import net.moesli.scan7.ui.nav.ScanStart
  *       --es debug_seed p6 --es debug_open round_table
  * WIPES the app's database, stores 10 players and one deterministic game ([SeedScenario]), then
  * opens [DebugOpen]. sheet_open / sheet_done / adjust_dialog open the table; the script taps the
- * card (uiautomator) because the sheet is the round screen's own UI state.
+ * card (uiautomator) because the sheet is the round screen's own UI state. round_joined opens a
+ * joined copy of the game (as a multiplayer guest sees it, without a live session) in the table view.
  */
 private const val EXTRA_SEED = "debug_seed"
 private const val EXTRA_OPEN = "debug_open"
@@ -49,7 +51,7 @@ enum class SeedScenario(val players: Int) {
 
 enum class DebugOpen {
     HOME, PLAYERS, NEWGAME, SEATING, ROUND_TABLE, ROUND_LIST, SHEET_OPEN, SHEET_DONE, ADJUST_DIALOG,
-    MANUAL, REVIEW, CAMERA, SCOREBOARD, GAMEOVER,
+    MANUAL, REVIEW, CAMERA, SCOREBOARD, GAMEOVER, ROUND_JOINED,
 }
 
 class DebugSeedLaunch(val scenario: SeedScenario, val open: DebugOpen) {
@@ -89,7 +91,7 @@ suspend fun seedAndOpen(context: Context, launch: DebugSeedLaunch): List<Route> 
     val gameId = if (SeedSkyjo) seedSkyjo(repo, seated, over) else seedFlip7(repo, seated, over)
     when (launch.open) {
         DebugOpen.ROUND_LIST -> repo.setViewMode(gameId, ViewMode.LIST)
-        DebugOpen.ROUND_TABLE, DebugOpen.SHEET_OPEN, DebugOpen.SHEET_DONE, DebugOpen.ADJUST_DIALOG ->
+        DebugOpen.ROUND_TABLE, DebugOpen.SHEET_OPEN, DebugOpen.SHEET_DONE, DebugOpen.ADJUST_DIALOG, DebugOpen.ROUND_JOINED ->
             repo.setViewMode(gameId, ViewMode.TABLE)
         else -> Unit
     }
@@ -106,6 +108,13 @@ suspend fun seedAndOpen(context: Context, launch: DebugSeedLaunch): List<Route> 
         DebugOpen.REVIEW, DebugOpen.CAMERA -> listOf(Route.Home, Route.Round(gameId), Route.Scan(gameId, open, ScanStart.CAMERA))
         DebugOpen.SCOREBOARD -> listOf(Route.Home, Route.Round(gameId), Route.Scoreboard(gameId))
         DebugOpen.GAMEOVER -> listOf(Route.Home, Route.GameOver(gameId))
+        DebugOpen.ROUND_JOINED -> {
+            // The same game as a guest's joined copy ("Joined · Philip"), opened in the table view.
+            val state = checkNotNull(repo.observeGame(gameId).first()).state
+            val joined = repo.saveJoinedGame(null, uid = "debug-joined", hostName = Names[0], state = state)
+            repo.setViewMode(joined, ViewMode.TABLE)
+            listOf(Route.Home, Route.Round(joined))
+        }
     }
 }
 

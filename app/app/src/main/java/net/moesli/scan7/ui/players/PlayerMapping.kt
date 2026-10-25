@@ -46,8 +46,8 @@ fun GameState.playerUis(
         val result = result(id, round)
         val status = when (result.status) {
             ResultStatus.OPEN -> PlayerStatus.Open
-            ResultStatus.SCORED -> PlayerStatus.Scored(result.points)
-            ResultStatus.BUST -> PlayerStatus.Bust
+            ResultStatus.SCORED -> PlayerStatus.Scored(result.ownPoints)
+            ResultStatus.BUST -> PlayerStatus.Bust(result.points)
         }
         val adjustment = adjustmentsOf(id).takeIf { it.isNotEmpty() }?.sumOf { it.delta }
         players.getValue(id).toUi(totals.getValue(id), status, target, id in leaders, adjustment)

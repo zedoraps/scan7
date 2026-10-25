@@ -18,7 +18,19 @@ Color rules:
 - **Bust is magenta, never orange or red.** Orange is the modifier cards' color and red is Second Chance.
 - **Never show bust by color alone.** Always pair it with the word "Bust" and/or an icon.
 - **Scan boxes are cyan with a white outline**, so they stay visible on the light-blue Freeze card.
-- Dark theme by default (people play in dim rooms).
+- Dark theme by default (people play in dim rooms). Players can pick light or dark and another palette (Home ⋮ → Theme); these rules hold in every palette.
+
+### Deep Cyan light (2026-10-25)
+| Role | Hex | Contrast |
+|---|---|---|
+| Ground | `#EEF3F8` | |
+| Surface | `#FFFFFF` | |
+| Text | `#0A1220` | 16.8 on ground |
+| Muted text | `#4A5A70` | 6.3 on ground |
+| Accent | `#00758E` (white label) | 4.8 on ground, 5.3 white on accent |
+| Bust | `#C2206B` (white label) | 5.1 on ground |
+
+The camera's scan boxes stay `#38D6F5` with the white outline in every palette. Shared palettes (Forest, Sunset, High contrast) are in `app/app/src/main/java/net/moesli/scan7/ui/theme/Palettes.kt`; `PaletteContrastTest` checks them.
 
 ## Type
 - The wordmark and big numbers use **Unbounded** (Bold), from Google Fonts. The wordmark is "scan" in text color and "7" in accent.

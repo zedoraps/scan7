@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -90,6 +91,8 @@ fun ScanRoute(
     // Full-screen bust overlay on the camera (player id while shown) and its Undo signal.
     var bustShown by remember { mutableStateOf<Long?>(null) }
     var bustUndo by remember { mutableStateOf<CompletableDeferred<Unit>?>(null) }
+    // Brutal mode: a confirmed Flip 7 waiting for its "+15 for me / −15 for …" choice.
+    var pendingFlip7 by remember { mutableStateOf<ScanOutcome?>(null) }
     val snap = snapshot
     val state = snap?.state
     // Everyone of the game: a scoreboard edit can open a player who left mid-game.
@@ -174,73 +177,94 @@ fun ScanRoute(
     }
     // Bust tap on the camera: only for an open player of the running round (its undo resets to open).
     val canBust = camera && round == null && (player.status == PlayerStatus.Open || bustShown == playerId)
-    ScanFlowContent(
-        player = player,
-        onResult = { outcome ->
-            save("saving the result", { scoreCards(gameId, playerId, outcome.toConfirmedCards(), outcome.resultSource, roundNumber) }) {
-                onSaved(it, choice, entry)
-            }
-        },
-        onCancel = onLeave,
-        modifier = modifier,
-        mode = if (start == ScanStart.NEXT) ScanMode.ScanNext else ScanMode.Normal,
-        initialCards = initialCards,
-        roundNumber = roundNumber,
-        onBackToTable = onLeave,
-        initialCapture = capture,
-        deck = state.kind.deck ?: Deck.FLIP7,
-        // Same bust / undo as the round screen (GameRepository.bust → BUST_TAP; undoBust), with
-        // the full-screen overlay first: ~1 s with Undo, then on as after a save (no toast: the
-        // overlay was the confirmation; only Back during it shows the toast, see bustWithOverlay).
-        onBust = if (canBust) {
-            {
-                if (!saving && bustShown == null) {
-                    saving = true
-                    bustShown = playerId
-                    val undo = CompletableDeferred<Unit>().also { bustUndo = it }
-                    val tappedAt = SystemClock.elapsedRealtime()
-                    val name = player.name
-                    scope.launch {
-                        val saved = runCatching {
-                            bustWithOverlay(
-                                bust = { outlivingUi { repository.bust(gameId, playerId, roundNumber) } },
-                                undoBust = {
-                                    runCatching { outlivingUi { repository.undoBust(gameId, playerId) } }
-                                        .onFailure { if (it !is CancellationException) Log.w(TAG, "undo bust failed", it) }
-                                },
-                                undo = undo,
-                                overlayMs = { BUST_OVERLAY_MS - (SystemClock.elapsedRealtime() - tappedAt) },
-                                // Back during the overlay: the bust stays, so its Undo toast must show.
-                                onLeftBusted = { bustToast?.show(playerId.toString(), name) },
-                            )
-                        }.getOrElse {
-                            if (it is CancellationException) throw it
-                            Log.w(TAG, "bust failed", it)
+    val saveOutcome = { outcome: ScanOutcome, bonusTarget: Long? ->
+        save("saving the result", { scoreCards(gameId, playerId, outcome.toConfirmedCards(), outcome.resultSource, roundNumber, bonusTarget) }) {
+            onSaved(it, choice, entry)
+        }
+    }
+    // Brutal mode: a Flip 7 first asks "+15 for me" or "−15 for …" (Cancel stays on the review / manual screen).
+    pendingFlip7?.let { outcome ->
+        val others = state.everyoneIds.withIndex()
+            .filter { (_, id) -> id != playerId && state.playedIn(id, roundNumber) }
+            .map { (i, _) -> players[i] }
+        Flip7BonusDialog(
+            player = player,
+            others = others,
+            current = state.result(playerId, roundNumber).bonusTarget?.toString(),
+            onPick = { target ->
+                pendingFlip7 = null
+                saveOutcome(outcome, target?.toLong())
+            },
+            onCancel = { pendingFlip7 = null },
+        )
+    }
+    CompositionLocalProvider(LocalRowRules provides state.brutal.rowRules) {
+        ScanFlowContent(
+            player = player,
+            onResult = { outcome ->
+                if (state.brutal.stealBonus && state.rules.score(outcome.toConfirmedCards()).flip7) pendingFlip7 = outcome else saveOutcome(outcome, null)
+            },
+            onCancel = onLeave,
+            modifier = modifier,
+            mode = if (start == ScanStart.NEXT) ScanMode.ScanNext else ScanMode.Normal,
+            initialCards = initialCards,
+            roundNumber = roundNumber,
+            onBackToTable = onLeave,
+            initialCapture = capture,
+            deck = state.kind.deck ?: Deck.FLIP7,
+            // Same bust / undo as the round screen (GameRepository.bust → BUST_TAP; undoBust), with
+            // the full-screen overlay first: ~1 s with Undo, then on as after a save (no toast: the
+            // overlay was the confirmation; only Back during it shows the toast, see bustWithOverlay).
+            onBust = if (canBust) {
+                {
+                    if (!saving && bustShown == null) {
+                        saving = true
+                        bustShown = playerId
+                        val undo = CompletableDeferred<Unit>().also { bustUndo = it }
+                        val tappedAt = SystemClock.elapsedRealtime()
+                        val name = player.name
+                        scope.launch {
+                            val saved = runCatching {
+                                bustWithOverlay(
+                                    bust = { outlivingUi { repository.bust(gameId, playerId, roundNumber) } },
+                                    undoBust = {
+                                        runCatching { outlivingUi { repository.undoBust(gameId, playerId) } }
+                                            .onFailure { if (it !is CancellationException) Log.w(TAG, "undo bust failed", it) }
+                                    },
+                                    undo = undo,
+                                    overlayMs = { BUST_OVERLAY_MS - (SystemClock.elapsedRealtime() - tappedAt) },
+                                    // Back during the overlay: the bust stays, so its Undo toast must show.
+                                    onLeftBusted = { bustToast?.show(playerId.toString(), name) },
+                                )
+                            }.getOrElse {
+                                if (it is CancellationException) throw it
+                                Log.w(TAG, "bust failed", it)
+                                bustShown = null
+                                saving = false
+                                return@launch
+                            }
+                            // The full overlay (with its Undo) already confirmed the bust: no toast on top.
+                            if (saved != null) onSaved(saved, choice, entry)
                             bustShown = null
+                            bustUndo = null
                             saving = false
-                            return@launch
                         }
-                        // The full overlay (with its Undo) already confirmed the bust: no toast on top.
-                        if (saved != null) onSaved(saved, choice, entry)
-                        bustShown = null
-                        bustUndo = null
-                        saving = false
                     }
                 }
-            }
-        } else {
-            null
-        },
-        bustToast = bustToast,
-        onUndoBust = { id ->
-            scope.launch {
-                runCatching { outlivingUi { repository.undoBust(gameId, id.toLong()) } }.onFailure { Log.w(TAG, "undo bust failed", it) }
-            }
-        },
-        afterScan = afterScan,
-        bustOverlay = player.name.takeIf { bustShown == playerId },
-        onUndoBustOverlay = { bustUndo?.complete(Unit) },
-    )
+            } else {
+                null
+            },
+            bustToast = bustToast,
+            onUndoBust = { id ->
+                scope.launch {
+                    runCatching { outlivingUi { repository.undoBust(gameId, id.toLong()) } }.onFailure { Log.w(TAG, "undo bust failed", it) }
+                }
+            },
+            afterScan = afterScan,
+            bustOverlay = player.name.takeIf { bustShown == playerId },
+            onUndoBustOverlay = { bustUndo?.complete(Unit) },
+        )
+    }
 }
 
 /**

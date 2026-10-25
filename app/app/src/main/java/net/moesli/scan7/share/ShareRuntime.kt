@@ -18,7 +18,9 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import net.moesli.scan7.data.GameRepository
 import net.moesli.scan7.data.ShareSessionEntity
+import net.moesli.scan7.game.Avatar
 import net.moesli.scan7.game.Player
+import net.moesli.scan7.multiplayer.AvatarProblem
 import net.moesli.scan7.multiplayer.ClaimRejected
 import net.moesli.scan7.multiplayer.ClientSession
 import net.moesli.scan7.multiplayer.ClientSessionState
@@ -28,6 +30,7 @@ import net.moesli.scan7.multiplayer.DeviceInfo
 import net.moesli.scan7.multiplayer.DeviceLabel
 import net.moesli.scan7.multiplayer.FakeNetwork
 import net.moesli.scan7.multiplayer.GameAction
+import net.moesli.scan7.multiplayer.GuestRules
 import net.moesli.scan7.multiplayer.HOST_DEVICE
 import net.moesli.scan7.multiplayer.HostSession
 import net.moesli.scan7.multiplayer.HostSessionState
@@ -98,6 +101,10 @@ data class GuestInfo(
     val labels: Map<String, DeviceLabel>,
     /** Radio counters for the technical details. */
     val radioStats: LinkStats? = null,
+    /** Local player ids whose avatar this phone may change (its `me` and its scans, [GuestRules.mayChangeAvatar]). */
+    val avatarPlayers: Set<Long> = emptySet(),
+    /** The host refused the last "Change avatar" (until [ShareRuntime.clearAvatarRefusal]). */
+    val avatarRefusal: AvatarProblem? = null,
 )
 
 /**
@@ -204,11 +211,15 @@ class ShareRuntime(
                 onApplied = { _, _ -> hosting?.let(::saveHost) },
                 // The hosted game id moves with "Same players, new game" (hostMovedTo).
                 store = { _, action, now, _ -> runBlocking { repository.applyLocal(hosting?.gameId ?: gameId, { action }, now) } },
+                // A guest's "Change avatar": the host's player keeps it (like an edit on this phone).
+                playerStore = { p -> runBlocking { repository.updatePlayer(p.id, p.name, p.avatar) } },
             )
             h = Hosting(gameId, link, mode, session)
             hosting = h
             session.onChange = { hostChanged(h) }
             repository.route(gameId) { build -> withContext(dispatcher) { session.perform(build(session.state)) } }
+            // Players edited on this phone while sharing (name, avatar) reach the guests too.
+            h.jobs += scope.launch { repository.players.collect(session::updatePlayers) }
             radioLink?.let { r ->
                 h.jobs += scope.launch { r.status.collect { h.transportStatus = it; publish() } }
                 h.jobs += scope.launch { r.stats.collect { h.radioStats = it; publish() } }
@@ -405,6 +416,16 @@ class ShareRuntime(
 
     fun clearRefusal() = scope.launch { joined?.session?.clearRejections() }
 
+    /** Guest "Change avatar" for the local player [localId] (the joined copy updates with the host's snapshot). */
+    fun setAvatar(localId: Long, avatar: Avatar) = scope.launch {
+        val j = joined ?: return@launch
+        val hostId = j.hostToLocal.entries.firstOrNull { it.value == localId }?.key ?: return@launch
+        j.session.setAvatar(hostId, avatar)
+        repository.updateSavedAvatar(localId, avatar)
+    }
+
+    fun clearAvatarRefusal() = scope.launch { joined?.session?.clearAvatarRejection() }
+
     /**
      * The Join screen's Try again / back from the settings: a fresh radio link for the joined session
      * (outbox, claims and saved rejoin stay; a leave + join deleted the saved session every time).
@@ -557,6 +578,8 @@ class ShareRuntime(
             pending = v.pending.size,
             refusal = refusal,
             claimRejection = v.claimRejection,
+            avatarPlayers = v.players.keys.filter { GuestRules.mayChangeAvatar(me, it) }.mapNotNull(local).toSet(),
+            avatarRefusal = v.avatarRejection?.problem,
             joinRejection = v.joinRejection,
             transport = j.transportStatus,
             labels = labels,

@@ -10,6 +10,7 @@ import net.moesli.scan7.game.ResultSource
 import net.moesli.scan7.scoring.Card
 import net.moesli.scan7.scoring.CardKind
 import net.moesli.scan7.scoring.Deck
+import net.moesli.scan7.scoring.RowRules
 import net.moesli.scan7.scoring.RowScore
 import net.moesli.scan7.scoring.modifiedNumberSum
 import net.moesli.scan7.scoring.scoreRow
@@ -129,10 +130,12 @@ const val FORMULA_FLOOR = " → "
  * Chance counts once; modifiers count once each, as in [scoreRow]; action cards / backs add
  * nothing. The last part is the hidden [FormulaKind.TOTAL] for TalkBack ([spokenFormula]); it is
  * 0 when minus cards would take the row below 0.
+ * Brutal mode without the floor ([RowRules.floorAtZero] off, [rules]): no "→ 0", the total is
+ * negative (`3\n− 10` = −7, `… − 8 − 10 + 15`).
  * Empty for a bust row (the bust band says it).
  */
-fun breakdownFormula(cards: List<Card>): List<FormulaPart> {
-    val score = scoreRow(cards)
+fun breakdownFormula(cards: List<Card>, rules: RowRules = RowRules.DEFAULT): List<FormulaPart> {
+    val score = scoreRow(cards, rules)
     if (score.bust) return emptyList()
     val scoring = cards.filter { it.isScoring }.sortedForDisplay()
     val allNumbers = scoring.filter { it.kind == CardKind.NUMBER }.map { it.value!! }
@@ -154,7 +157,7 @@ fun breakdownFormula(cards: List<Card>): List<FormulaPart> {
             scoring.filter { it.kind == CardKind.MODIFIER_MINUS }.distinct().map { "−" to FormulaPart(it.value.toString(), FormulaKind.MODIFIER) }
     }
     val bonus = score.flip7Bonus.takeIf { it > 0 }?.let { "+" to FormulaPart(it.toString(), FormulaKind.BONUS) }
-    val belowZero = !score.zeroed && modifiedNumberSum(score.numberSum, score.timesTwo, score.divideTwo) + score.plusSum - score.minusSum < 0
+    val belowZero = score.floored
     val extras = modifiers + listOfNotNull(bonus.takeIf { !belowZero })
     val parts = mutableListOf<FormulaPart>()
     fun op(text: String) {
@@ -203,8 +206,8 @@ fun breakdownFormula(cards: List<Card>): List<FormulaPart> {
  * The formula's values and operators, the lines joined with "\n": "(6 + 7 + 8) × 2\n+ 4"; empty
  * for a bust row. On screen the Flip 7 bonus also gets its label ("+ 15 Flip 7", [FormulaText]).
  */
-fun breakdownText(cards: List<Card>): String =
-    breakdownFormula(cards).filter { it.kind != FormulaKind.TOTAL }.joinToString("") { it.text }
+fun breakdownText(cards: List<Card>, rules: RowRules = RowRules.DEFAULT): String =
+    breakdownFormula(cards, rules).filter { it.kind != FormulaKind.TOTAL }.joinToString("") { it.text }
 
 /** The formula for TalkBack: "6 plus 7 plus 8 times 2 plus 4 equals 46" (no "equals" for one value). */
 fun spokenFormula(parts: List<FormulaPart>): UiText {
@@ -232,9 +235,9 @@ fun spokenFormula(parts: List<FormulaPart>): UiText {
 }
 
 /** What the row would score without the bust rule (shown struck through on the bust panel). */
-fun RowScore.totalIgnoringBust(): Int {
+fun RowScore.totalIgnoringBust(rules: RowRules = RowRules.DEFAULT): Int {
     val cardPoints = if (zeroed) 0 else modifiedNumberSum(numberSum, timesTwo, divideTwo) + plusSum - minusSum
-    return cardPoints.coerceAtLeast(0) + flip7Bonus
+    return (if (rules.floorAtZero) cardPoints.coerceAtLeast(0) else cardPoints) + flip7Bonus
 }
 
 /**

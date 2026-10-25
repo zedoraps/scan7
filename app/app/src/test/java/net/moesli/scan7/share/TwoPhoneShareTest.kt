@@ -8,6 +8,9 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import net.moesli.scan7.data.GameRepository
 import net.moesli.scan7.data.Scan7Database
+import net.moesli.scan7.game.Avatar
+import net.moesli.scan7.game.AvatarCatalog
+import net.moesli.scan7.multiplayer.AvatarProblem
 import net.moesli.scan7.multiplayer.ClientStatus
 import net.moesli.scan7.multiplayer.ClientTransport
 import net.moesli.scan7.multiplayer.HostTransport
@@ -359,6 +362,27 @@ class TwoPhoneShareTest {
         g.hostPhone.resumeHosting(g.game)
         await("shares again") { g.hostPhone.host != null }
         assertEquals(code, g.hostPhone.host!!.link.sessionId)
+    }
+
+    @Test
+    fun guestChangesItsAvatar_theHostKeepsIt_andEditsOnTheHostReachTheGuest() {
+        val g = Game()
+        // Avatars nobody has yet (players get a random one).
+        val taken = runBlocking { g.hostPhone.repo.players.first().map { it.avatar } }
+        val (grin, wink) = AvatarCatalog.faces.map { Avatar(it, "dots", "sand") }.filter { it !in taken }
+        assertEquals(setOf(g.localAnna), g.guestPhone.guest!!.avatarPlayers) // Anna only, not Ben
+        g.guestPhone.runtime.setAvatar(g.localAnna, grin)
+        await("host stored it") { g.hostPhone.repo.players.first().single { it.id == g.anna }.avatar == grin }
+        await("joined copy shows it") { g.guestPhone.repo.observeGame(g.local).first()!!.players.getValue(g.localAnna).avatar == grin }
+
+        // Ben isn't this phone's: refused, nothing changes on the host.
+        g.guestPhone.runtime.setAvatar(g.localBen, grin)
+        await("refused") { g.guestPhone.guest?.avatarRefusal == AvatarProblem.NOT_ALLOWED }
+        assertTrue(runBlocking { g.hostPhone.repo.players.first().single { it.id == g.ben }.avatar != grin })
+
+        // The host edits Ben on its own phone while sharing: the guest's copy follows.
+        runBlocking { g.hostPhone.repo.updatePlayer(g.ben, "Ben", wink) }
+        await("host edit mirrored") { g.guestPhone.repo.observeGame(g.local).first()!!.players.getValue(g.localBen).avatar == wink }
     }
 
     private companion object {

@@ -42,7 +42,7 @@ object Confirmations {
             body = uiText(R.string.confirm_reset_body_points, formatPoints(status.points)),
             destructive = true,
         )
-        PlayerStatus.Bust -> ConfirmSpec(
+        is PlayerStatus.Bust -> ConfirmSpec(
             title = uiText(R.string.confirm_reset_title, name),
             confirmLabel = uiText(R.string.action_reset),
             body = uiText(R.string.confirm_reset_body_bust),
@@ -116,7 +116,7 @@ object Confirmations {
             when (status) {
                 PlayerStatus.Open -> null
                 is PlayerStatus.Scored -> uiText(R.string.confirm_remove_player_body_points, formatPoints(status.points))
-                PlayerStatus.Bust -> uiText(R.string.confirm_remove_player_body_bust)
+                is PlayerStatus.Bust -> uiText(R.string.confirm_remove_player_body_bust)
             },
         )
         return ConfirmSpec(

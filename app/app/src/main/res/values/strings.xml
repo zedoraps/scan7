@@ -83,6 +83,18 @@
     <string name="language_english" translatable="false">English</string>
     <string name="language_german" translatable="false">Deutsch</string>
 
+    <!-- Theme setting (Home ⋮ → Theme, ui/home/ThemeSheet.kt) -->
+    <string name="theme_title">Theme</string>
+    <string name="theme_mode_label">Light or dark</string>
+    <string name="theme_mode_system">System</string>
+    <string name="theme_mode_light">Light</string>
+    <string name="theme_mode_dark">Dark</string>
+    <string name="theme_palette_label">Colors</string>
+    <string name="theme_palette_brand">Deep Cyan</string>
+    <string name="theme_palette_forest">Forest</string>
+    <string name="theme_palette_sunset">Sunset</string>
+    <string name="theme_palette_contrast">High contrast</string>
+
     <!-- Confirmations (ui/components/Confirmations.kt) -->
     <string name="confirm_delete_player_title">Delete %1$s?</string>
     <string name="confirm_delete_player_body">Past games keep showing them.</string>
@@ -232,6 +244,32 @@
     <string name="ender_crazy_description">Whoever ends the round without the lowest score gets double the round\'s highest score.</string>
     <string name="ender_title">Who ended round %1$d?</string>
     <string name="ender_body">Tap who revealed all their cards first.</string>
+    <!-- With a Vengeance: Brutal mode (the rule book's variant; German edition "Mega-Fies-Variante"). -->
+    <string name="brutal_mode">Brutal mode</string>
+    <string name="brutal_mode_description">The rule book\'s meaner variant: pick its rules.</string>
+    <string name="brutal_negative">Negative points: no floor at 0</string>
+    <string name="brutal_bust_minus">Minus cards against busted players</string>
+    <string name="brutal_steal_bonus">Flip 7: −15 for someone else instead of +15</string>
+    <string name="brutal_short_negative">Negative points</string>
+    <string name="brutal_short_bust_minus">Minus cards on busts</string>
+    <string name="brutal_short_steal_bonus">Flip 7: −15 for others</string>
+    <string name="brutal_summary">Brutal mode: %1$s</string>
+    <string name="flip7_choice_title">Flip 7 for %1$s!</string>
+    <string name="flip7_choice_body">Keep the bonus, or take it off someone else\'s total.</string>
+    <string name="flip7_choice_me">+15 for me</string>
+    <string name="flip7_choice_other">−15 for %1$s</string>
+    <string name="sheet_bonus_to">Flip 7: −15 for %1$s instead of +15</string>
+    <string name="sheet_bonus_from">%1$s from a Flip 7 by %2$s</string>
+    <string name="sheet_bust_minus">Minus cards on %1$s</string>
+    <string name="sheet_marked_bust_minus">Marked bust; the minus cards played on them count.</string>
+    <string name="label_bust_tag_points">✕ BUST −%1$d</string>
+    <string name="status_bust_points">Bust, minus %1$d</string>
+    <string name="a11y_player_bust_points">bust this round, %1$s</string>
+    <string name="review_points_bust">%1$s, bust</string>
+    <string name="scoreboard_bust_points">BUST %1$s</string>
+    <string name="scoreboard_cell_bust_points">Round %1$d, %2$s: bust, %3$s</string>
+    <string name="scoreboard_cell_bonus_hit">%1$s from a Flip 7</string>
+    <string name="scoreboard_bonus_legend">† incl. −15 from someone else\'s Flip 7</string>
     <string name="ender_points_doubled" translatable="false">%1$d → %2$d</string>
     <plurals name="ender_row_spoken">
         <item quantity="one">%1$s, %2$d point</item>
@@ -325,6 +363,9 @@
     <string name="sheet_adjustments">Total adjustments</string>
     <string name="sheet_adjust">Adjust total</string>
     <string name="sheet_adjust_description">Adjust %1$s\'s total (penalty, house rule)</string>
+    <!-- Joined game: change the avatar of yourself or a player you scan (the host stores it). -->
+    <string name="sheet_change_avatar">Change avatar</string>
+    <string name="sheet_change_avatar_description">Change %1$s\'s avatar</string>
     <string name="sheet_removed">Removed %1$s</string>
     <string name="sheet_adjustment_description">Adjustment %1$s</string>
     <string name="sheet_remove_adjustment">Remove adjustment %1$s</string>
@@ -463,6 +504,14 @@
     <string name="entry_type">Type</string>
     <string name="entry_scan_spoken">Enter results by scanning</string>
     <string name="entry_type_spoken">Enter results by typing</string>
+    <string name="menu_auto_next">Start next round automatically</string>
+    <!-- Round number with the auto-next countdown ring (TalkBack) and its tap action -->
+    <string name="round_auto_next">Next round starts automatically</string>
+    <string name="round_auto_next_cancel">Stop the countdown</string>
+    <!-- Joined game: turn the table view (seat positions) by a quarter turn per tap -->
+    <string name="table_turn">Turn the table</string>
+    <string name="table_turn_state">Turned %1$d°</string>
+    <string name="table_turn_none">Not turned</string>
     <string name="confirm_lower_target_title">Lower the target to %1$d?</string>
     <string name="confirm_lower_target_body">The game ends after this round.</string>
     <string name="action_lower_target">Lower</string>
@@ -614,10 +663,6 @@
     <string name="join_rejected_full">This game is full (at most 11 phones).</string>
     <string name="join_rejected_removed">The host removed this phone. Scan the code again to rejoin.</string>
     <string name="join_failed">Couldn\'t join the game.</string>
-    <string name="permission_rationale_nearby">Scan7 uses \"Nearby devices\" and precise location to connect the phones at your table. Scan7 never stores or shares your location, and nothing goes to the internet.</string>
-    <string name="permission_rationale_location">Android needs location access to find nearby phones. Scan7 never stores or shares your location.</string>
-    <string name="permission_continue">Continue</string>
-    <string name="permission_denied">Without this permission the phones can\'t connect.</string>
     <string name="permission_settings">Open settings</string>
     <!-- The radio couldn't start: which permissions are missing, and what the button does. -->
     <string name="radio_permissions_missing">Scan7 needs the \"Nearby devices\" and location permissions to connect the phones.</string>
@@ -635,7 +680,6 @@
     <string name="radio_permission_both">the \"Nearby devices\" permission and location access</string>
     <string name="radio_location_off">Turn on Location. Android needs Location on to find nearby phones over Bluetooth. Scan7 never stores or shares your location.</string>
     <string name="radio_bluetooth_off">Bluetooth is off. Turn it on: the phones find each other most reliably over Bluetooth.</string>
-    <string name="radio_wifi_off">Wi-Fi is off. Turn it on for a faster link (no network needed).</string>
     <string name="radio_nearby_refused">Google Play services won\'t connect: it says the permission %1$s is missing, although Scan7 has it (code %2$s). Check Scan7\'s permissions in the app settings, then try again.</string>
     <string name="radio_rejected">The host\'s phone didn\'t let this phone in. Scan the code again.</string>
     <string name="radio_failed_code">The phones can\'t be reached. Check that Bluetooth and Wi-Fi are on, then try again (code %1$s).</string>
@@ -649,6 +693,40 @@
     <string name="radio_details_hide">Hide technical details</string>
     <string name="radio_copy_log">Copy log</string>
     <string name="radio_log_copied">Log copied</string>
+    <!-- Connection checklist (share sheet, Join screen, before Share / Join start; share/ConnectionChecklist.kt) -->
+    <string name="check_gate_title">Before the phones can connect</string>
+    <string name="check_gate_body">Turn on what\'s marked below. Scan7 goes on by itself as soon as everything is ready.</string>
+    <string name="check_needed_title">To connect, this phone needs:</string>
+    <string name="check_all_ok">Ready to connect: Bluetooth, Wi-Fi, Location and permissions are on.</string>
+    <string name="check_show">Show checklist</string>
+    <string name="check_hide">Hide checklist</string>
+    <string name="check_bluetooth">Bluetooth</string>
+    <string name="check_wifi">Wi-Fi</string>
+    <string name="check_location">Location</string>
+    <string name="check_location_permission">Location permission (precise)</string>
+    <string name="check_nearby_permission">\"Nearby devices\" permission</string>
+    <string name="check_on">On</string>
+    <string name="check_off">Off</string>
+    <string name="check_allowed">Allowed</string>
+    <string name="check_not_allowed">Not allowed</string>
+    <string name="check_recommended">Recommended</string>
+    <string name="check_why_bluetooth">Phones find each other over Bluetooth, then switch to Wi-Fi for speed.</string>
+    <string name="check_why_wifi">Wi-Fi only needs to be on. You don\'t need to be on the same Wi-Fi, or on any network at all.</string>
+    <string name="check_why_location">Android requires Location to be on to find nearby phones. Scan7 never reads or stores your location.</string>
+    <string name="check_why_location_host">The phones that join need Location on to find this one; on this phone it\'s optional. Scan7 never reads or stores your location.</string>
+    <string name="check_why_location_permission">Android only lets apps find nearby phones over Bluetooth with this permission. Scan7 never reads or stores your location.</string>
+    <string name="check_why_nearby">Lets Scan7 find and connect to the phones at your table. Nothing goes to the internet.</string>
+    <string name="check_denied_for_good">Android won\'t ask again: allow it in Scan7\'s app settings under Permissions.</string>
+    <string name="check_turn_on">Turn on</string>
+    <string name="check_state_description">%1$s: %2$s</string>
+    <string name="trouble_title">Trouble connecting?</string>
+    <string name="trouble_close">Hold the phones close together, within a few metres.</string>
+    <string name="trouble_screen_on">Keep both screens on, with Scan7 open.</string>
+    <string name="trouble_keep_share_open">Keep the share screen with the QR code open on the host\'s phone.</string>
+    <string name="trouble_same_version">Both phones need the same Scan7 version (update it in the Play Store).</string>
+    <string name="trouble_checklist">Check the list above on both phones.</string>
+    <string name="trouble_again_guest">Then tap Try again, or scan the code again.</string>
+    <string name="trouble_again_host">If nothing helps, stop sharing and share again.</string>
     <string name="claim_screen_title">This phone</string>
     <string name="claim_title">Who are you?</string>
     <string name="claim_scans_title">Who do you scan?</string>
@@ -681,6 +759,8 @@
     <string name="refusal_not_allowed">Only the host can change this.</string>
     <string name="refusal_invalid">That couldn\'t be saved.</string>
     <string name="refusal_ok">OK</string>
+    <string name="refusal_avatar_not_allowed">You can only change your own avatar and those of the players you scan.</string>
+    <string name="refusal_avatar_unknown">That player isn\'t in the game any more.</string>
     <string name="sheet_scored_by">Scored by %1$s</string>
     <string name="menu_who_scan">Who do you scan?</string>
     <string name="menu_leave">Leave game</string>

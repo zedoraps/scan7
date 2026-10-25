@@ -1,6 +1,7 @@
 package net.moesli.scan7.share
 
 import net.moesli.scan7.R
+import net.moesli.scan7.multiplayer.AvatarProblem
 import net.moesli.scan7.multiplayer.ClientStatus
 import net.moesli.scan7.multiplayer.DeviceLabel
 import net.moesli.scan7.multiplayer.JoinRejection
@@ -31,6 +32,12 @@ object ShareText {
             uiText(R.string.refusal_scored_by, phone(by))
         reason == RejectReason.NOT_ALLOWED -> uiText(R.string.refusal_not_allowed)
         else -> uiText(R.string.refusal_invalid)
+    }
+
+    /** The guest's dialog after the host refused a "Change avatar". */
+    fun avatarRefusal(problem: AvatarProblem): UiText = when (problem) {
+        AvatarProblem.NOT_ALLOWED -> uiText(R.string.refusal_avatar_not_allowed)
+        AvatarProblem.UNKNOWN_PLAYER -> uiText(R.string.refusal_avatar_unknown)
     }
 
     /**

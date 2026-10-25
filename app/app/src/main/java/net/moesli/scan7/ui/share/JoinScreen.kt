@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -74,7 +75,7 @@ fun JoinRoute(initialLink: String?, onBack: () -> Unit, onJoined: (Long) -> Unit
     val parsed = link?.let(JoinLink::parse)
     LaunchedEffect(parsed) {
         if (parsed == null) return@LaunchedEffect
-        if (runtime.radioAvailable) permissions.run(onCancel = onBack) { runtime.join(parsed, LinkMode.RADIO) } else runtime.join(parsed, LinkMode.IN_PROCESS)
+        if (runtime.radioAvailable) permissions.run(RadioRole.GUEST, onCancel = onBack) { runtime.join(parsed, LinkMode.RADIO) } else runtime.join(parsed, LinkMode.IN_PROCESS)
     }
     val guest = share.guest?.takeIf { parsed != null && it.link == parsed }
     LaunchedEffect(guest?.localGameId) { guest?.localGameId?.let(onJoined) }
@@ -99,7 +100,7 @@ fun JoinRoute(initialLink: String?, onBack: () -> Unit, onJoined: (Long) -> Unit
                 // Try again = a fresh radio link for the same join (no leave: that deleted the saved
                 // session and restarted the foreground service on every try).
                 val retry: () -> Unit = {
-                    if (guest == null) runtime.join(parsed, LinkMode.RADIO) else runtime.retryJoin()
+                    if (guest == null) permissions.run(RadioRole.GUEST) { runtime.join(parsed, LinkMode.RADIO) } else runtime.retryJoin()
                 }
                 // Back from a settings screen a button opened: one fresh try (never keyed on the status).
                 OnReturnFromSettings(permissions, retry)
@@ -111,11 +112,16 @@ fun JoinRoute(initialLink: String?, onBack: () -> Unit, onJoined: (Long) -> Unit
                     Text(stringResource(R.string.join_connecting), color = colors.text, style = Scan7Type.text15)
                 }
             }
-            else -> {
+            else -> Column(
+                verticalArrangement = Arrangement.spacedBy(Scan7Spacing.m),
+                modifier = Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = Scan7Spacing.l),
+            ) {
                 Text(stringResource(if (notAGame) R.string.join_not_a_game else R.string.join_hint), color = colors.textMuted, style = Scan7Type.text15)
                 QrScanner(onCode = { text ->
                     if (JoinLink.parse(text) != null) link = text else notAGame = true
                 })
+                // Fix the switches before scanning (the join asks again for whatever still blocks it).
+                if (runtime.radioAvailable) ConnectionChecklistPanel(RadioRole.GUEST, permissions)
             }
         }
     }

@@ -55,6 +55,10 @@ data class GameEntity(
     @ColumnInfo(defaultValue = "FLIP7") val kind: GameKind = GameKind.FLIP7,
     /** Skyjo's round-ender rule (unused for Flip 7). Added in DB version 7. */
     @ColumnInfo(defaultValue = "OFFICIAL") val enderPenalty: EnderPenalty = EnderPenalty.OFFICIAL,
+    /** With a Vengeance's Brutal mode rules (BrutalOptions; off for other games). Added in DB version 8. */
+    @ColumnInfo(defaultValue = "0") val brutalNegative: Boolean = false,
+    @ColumnInfo(defaultValue = "0") val brutalBustMinus: Boolean = false,
+    @ColumnInfo(defaultValue = "0") val brutalStealBonus: Boolean = false,
 )
 
 @Entity(
@@ -118,6 +122,11 @@ data class RoundResultEntity(
     /** `null` while open. */
     val source: ResultSource?,
     val updatedAt: Long,
+    /**
+     * Brutal mode: the player who got −15 instead of this Flip 7's +15 (a player id; no foreign key,
+     * like rounds.endedBy), `null` = "+15 for me". Added in DB version 8.
+     */
+    val bonusTarget: Long? = null,
 )
 
 /** A confirmed card of a result (for statistics); [label] is the detector class label. */

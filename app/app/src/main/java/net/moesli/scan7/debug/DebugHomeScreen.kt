@@ -85,6 +85,7 @@ fun DebugHomeScreen(
     onLoadDetector: () -> Unit = {},
     onAvatars: () -> Unit = {},
     onMultiplayer: () -> Unit = {},
+    onConnectionLog: () -> Unit = {},
 ) {
     val colors = Scan7Theme.colors
     DebugScaffold(title = "Debug", subtitle = "Detector, training data, tools", onBack = onBack, modifier = modifier) { padding ->
@@ -134,6 +135,7 @@ fun DebugHomeScreen(
             Section("Design")
             NavCard("Avatars", "Kit layers + example presets (compare with avatar_preview.png)", onAvatars)
             NavCard("Multiplayer (experimental)", "Host this phone's game and join it as a virtual guest over the in-process network (no radio)", onMultiplayer)
+            NavCard("Connection log", "Scan7Nearby / Scan7Frames lines kept in files/logs/nearby_log.txt (2 MB + 1 old file): view, share, clear", onConnectionLog)
 
 
 

@@ -50,7 +50,7 @@ object NearbyPermissions {
      * unless the app declares `neverForLocation` on BLUETOOTH_SCAN, which Scan7 doesn't (Nearby
      * needs location; source.android.com/docs/core/connect/bluetooth/ble). Advertising doesn't scan,
      * which fits the field report (Samsung phones could host but not join). Bluetooth off only
-     * gives a hint ([net.moesli.scan7.share.RadioText.bluetoothHint]): Nearby can still use Wi-Fi.
+     * is only recommended ([net.moesli.scan7.share.ConnectionChecklist]): Nearby can still use Wi-Fi.
      */
     fun blockingSetting(discovering: Boolean, locationOn: Boolean): RadioSetting? =
         if (discovering && !locationOn) RadioSetting.LOCATION else null

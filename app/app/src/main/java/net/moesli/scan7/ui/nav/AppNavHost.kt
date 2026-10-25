@@ -31,6 +31,7 @@ import net.moesli.scan7.camera.CameraScreen
 import net.moesli.scan7.data.AppGraph
 import net.moesli.scan7.data.outlivingUi
 import net.moesli.scan7.debug.AvatarGalleryScreen
+import net.moesli.scan7.debug.ConnectionLogScreen
 import net.moesli.scan7.debug.DebugHomeScreen
 import net.moesli.scan7.debug.MultiplayerDemoScreen
 import net.moesli.scan7.debug.PhotoDetectScreen
@@ -207,7 +208,7 @@ private fun Screen(route: Route, nav: EntryNav, debug: DebugLaunch, modelInfo: S
             // Multiplayer: with a radio (play flavor), or the in-process demo in debug builds.
             onJoin = if (shareRuntime.radioAvailable || BuildConfig.DEBUG) ({ nav.push(Route.Join()) }) else null,
             // Like Game over's "Same players": New game opens on Seats with that game's order and target.
-            onSamePlayers = { g -> nav.push(Route.NewGame(g.lineup, g.target, g.kind, g.enderPenalty)) },
+            onSamePlayers = { g -> nav.push(Route.NewGame(g.lineup, g.target, g.kind, g.enderPenalty, g.brutal)) },
         )
         Route.Players -> PlayersRoute(onBack = back)
         is Route.NewGame -> NewGameRoute(
@@ -221,6 +222,7 @@ private fun Screen(route: Route, nav: EntryNav, debug: DebugLaunch, modelInfo: S
             initialTarget = route.target,
             initialKind = route.kind,
             initialPenalty = route.enderPenalty,
+            initialBrutal = route.brutal,
         )
         is Route.Round -> {
             val navigator = remember(route.gameId, nav) { roundNavigator(route.gameId, nav) }
@@ -326,12 +328,14 @@ private fun DebugRoute(screen: DebugScreen, nav: EntryNav, debug: DebugLaunch) {
                 onLoadDetector = home::loadDetector,
                 onAvatars = { open(DebugScreen.AVATARS) },
                 onMultiplayer = { open(DebugScreen.MULTIPLAYER) },
+                onConnectionLog = { open(DebugScreen.CONNECTION_LOG) },
             )
         }
         DebugScreen.CAMERA -> CameraScreen(onBack = back)
         DebugScreen.PHOTO -> PhotoDetectScreen(onBack = back, initialUri = debug.photo)
         DebugScreen.SCAN_DEMO -> ScanFlowDemoScreen(onBack = back, launch = debug.scanDemo)
         DebugScreen.AVATARS -> AvatarGalleryScreen(onBack = back)
+        DebugScreen.CONNECTION_LOG -> ConnectionLogScreen(onBack = back)
         DebugScreen.MULTIPLAYER -> MultiplayerDemoScreen(
             onBack = back,
             onOpenRound = { nav.push(Route.Round(it)) },

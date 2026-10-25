@@ -5,6 +5,10 @@ import net.moesli.scan7.share.RadioRole
 import net.moesli.scan7.ui.share.OnReturnFromSettings
 import net.moesli.scan7.ui.share.RadioPanel
 import kotlinx.coroutines.delay
+import android.os.SystemClock
+import android.provider.Settings
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import android.util.Log
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -44,13 +48,19 @@ import net.moesli.scan7.ui.components.Scan7ConfirmDialog
 import net.moesli.scan7.ui.nav.AfterScan
 import net.moesli.scan7.ui.nav.EntryMode
 import net.moesli.scan7.ui.nav.ScanStart
+import net.moesli.scan7.ui.players.AvatarChangeSheet
 import net.moesli.scan7.ui.players.playerUis
+import net.moesli.scan7.ui.text.resolve
 import net.moesli.scan7.ui.sheet.AdjustActions
 import net.moesli.scan7.ui.sheet.CloseRoundDialog
 import net.moesli.scan7.ui.sheet.RoundEnderDialog
 import net.moesli.scan7.ui.sheet.enderChoices
 import net.moesli.scan7.ui.sheet.PlayerSheet
 import net.moesli.scan7.ui.sheet.PlayerSheetUi
+import net.moesli.scan7.ui.sheet.withBrutal
+import net.moesli.scan7.ui.text.summary
+import net.moesli.scan7.game.ConfirmedCard
+import net.moesli.scan7.scoring.Card
 import net.moesli.scan7.ui.theme.Scan7Theme
 import androidx.compose.ui.res.stringResource
 import net.moesli.scan7.BuildConfig
@@ -97,6 +107,8 @@ class RoundFlags(
     claimSheet: Boolean = false,
     confirmLeave: Boolean = false,
     pickEnder: Boolean = false,
+    tableTurns: Int = 0,
+    autoNextCancelled: Int? = null,
 ) {
     var arranging by mutableStateOf(arranging)
     var sheetPlayer by mutableStateOf(sheetPlayer)
@@ -117,12 +129,23 @@ class RoundFlags(
     /** Skyjo: "Who ended round N?" before the round closes. */
     var pickEnder by mutableStateOf(pickEnder)
 
+    /** Multiplayer guest: quarter turns of the table view (`TableTurn.kt`), this phone only. */
+    var tableTurns by mutableIntStateOf(tableTurns)
+
+    /** The round whose auto-next countdown was tapped away (`null` = none). */
+    var autoNextCancelled by mutableStateOf(autoNextCancelled)
+
+    /** Anything on top of the round that holds the auto-next countdown (sheet, menu, dialog, arrange). */
+    val holdsAutoNext: Boolean
+        get() = arranging || sheetPlayer != null || confirmClose || menu || confirmEnd || confirmTarget != null ||
+            shareSheet || claimSheet || confirmLeave || pickEnder
+
     companion object {
         val Saver = listSaver<RoundFlags, Any>(
             save = {
                 listOf(
                     it.arranging, it.sheetPlayer ?: -1L, it.confirmClose, it.menu, it.confirmEnd, it.confirmTarget ?: -1,
-                    it.shareSheet, it.claimSheet, it.confirmLeave, it.pickEnder,
+                    it.shareSheet, it.claimSheet, it.confirmLeave, it.pickEnder, it.tableTurns, it.autoNextCancelled ?: -1,
                 )
             },
             restore = {
@@ -137,6 +160,8 @@ class RoundFlags(
                     claimSheet = it[7] as Boolean,
                     confirmLeave = it[8] as Boolean,
                     pickEnder = it[9] as Boolean,
+                    tableTurns = it[10] as Int,
+                    autoNextCancelled = (it[11] as Int).takeIf { r -> r > 0 },
                 )
             },
         )
@@ -325,6 +350,24 @@ class RoundController(
         run("set target") { setTarget(gameId, target) }
     }
 
+    /** Round menu: "Start next round automatically" (app setting, default off). */
+    fun onAutoNext(on: Boolean) = run("auto next") { putSetting(AUTO_NEXT_SETTING_KEY, autoNextSettingValue(on)) }
+
+    override fun onCancelAutoNext() {
+        flags.autoNextCancelled = snapshot?.state?.currentRound?.number
+    }
+
+    /** The countdown ran out: the next round starts as if "Next round" was tapped. */
+    fun autoNextDue() {
+        if (flags.holdsAutoNext) return
+        onNextRound()
+    }
+
+    override fun onTurnTable() {
+        flags.tableTurns = nextTableTurn(flags.tableTurns)
+        JoinedTableTurns[gameId] = flags.tableTurns
+    }
+
     /** Round menu: what a save does next (same setting as the review's split OK ▾). */
     fun onAfterScan(choice: AfterScan) = run("after scan") { putSetting(AfterScan.SETTING_KEY, choice.name) }
 
@@ -389,6 +432,9 @@ class RoundController(
         }
     }
 
+    /** Brutal mode: the minus cards played against busted [playerId] (player sheet toggles; the sheet stays open). */
+    fun setBustMinus(playerId: Long, minus: List<Card>) = run("bust minus cards") { setBustMinus(gameId, playerId, minus.map { ConfirmedCard(it) }) }
+
     // ---- Total adjustments (player sheet "Adjust total"; the sheet stays open) -------------
 
     fun adjustActions(playerId: Long) = AdjustActions(
@@ -422,7 +468,10 @@ fun RoundRoute(
     val kind = snapshot?.state?.kind
     val canScan = remember(kind) { kind == null || kind.rules.hasDetector && kind.detectorModel.isBundled(context) }
     val entry = if (canScan) EntryMode.fromSetting(entrySetting) else EntryMode.TYPE
-    val flags = rememberSaveable(saver = RoundFlags.Saver) { RoundFlags() }
+    val flags = rememberSaveable(saver = RoundFlags.Saver) { RoundFlags(tableTurns = JoinedTableTurns[gameId]) }
+    // Joined game: the player whose avatar this phone is changing ("Change avatar" in the sheet).
+    var avatarPlayer by rememberSaveable { mutableStateOf<Long?>(null) }
+    val autoNextSetting by remember { repository.setting(AUTO_NEXT_SETTING_KEY) }.collectAsStateWithLifecycle(initialValue = null)
     val scope = rememberCoroutineScope()
     val controller = remember(gameId, navigator) { RoundController(repository, gameId, scope, navigator, flags, toast) }
     val haptics = LocalHapticFeedback.current
@@ -489,9 +538,38 @@ fun RoundRoute(
     val needsClaim = guest != null && guest.status == ClientStatus.JOINED && guest.myPlayer == null && guest.me?.helperName == null
     LaunchedEffect(needsClaim) { if (needsClaim) flags.claimSheet = true }
     val typeEntry = entry == EntryMode.TYPE
+    // "Start next round automatically": everyone is done → the ring counts down, then Next round.
+    val countingDown = autoNextRuns(
+        enabled = autoNextFromSetting(autoNextSetting),
+        mayStartNext = !readOnly,
+        state = snap.state,
+        busy = flags.holdsAutoNext,
+        cancelledRound = flags.autoNextCancelled,
+    )
+    val autoNextLeft = remember { mutableFloatStateOf(1f) }
+    val ringLeft: () -> Float = remember { { autoNextLeft.floatValue } }
+    val reduceMotion = rememberReduceMotion()
+    LaunchedEffect(countingDown, snap.state.currentRound.number) {
+        autoNextLeft.floatValue = 1f
+        if (!countingDown) return@LaunchedEffect
+        val start = SystemClock.uptimeMillis()
+        while (true) {
+            val elapsed = SystemClock.uptimeMillis() - start
+            autoNextLeft.floatValue = autoNextRemaining(elapsed, stepped = reduceMotion)
+            if (elapsed >= AUTO_NEXT_MS) break
+            // Reduce motion: the ring changes once a second; else about every frame. A timer, not the
+            // frame clock: the ring needs no frame sync, and UI tests stay idle while it runs.
+            delay(if (reduceMotion) 1_000 - elapsed % 1_000 else AUTO_NEXT_TICK_MS)
+        }
+        controller.autoNextDue()
+    }
     // Type mode: the in-card / bottom scan buttons show the keypad / "Enter next".
     CompositionLocalProvider(LocalTypeEntry provides typeEntry, LocalBustAllowed provides snap.state.rules.hasBust) {
-        val base = snap.toRoundUiState(flags.arranging, typeEntry = typeEntry).copy(canArrange = !readOnly)
+        val base = snap.toRoundUiState(flags.arranging, typeEntry = typeEntry).copy(
+            canArrange = !readOnly,
+            // Only a joined copy turns its table (this phone's view of the host's seats).
+            tableTurns = if (readOnly) flags.tableTurns else 0,
+        )
         val shown = when {
             guest != null -> base.joined(guest)
             snap.isJoined -> base.copy(share = RoundShareUi(guest = true, waiting = uiText(R.string.round_mine_done), banner = uiText(R.string.banner_lost)))
@@ -509,6 +587,7 @@ fun RoundRoute(
             // The phone lies on the table during a game: keep the screen on.
             modifier = modifier.keepScreenOn(),
             toast = toast,
+            autoNext = ringLeft.takeIf { countingDown },
         )
     }
 
@@ -527,7 +606,8 @@ fun RoundRoute(
                 null
             }
             PlayerSheet(
-                state = PlayerSheetUi(player, round, snap.state.result(id, round).cards, snap.state.adjustmentsOf(id), scoredBy),
+                state = PlayerSheetUi(player, round, snap.state.result(id, round).cards, snap.state.adjustmentsOf(id), scoredBy)
+                    .withBrutal(snap, id, round, editable = scoredBy == null && !(snap.isJoined && guest == null)),
                 onScan = { controller.sheetAction(id, SheetAction.Scan) },
                 onEnterManually = { controller.sheetAction(id, SheetAction.Manual) },
                 onBust = {
@@ -542,6 +622,9 @@ fun RoundRoute(
                 // Guests can't change totals.
                 adjust = remember(id) { controller.adjustActions(id) }.takeIf { !readOnly },
                 typeEntry = entry == EntryMode.TYPE,
+                // Guests: their own player and the players they scan (the host stores it, not queued offline).
+                onChangeAvatar = if (guest?.status == ClientStatus.JOINED && id in guest.avatarPlayers) ({ avatarPlayer = id }) else null,
+                onBustMinus = { controller.setBustMinus(id, it) },
             )
         }
     }
@@ -582,6 +665,9 @@ fun RoundRoute(
                     direction = snap.state.scanDirection,
                     afterScan = AfterScan.fromSetting(afterScan),
                     entry = entry.takeIf { canScan },
+                    brutal = snap.state.brutal.summary(),
+                    // Guests never start rounds.
+                    autoNext = autoNextFromSetting(autoNextSetting).takeUnless { readOnly || snap.state.isOver },
                 ),
                 onScoreboard = { sheet.hideThen(navigator::scoreboard) },
                 onArrange = if (readOnly) null else ({ sheet.hideThen(controller::onEnterArrange) }),
@@ -595,6 +681,7 @@ fun RoundRoute(
                 onShare = if (guest == null && !snap.isJoined && canShare) ({ sheet.hideThen(controller::onShare) }) else null,
                 onWhoScan = if (guest != null) ({ sheet.hideThen({ flags.claimSheet = true }) }) else null,
                 onLeave = if (guest != null) ({ sheet.hideThen({ flags.confirmLeave = true }) }) else null,
+                onAutoNext = controller::onAutoNext,
             )
         }
     }
@@ -644,6 +731,24 @@ fun RoundRoute(
     guest?.refusal?.let { refusal ->
         RefusalDialog(refusal, roundClosed = refusal.roundClosed, onDismiss = { shareRuntime.clearRefusal() })
     }
+    if (guest != null) {
+        avatarPlayer?.let { id -> snap.players[id] }?.let { p ->
+            AvatarChangeSheet(
+                player = p,
+                dotPlayers = snap.seatedPlayers,
+                onSave = { shareRuntime.setAvatar(p.id, it) },
+                onDismiss = { avatarPlayer = null },
+            )
+        }
+        guest.avatarRefusal?.let { problem ->
+            Scan7ConfirmDialog(
+                title = ShareText.avatarRefusal(problem).resolve(),
+                confirmLabel = stringResource(R.string.refusal_ok),
+                onConfirm = { shareRuntime.clearAvatarRefusal() },
+                onCancel = { shareRuntime.clearAvatarRefusal() },
+            )
+        }
+    }
     if (guest != null && flags.confirmLeave) {
         Scan7ConfirmDialog(
             title = stringResource(R.string.leave_title),
@@ -662,5 +767,32 @@ fun RoundRoute(
 }
 
 
+/** Update step of the auto-next ring (≈ 60 fps). */
+private const val AUTO_NEXT_TICK_MS = 16L
+
 /** How long a joined game may stay unconnected before the "only a copy" warning. */
 private const val REJOIN_WARNING_MS = 20_000L
+
+/**
+ * Turned tables of joined games for this app run (game id → quarter turns), so a guest's turn
+ * survives leaving the round screen (camera, scoreboard, Home); the round's saved flags cover
+ * process death while it is open. Never stored in the game or sent to the host. Main thread only.
+ */
+private object JoinedTableTurns {
+    private val turns = mutableMapOf<Long, Int>()
+
+    operator fun get(gameId: Long): Int = turns[gameId] ?: 0
+
+    operator fun set(gameId: Long, value: Int) {
+        turns[gameId] = value
+    }
+}
+
+/** Reduce motion: the system's animator duration scale is 0 ("Remove animations"). */
+@Composable
+private fun rememberReduceMotion(): Boolean {
+    val context = LocalContext.current
+    return remember(context) {
+        Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+    }
+}

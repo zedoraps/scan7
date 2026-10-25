@@ -1,9 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!--
-        Window theme only; the UI is Compose (ui/theme/Theme.kt). Dark, with the brand ground as
-        window background so there is no white flash before the first Compose frame. System bars:
-        edge-to-edge with light icons, set in MainActivity (enableEdgeToEdge with dark styles).
+        Window theme only; the UI is Compose (ui/theme/Theme.kt). The brand default (Deep Cyan,
+        dark), with the brand ground as window background so there is no white flash before the
+        first Compose frame. The player's theme (Home ⋮ → Theme) then sets the window background
+        and the system bar icons in MainActivity (ThemedWindow); the splash stays the brand's.
     -->
     <style name="Theme.Scan7" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/scan7_ground</item>

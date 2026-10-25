@@ -74,6 +74,18 @@
     <string name="language_title">Sprache</string>
     <string name="language_system">Systemsprache</string>
 
+    <!-- Design-Einstellung -->
+    <string name="theme_title">Design</string>
+    <string name="theme_mode_label">Hell oder dunkel</string>
+    <string name="theme_mode_system">System</string>
+    <string name="theme_mode_light">Hell</string>
+    <string name="theme_mode_dark">Dunkel</string>
+    <string name="theme_palette_label">Farben</string>
+    <string name="theme_palette_brand">Deep Cyan</string>
+    <string name="theme_palette_forest">Wald</string>
+    <string name="theme_palette_sunset">Abendrot</string>
+    <string name="theme_palette_contrast">Hoher Kontrast</string>
+
     <!-- Confirmations -->
     <string name="confirm_delete_player_title">%1$s löschen?</string>
     <string name="confirm_delete_player_body">In alten Spielen bleibt der Name sichtbar.</string>
@@ -218,6 +230,32 @@
     <string name="ender_crazy_description">Wer die Runde beendet und nicht die wenigsten Punkte hat, bekommt das Doppelte der höchsten Punktzahl der Runde.</string>
     <string name="ender_title">Wer hat Runde %1$d beendet?</string>
     <string name="ender_body">Tippe auf die Person, die zuerst alle Karten aufgedeckt hat.</string>
+    <!-- With a Vengeance / "Voll fies!": die Mega-Fies-Variante der Spielregel. -->
+    <string name="brutal_mode">Mega-Fies-Variante</string>
+    <string name="brutal_mode_description">Die fiesere Variante der Spielregel: wähle ihre Regeln.</string>
+    <string name="brutal_negative">Minuspunkte: kein Boden bei 0</string>
+    <string name="brutal_bust_minus">Maluskarten gegen Leute, die raus sind</string>
+    <string name="brutal_steal_bonus">Flip 7: −15 für jemand anderen statt +15</string>
+    <string name="brutal_short_negative">Minuspunkte</string>
+    <string name="brutal_short_bust_minus">Malus gegen Raus</string>
+    <string name="brutal_short_steal_bonus">Flip 7: −15 für andere</string>
+    <string name="brutal_summary">Mega-Fies-Variante: %1$s</string>
+    <string name="flip7_choice_title">Flip 7 für %1$s!</string>
+    <string name="flip7_choice_body">Behalte den Bonus oder zieh ihn jemand anderem ab.</string>
+    <string name="flip7_choice_me">+15 für mich</string>
+    <string name="flip7_choice_other">−15 für %1$s</string>
+    <string name="sheet_bonus_to">Flip 7: −15 für %1$s statt +15</string>
+    <string name="sheet_bonus_from">%1$s durch einen Flip 7 von %2$s</string>
+    <string name="sheet_bust_minus">Maluskarten gegen %1$s</string>
+    <string name="sheet_marked_bust_minus">Als raus markiert; die Maluskarten gegen diese Person zählen.</string>
+    <string name="label_bust_tag_points">✕ RAUS −%1$d</string>
+    <string name="status_bust_points">Raus, minus %1$d</string>
+    <string name="a11y_player_bust_points">diese Runde raus, %1$s</string>
+    <string name="review_points_bust">%1$s, raus</string>
+    <string name="scoreboard_bust_points">RAUS %1$s</string>
+    <string name="scoreboard_cell_bust_points">Runde %1$d, %2$s: raus, %3$s</string>
+    <string name="scoreboard_cell_bonus_hit">%1$s durch einen Flip 7</string>
+    <string name="scoreboard_bonus_legend">† inkl. −15 durch den Flip 7 von jemand anderem</string>
     <plurals name="ender_row_spoken">
         <item quantity="one">%1$s, %2$d Punkt</item>
         <item quantity="other">%1$s, %2$d Punkte</item>
@@ -308,6 +346,8 @@
     <string name="sheet_adjustments">Korrekturen</string>
     <string name="sheet_adjust">Summe korrigieren</string>
     <string name="sheet_adjust_description">Summe von %1$s korrigieren (Strafe, Hausregel)</string>
+    <string name="sheet_change_avatar">Avatar ändern</string>
+    <string name="sheet_change_avatar_description">Avatar von %1$s ändern</string>
     <string name="sheet_removed">%1$s entfernt</string>
     <string name="sheet_adjustment_description">Korrektur %1$s</string>
     <string name="sheet_remove_adjustment">Korrektur %1$s entfernen</string>
@@ -438,6 +478,12 @@
     <string name="entry_type">Eingeben</string>
     <string name="entry_scan_spoken">Ergebnisse scannen</string>
     <string name="entry_type_spoken">Ergebnisse von Hand eingeben</string>
+    <string name="menu_auto_next">Nächste Runde automatisch starten</string>
+    <string name="round_auto_next">Nächste Runde startet automatisch</string>
+    <string name="round_auto_next_cancel">Countdown anhalten</string>
+    <string name="table_turn">Tisch drehen</string>
+    <string name="table_turn_state">Um %1$d° gedreht</string>
+    <string name="table_turn_none">Nicht gedreht</string>
     <string name="confirm_lower_target_title">Ziel auf %1$d senken?</string>
     <string name="confirm_lower_target_body">Das Spiel endet nach dieser Runde.</string>
     <string name="action_lower_target">Senken</string>
@@ -589,10 +635,6 @@
     <string name="join_rejected_full">Das Spiel ist voll (höchstens 11 Handys).</string>
     <string name="join_rejected_removed">Der Gastgeber hat dieses Handy entfernt. Scanne den Code, um wieder beizutreten.</string>
     <string name="join_failed">Beitreten hat nicht geklappt.</string>
-    <string name="permission_rationale_nearby">Scan7 verbindet die Handys an deinem Tisch über „Geräte in der Nähe“ und den genauen Standort. Scan7 speichert und teilt deinen Standort nie, und nichts geht ins Internet.</string>
-    <string name="permission_rationale_location">Android braucht den Standortzugriff, um Handys in der Nähe zu finden. Scan7 speichert und teilt deinen Standort nie.</string>
-    <string name="permission_continue">Weiter</string>
-    <string name="permission_denied">Ohne diese Berechtigung können sich die Handys nicht verbinden.</string>
     <string name="radio_permissions_missing">Scan7 braucht die Berechtigungen „Geräte in der Nähe“ und Standort, um die Handys zu verbinden.</string>
     <string name="action_allow">Erlauben</string>
     <string name="action_try_again">Nochmal versuchen</string>
@@ -607,7 +649,6 @@
     <string name="radio_permission_both">die Berechtigung „Geräte in der Nähe“ und den Standortzugriff</string>
     <string name="radio_location_off">Schalte den Standort ein. Android braucht ihn, um Handys in der Nähe über Bluetooth zu finden. Scan7 speichert und teilt deinen Standort nie.</string>
     <string name="radio_bluetooth_off">Bluetooth ist aus. Schalte es ein: Über Bluetooth finden sich die Handys am zuverlässigsten.</string>
-    <string name="radio_wifi_off">WLAN ist aus. Schalte es für eine schnellere Verbindung ein (kein Netzwerk nötig).</string>
     <string name="radio_nearby_refused">Die Google Play-Dienste verbinden nicht: Sie melden, dass die Berechtigung %1$s fehlt, obwohl Scan7 sie hat (Code %2$s). Prüf die Berechtigungen von Scan7 in den App-Einstellungen und versuch es dann nochmal.</string>
     <string name="radio_rejected">Das Handy des Gastgebers hat dieses Handy nicht reingelassen. Scanne den Code nochmal.</string>
     <string name="radio_failed_code">Die Handys sind nicht erreichbar. Sind Bluetooth und WLAN an? Dann versuch es nochmal (Code %1$s).</string>
@@ -621,6 +662,40 @@
     <string name="radio_details_hide">Technische Details ausblenden</string>
     <string name="radio_copy_log">Log kopieren</string>
     <string name="radio_log_copied">Log kopiert</string>
+    <!-- Connection checklist (share sheet, Join screen, before Share / Join start; share/ConnectionChecklist.kt) -->
+    <string name="check_gate_title">Bevor sich die Handys verbinden</string>
+    <string name="check_gate_body">Schalte ein, was unten markiert ist. Sobald alles bereit ist, macht Scan7 von selbst weiter.</string>
+    <string name="check_needed_title">Zum Verbinden braucht dieses Handy:</string>
+    <string name="check_all_ok">Bereit zum Verbinden: Bluetooth, WLAN, Standort und Berechtigungen sind an.</string>
+    <string name="check_show">Checkliste zeigen</string>
+    <string name="check_hide">Checkliste ausblenden</string>
+    <string name="check_bluetooth">Bluetooth</string>
+    <string name="check_wifi">WLAN</string>
+    <string name="check_location">Standort</string>
+    <string name="check_location_permission">Standortberechtigung (genau)</string>
+    <string name="check_nearby_permission">Berechtigung „Geräte in der Nähe“</string>
+    <string name="check_on">An</string>
+    <string name="check_off">Aus</string>
+    <string name="check_allowed">Erlaubt</string>
+    <string name="check_not_allowed">Nicht erlaubt</string>
+    <string name="check_recommended">Empfohlen</string>
+    <string name="check_why_bluetooth">Die Handys finden sich über Bluetooth und wechseln dann für mehr Tempo auf WLAN.</string>
+    <string name="check_why_wifi">WLAN muss nur eingeschaltet sein. Du musst nicht im selben WLAN sein, auch gar nicht in einem Netzwerk.</string>
+    <string name="check_why_location">Android verlangt, dass der Standort an ist, um Handys in der Nähe zu finden. Scan7 liest und speichert deinen Standort nie.</string>
+    <string name="check_why_location_host">Die Handys, die beitreten, brauchen den Standort, um dieses zu finden; hier ist er optional. Scan7 liest und speichert deinen Standort nie.</string>
+    <string name="check_why_location_permission">Nur mit dieser Berechtigung lässt Android Apps Handys in der Nähe über Bluetooth finden. Scan7 liest und speichert deinen Standort nie.</string>
+    <string name="check_why_nearby">Damit findet Scan7 die Handys an deinem Tisch und verbindet sie. Nichts geht ins Internet.</string>
+    <string name="check_denied_for_good">Android fragt nicht noch einmal: Erlaube sie in Scan7s App-Einstellungen unter Berechtigungen.</string>
+    <string name="check_turn_on">Einschalten</string>
+    <string name="check_state_description">%1$s: %2$s</string>
+    <string name="trouble_title">Probleme beim Verbinden?</string>
+    <string name="trouble_close">Halte die Handys nah beieinander, höchstens ein paar Meter.</string>
+    <string name="trouble_screen_on">Lass beide Bildschirme an und Scan7 offen.</string>
+    <string name="trouble_keep_share_open">Lass auf dem Handy des Gastgebers den Teilen-Bildschirm mit dem QR-Code offen.</string>
+    <string name="trouble_same_version">Beide Handys brauchen dieselbe Scan7-Version (aktualisiere sie im Play Store).</string>
+    <string name="trouble_checklist">Prüfe die Liste oben auf beiden Handys.</string>
+    <string name="trouble_again_guest">Tippe dann auf „Nochmal versuchen“ oder scanne den Code noch einmal.</string>
+    <string name="trouble_again_host">Hilft nichts, beende das Teilen und teile noch einmal.</string>
     <string name="permission_settings">Einstellungen öffnen</string>
     <string name="claim_screen_title">Dieses Handy</string>
     <string name="claim_title">Wer bist du?</string>
@@ -652,6 +727,8 @@
     <string name="refusal_not_allowed">Das kann nur der Gastgeber ändern.</string>
     <string name="refusal_invalid">Das konnte nicht gespeichert werden.</string>
     <string name="refusal_ok">OK</string>
+    <string name="refusal_avatar_not_allowed">Du kannst nur deinen Avatar und die der Spieler ändern, die du scannst.</string>
+    <string name="refusal_avatar_unknown">Dieser Spieler ist nicht mehr im Spiel.</string>
     <string name="sheet_scored_by">Eingetragen von %1$s</string>
     <string name="menu_who_scan">Wen scannst du?</string>
     <string name="menu_leave">Spiel verlassen</string>

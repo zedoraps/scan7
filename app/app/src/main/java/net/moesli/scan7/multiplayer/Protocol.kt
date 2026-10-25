@@ -11,6 +11,7 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import net.moesli.scan7.game.Avatar
 import java.io.ByteArrayOutputStream
 import java.util.zip.GZIPInputStream
 import java.util.zip.GZIPOutputStream
@@ -78,6 +79,15 @@ data class Claim(
     val helperName: String? = null,
     val force: Boolean = false,
 ) : ClientMessage
+
+/**
+ * "Change avatar" for [playerId] (not a [GameAction]: avatars aren't part of the game state). The
+ * host checks [GuestRules.avatarRefusal], stores the avatar with its player and sends everyone a
+ * [Snapshot]; a refusal comes back as [AvatarRejected].
+ */
+@Serializable
+@SerialName("set_avatar")
+data class SetAvatar(val playerId: Long, val avatar: Avatar) : ClientMessage
 
 /** The client saw a gap in the event seqs and wants a fresh [Snapshot]. */
 @Serializable
@@ -164,6 +174,19 @@ enum class ClaimProblem {
     HELPER_NAME_MISSING,
 
     /** `me` is not a player of this game. */
+    UNKNOWN_PLAYER,
+}
+
+/** A [SetAvatar] was refused; nothing changed. */
+@Serializable
+@SerialName("avatar_rejected")
+data class AvatarRejected(val playerId: Long, val problem: AvatarProblem) : HostMessage
+
+enum class AvatarProblem {
+    /** Not this phone's `me` and not among its scans ([GuestRules.mayChangeAvatar]). */
+    NOT_ALLOWED,
+
+    /** Not a player at the table (left the game, unknown id), or the host couldn't store it. */
     UNKNOWN_PLAYER,
 }
 

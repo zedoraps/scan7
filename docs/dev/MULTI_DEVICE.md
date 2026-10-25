@@ -1,7 +1,7 @@
 # Scan7: multiple phones in one game (spec)
 
 > Spec, 2026-10-19. Status: **merged into main as a beta feature** (Share this game / Join a game, both labelled BETA; DB v6). M1–M3 are built and JVM-tested. A first field test on 2 phones (Pixel 10 Pro with Android 17, Pixel 8 Pro with Android 16) is done and its fixes are in (§8, M4). Still open: the remaining proposals in §0.2, the design pass (§8), and a full game night with 3–4 phones and older API levels.
-> Build: the flavorless default is the Play build with Nearby; `-Pscan7.foss=true` builds without Play services (no multiplayer, F-Droid). Field-test log: `adb logcat -s Scan7Nearby Scan7Frames` (every Nearby call and callback and every game message as JSON).
+> Build: the flavorless default is the Play build with Nearby; `-Pscan7.foss=true` builds without Play services (no multiplayer, F-Droid). Field-test log: `adb logcat -s Scan7Nearby Scan7Frames` (every Nearby call and callback and every game message as JSON). Debug builds also keep those lines with timestamps in `files/logs/nearby_log.txt` (~2 MB + one old file; Debug menu → Connection log: view / share / clear, or `adb shell run-as <package> cat files/logs/nearby_log.txt`), see §6.3.2.
 > Context: [APP_FLOW.md](APP_FLOW.md) (game flow), [../design/DESIGN_HANDOFF.md](../../design/DESIGN_HANDOFF.md) (look), [../AGENTS.md](../../AGENTS.md). App: `minSdk 29`, `targetSdk 37` (Android 17).
 
 ---
@@ -34,6 +34,7 @@
 23. **"Save players" matches by name only** (trimmed, ignoring case). The avatar doesn't count.
 24. **When multiplayer ships, the `play` flavor becomes the default build** (`installPlayDebug`, …). The **`foss` flavor without Play services stays buildable.** This is done: the flavorless default is the Play build, and `-Pscan7.foss=true` (or `-Pscan7.flavors=true` with the `foss` flavor) builds without Play services.
 25. **A guest may bust any open player of the running round, also players it doesn't scan** (even ones another phone scans), decided 2026-10-19 and kept as built. The bust then counts as that phone's entry: only it (or the host) may undo or change it. Scores follow the same rule; the main flow stays "scan your own players" (rule 4).
+26. **A guest may change the avatar of its own player ("me") and of the players it scans** (decided 2026-10-25), from the player sheet ("Change avatar": the avatar editor without the name). Nobody else's, and never a name. A helper without a player changes only its scans. The host stores the new avatar on its player for good (like an edit on the host) and sends everyone a snapshot; the guest's joined copy follows. Avatars are not part of the game state, so this is a `set_avatar` message, not a game action, and it isn't queued while offline. Players the host edits on its own phone while sharing reach the guests the same way.
 
 ### 0.2 Proposals (please confirm or change)
 - **P1. One screen for steps 3 and 4**, "Who are you? · Who do you scan?". "Me" is preselected as scanned. You can add extra players, e.g. a neighbour without a phone. "Just helping" asks for a name instead. A player another device already scans shows that device's badge. Claiming them anyway asks first ("Take over Cleo from Anna's phone?"), and then they move to you. The same goes for "I am Anna" when another phone already is Anna (e.g. a new phone).
@@ -81,14 +82,14 @@ None at the moment (all answered, see rules 22–24).
 Everything new uses existing components: `Scan7ConfirmDialog`, the M3 bottom sheet, `PlayerAvatar`, the round cards and rows, the camera chrome and the snackbar or toast. **New screens and badges need a design pass with the user before M3 is built** (DESIGN_HANDOFF rule).
 
 **Home**
-- A new tertiary text button **"Join a game"** goes under the pinned **Players · New game** row. It opens the join flow.
+- **"Join a game"** goes under the pinned **Players · New game** row (since 2026-10-25 a full-width outlined button of the same height, with the BETA tag). It opens the join flow.
 - The Resume card of a shared game shows "Shared · 3 phones". On a guest it shows "Joined · Philip's phone" while the session lives.
 - In Past games, joined games show the tag **"Joined"**. Tapping one opens the read-only scoreboard, and they can be deleted like any other game.
 - **Save players (U17).** The joined game's scoreboard and its long-press menu get **"Save players to my list"**. A sheet lists the players this phone doesn't have yet (the existing player rows with avatars, all ticked), and **Save** adds them. If none are new, it says "All players are already in your list".
 
 **Join flow (guest, new)**
 1. **QR scanner.** It uses the existing camera chrome (back arrow, title "Scan the QR on the host's phone", no shutter). ZXing core (Apache-2.0, pure Java) decodes the CameraX frames. A `scan7://join?...` deep link also works from the system camera.
-2. **Permission rationale** (one line and Continue), then the system **"Nearby devices"** prompt (§6.3). On denial the app shows "Scan7 needs Nearby devices to join · Open settings".
+2. **Connection checklist** (§6.3.2) when something blocks the join: Bluetooth / Wi-Fi / Location / location permission / "Nearby devices" with on/off, why, and a button each (system dialog, settings, or app settings once Android stops asking). It goes on by itself when everything needed is on. The QR screen shows the same checklist under the camera.
 3. "Connecting…", then **Who are you? · Who do you scan?** (P1). This reuses the New game player list (avatar rows). The top section, "I am", is a single choice plus **"Just helping"**, which shows a name field ("Your name", required, max 24 characters). The second section, "I scan", is multi-select with me preselected. Rows claimed by another phone show its badge. **Done** opens the round screen.
 - **Naming everywhere.** A phone is "<me>'s phone" (DE "<me>s Handy"), a helper's phone is "<name>'s phone", and the host is "Host" until it picks a player. A phone that hasn't picked yet shows "Joining…". No device names are shown.
 
@@ -129,9 +130,10 @@ Everything new uses existing components: `Scan7ConfirmDialog`, the M3 bottom she
 | Rearrange seats, view per game, target | ✅ | ❌ (the Table/List view toggle is local only) |
 | Claim players ("who do you scan") | ✅ (always wins) | ✅ (asks before taking players from another phone) |
 | Add / remove players mid-game, rename players | ✅ | ❌ |
+| Change a player's avatar | ✅ any (Players list) | ✅ **only "me" and the players this phone scans** (rule 26) |
 | Share / stop sharing / remove a phone | ✅ | ❌ (Leave only) |
 
-One pure function enforces this on both sides: `GuestRules.refusal(action, state, authors, device)`. The host checks every intent with it, and the guest UI uses the same function to decide which buttons to show.
+One pure function enforces this on both sides: `GuestRules.refusal(action, state, authors, device)`. The host checks every intent with it, and the guest UI uses the same function to decide which buttons to show. Avatars likewise: `GuestRules.mayChangeAvatar(device, playerId)` (guest UI) and `GuestRules.avatarRefusal(state, device, playerId)` (host).
 
 ---
 
@@ -140,7 +142,7 @@ One pure function enforces this on both sides: `GuestRules.refusal(action, state
 ### 4.1 Host-authoritative event log and snapshot (built)
 - The **host's Room DB is the source of truth.** Guests never write game state. They send **intents** (`Intent{intentId, baseSeq, action: GameAction}`).
 - `GameAction` is a sealed, `@Serializable` wire form of the `GameState` mutations:
-  - **player actions:** `ScoreCards`, `ScorePoints`, `Bust`, `UndoBust`, `ResetToOpen`;
+  - **player actions:** `ScoreCards` (Brutal mode: optional `bonusTarget`, the Flip 7's −15 for that player), `ScorePoints`, `Bust`, `UndoBust`, `ResetToOpen`, `SetBustMinus` (Brutal mode: minus cards on a bust);
   - **host-only:** `AdjustTotal`, `RemoveAdjustment`, `RestoreAdjustment`, `CloseRound`, `NextRound`, `CloseRoundAndStartNext`, `ReopenRound`, `EndGame`, `SetTarget`, `ReorderSeats`, `SwapSeats`, `MoveSeat`, `MovePosition`, `ChangeLineup`.
   
   Player actions carry an **explicit round**, so a late intent never lands in the next round.
@@ -217,11 +219,12 @@ intent{intentId, baseSeq, action}             event{seq, at, action, intentId?, 
 claim{me?, scans[], helperName?, force}       intent_ack{intentId, seq}          (duplicate)
 resync{lastSeq}                               intent_rejected{intentId, reason, detail?, author?}
 leave{}                                       snapshot{seq, snapshot}
-                                              roster{devices[]}
+set_avatar{playerId, avatar}                  roster{devices[]}
                                               claim_rejected{conflicts[{playerId, deviceId, isMe}], problem?}
+                                              avatar_rejected{playerId, problem}
 snapshot = {game: GameDto, players: [PlayerDto], authors: [{round, playerId, deviceId}]}
 ```
-`reason`: join `VERSION_MISMATCH | BAD_TOKEN | WRONG_SESSION | SESSION_FULL | REMOVED`, intent `STALE | NOT_ALLOWED | INVALID`; claim `problem`: `HELPER_NAME_MISSING | UNKNOWN_PLAYER`.
+`reason`: join `VERSION_MISMATCH | BAD_TOKEN | WRONG_SESSION | SESSION_FULL | REMOVED`, intent `STALE | NOT_ALLOWED | INVALID`; claim `problem`: `HELPER_NAME_MISSING | UNKNOWN_PLAYER`; avatar `problem`: `NOT_ALLOWED | UNKNOWN_PLAYER` (also when the host couldn't store it). An accepted `set_avatar` is answered by a `snapshot` to everyone (same seq).
 
 ### 5.3 Wire DTOs
 The domain classes (`GameState`, `PlayerResult`, …) are **not** annotated. The protocol has its own DTOs (`GameDto`, `RoundDto`, `ResultDto`, `WireCard{label, ignored}`). Card labels are the stable detector labels (`ml/config/cards.yaml`), so refactoring the domain can't silently change the wire format.
@@ -271,7 +274,7 @@ On 12+ the radio permissions show as **one "Nearby devices" dialog**, followed b
 #### 6.3.1 Failures, settings and diagnostics (field report 2026-10-19)
 Samsung phones couldn't join a game hosted on the Pixel 10 Pro (Android 17), but the Pixel could join theirs. The Join screen on the Samsungs flickered between "Connecting" and the permissions message although the permissions were granted. The cause was a resume effect keyed on the radio status: Nearby reported `MISSING_PERMISSION_*`, our check found everything granted, and the effect ran leave + join in a loop (each time deleting the saved session and restarting the service). The Pixel's logcat from that evening had already rotated, so Nearby's actual code is unknown. **Likely cause: Location switched off on the Samsungs.** Android turns BLE scanning off together with Location unless BLUETOOTH_SCAN declares `neverForLocation` ([AOSP BLE](https://source.android.com/docs/core/connect/bluetooth/ble)). Scan7 doesn't declare it, because Nearby needs location. Only discovery scans, which fits the asymmetry. Nearby lists 8025 `MISSING_SETTING_LOCATION_MUST_BE_ON` as deprecated, so it may report this case under another code.
 
-- **Settings first.** `Radio.settings()` reads Location (`LocationManagerCompat.isLocationEnabled`), Bluetooth and Wi-Fi. `NearbyPermissions.blockingSetting()` blocks **discovery when Location is off (every API level)**; the message says Android needs Location on to find nearby phones and that Scan7 never stores or shares the location. The result is `TransportStatus.NeedsSetting(LOCATION)`, and Nearby's 8025 maps to the same state. Bluetooth off and Wi-Fi off are only hints with a settings button (the try goes on: Nearby can still use the other radio); a Nearby code that names Bluetooth as a setting still gives `NeedsSetting(BLUETOOTH)`.
+- **Settings first.** `Radio.settings()` reads Location (`LocationManagerCompat.isLocationEnabled`), Bluetooth and Wi-Fi. `NearbyPermissions.blockingSetting()` blocks **discovery when Location is off (every API level)**; the message says Android needs Location on to find nearby phones and that Scan7 never stores or shares the location. The result is `TransportStatus.NeedsSetting(LOCATION)`, and Nearby's 8025 maps to the same state. Bluetooth off and Wi-Fi off are only recommended items of the connection checklist (§6.3.2; the try goes on: Nearby can still use the other radio); a Nearby code that names Bluetooth as a setting still gives `NeedsSetting(BLUETOOTH)`.
 - **Nearby's code decides** (`NearbyCodes`: 8025 setting; 8029–8039 permissions, each with the permission it names; 8007 / 8012 / 8013 radio; 8001–8003 already active; 8008 / 8009 / 8050 busy). If Nearby names a permission and our check finds one missing, the state is `MissingPermissions(list, code)` (Allow). If our check finds everything granted, the state is **`NearbyRefused(permission, code)`**, with App settings + Try again and no automatic retry.
 - **Bounded retries.** A radio error, an unanswered request or a host lost mid-handshake backs off (1…30 s), and after **6 failures in a row** the transport stops at `Failed(error, code)` with Try again. A successful link resets the count; a drop of an established link still reconnects without limit. **8008** (`STATUS_ALREADY_HAVE_ACTIVE_STRATEGY`) clears Nearby once (stop advertising / discovery, `stopAllEndpoints`) and tries again after 500 ms. A second 8008 fails. The host retries `startAdvertising` the same way.
 - **"Not found yet"**: after 20 s of discovery without the host, the state is `NotFound` ("Keep the share screen open on the host's phone and hold the phones close together"). Discovery keeps running.
@@ -279,7 +282,14 @@ Samsung phones couldn't join a game hosted on the Pixel 10 Pro (Android 17), but
 - **Play services** missing or too old (`GoogleApiAvailability`) overrides the transport state and offers Play's own update flow.
 - **Technical details** (collapsed, also in release builds) on the Join screen until joined and on the share sheet. They show the role and state, tries / requests / failures in a row, the last code + name + call, "Nearby says missing: X", every required and install-time permission ✓/✗, Location / Bluetooth / Wi-Fi, Android version, maker and model, the Play services version and availability, the app version, and the last 30 events of `RadioLog` (in memory, 200 events). `RadioLog` is fed by GmsConnectionsApi, Radio, the transports and FrameLog. FrameLog adds **message types only** (no JSON, no names). "Copy log" puts the text on the clipboard (a toast below API 33). Nothing is written to disk or uploaded.
 
-Unit tests: NTT `nearbyNamingAGrantedPermission_stopsWithoutRetrying`, `locationOff_isNeedsSetting_…`, `radioErrors_stopAfterSixInARow_…`, `alreadyHaveActiveStrategy_…`, `hostNotFound_after20s_…`, `host_retriesRadioErrors_…`; NPT `nearbyCodes_…`, `settings_…`; `share/RadioTextTest`.
+#### 6.3.2 Connection checklist and connection log (user report 2026-10-25: "state which settings should be enabled … and link to the settings")
+- **Checklist** (`share/ConnectionChecklist.kt`, plain Kotlin + `ConnectionChecklistTest`; Android reads in `ui/share/RadioPermissions.kt`, rows in `ConnectionChecklistUi.kt`). Items: Bluetooth, Wi-Fi, Location (setting), location permission (precise, every API level), "Nearby devices" permission (31+). Each row: ✓ / ⚠, On / Off / Allowed / Not allowed, a plain "why" (Bluetooth finds the phones, then Wi-Fi for speed; Wi-Fi needs no network; Location: Android requires it, Scan7 never reads or stores it) and a button: Bluetooth = the system "turn on" dialog (`ACTION_REQUEST_ENABLE`; needs `BLUETOOTH_CONNECT` on 31+, else Bluetooth settings), Wi-Fi = `Settings.Panel.ACTION_WIFI`, Location = location settings, permissions = the system dialog, or the app settings when Android won't ask again (denied, no rationale).
+- **Blocking**: both permission groups; the Location setting for the guest only (the host only advertises: there it is "Recommended"); Bluetooth and Wi-Fi are recommended, both off blocks. `RadioPermissionRequest.run(role)` replaces the old one-line rationale: nothing blocking → starts at once; else the checklist dialog ("Before the phones can connect", Cancel backs out) that continues by itself when the last blocking item is fixed.
+- **Live**: re-read on ON_RESUME, on the system broadcasts (Bluetooth state, Wi-Fi state, Location mode / providers) and after the permission and Bluetooth results. On the Join screen and the share sheet the checklist sits on top of the radio panel: expanded when something is missing, one line "Ready to connect" (+ Show checklist) when all is on. When a missing item gets fixed, the panel starts one fresh try (debounced 800 ms).
+- **"Trouble connecting?"** under the radio line on Failed / Reconnecting / NearbyRefused / NotFound, or for the guest after 20 s without a link: keep the phones close, screens on, keep the host's share screen open (guest), same Scan7 version, check the list on both phones, Try again / share again.
+- **Connection log (debug builds only)**: `share/ConnectionLog.kt` writes every `Scan7Nearby` / `Scan7Frames` logcat line (full frame JSON, so with player names) with a timestamp to `files/logs/nearby_log.txt` via `RotatingFileLog` (cap 2 MB, then `nearby_log.1.txt`; one old file). Started by `Radio` (play) on first use; release builds never install it. Debug menu → **Connection log** shows the last 400 lines, Share (both files as one text through the debug-only FileProvider `${applicationId}.connectionlog`, `src/debug/AndroidManifest.xml`), Clear. Or `adb shell run-as net.moesli.scan7 cat files/logs/nearby_log.txt`.
+
+Unit tests: NTT `nearbyNamingAGrantedPermission_stopsWithoutRetrying`, `locationOff_isNeedsSetting_…`, `radioErrors_stopAfterSixInARow_…`, `alreadyHaveActiveStrategy_…`, `hostNotFound_after20s_…`, `host_retriesRadioErrors_…`; NPT `nearbyCodes_…`, `settings_…`; `share/RadioTextTest`, `share/ConnectionChecklistTest`, `share/RotatingFileLogTest`.
 
 ### 6.4 Dependency, flavors, license
 - `com.google.android.gms:play-services-nearby` is **proprietary** (Play services) and needs Play services on the phone, which excludes de-Googled ROMs and Huawei.

@@ -1,6 +1,7 @@
 package net.moesli.scan7
 
 import net.moesli.scan7.game.GameKind
+import net.moesli.scan7.ui.theme.ThemeMode
 
 /**
  * Scanjo, the Skyjo score counter (-Pscan7.brand=scanjo, app/build.gradle.kts "Brand";
@@ -13,8 +14,8 @@ object Brand {
     /** Skyjo only. */
     val games: List<GameKind> = listOf(GameKind.SKYJO)
 
-    /** Sky Day by default, Sky Night when the system is in dark mode. */
-    const val FOLLOWS_SYSTEM_THEME = true
+    /** Theme mode until the player picks one (Home ⋮ → Theme): Sky Day, Sky Night when the system is dark. */
+    val DEFAULT_THEME_MODE: ThemeMode = ThemeMode.SYSTEM
 
     /** Display font (ui/theme/BrandTheme.kt), named for the About notices. */
     const val DISPLAY_FONT = "Fredoka"

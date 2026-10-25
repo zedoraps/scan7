@@ -109,7 +109,7 @@ fun ProgressStrip(
                         segments.forEach { s ->
                             when (s.status) {
                                 PlayerStatus.Open -> drawPath(s.path, colors.openOutline, style = outline)
-                                PlayerStatus.Bust -> drawPath(s.path, colors.bust, style = Fill)
+                                is PlayerStatus.Bust -> drawPath(s.path, colors.bust, style = Fill)
                                 is PlayerStatus.Scored -> if (s.band == null) {
                                     drawPath(s.path, s.color, style = Fill)
                                 } else {

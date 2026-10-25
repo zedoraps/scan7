@@ -58,6 +58,11 @@ data class RoundUiState(
     val share: RoundShareUi? = null,
     /** The lowest total wins (Skyjo): the strip says "lowest wins · ends at 100". */
     val lowestWins: Boolean = false,
+    /**
+     * Multiplayer guest: the table view turned by this many quarter turns clockwise (0–3,
+     * `TableTurn.kt`), a local view setting; positions in [players] stay the host's.
+     */
+    val tableTurns: Int = 0,
 ) {
     /** The player for "Scan next", or null when nobody is open. */
     val nextOpen: RoundPlayer?
@@ -165,6 +170,12 @@ interface RoundActions {
 
     /** Multiplayer (host): header share icon → share sheet. */
     fun onShare() {}
+
+    /** Multiplayer guest: the table's turn button (one more quarter turn clockwise). */
+    fun onTurnTable() {}
+
+    /** Tap on the auto-next countdown ring: stop it, the round stays as it is ("Next round" still works). */
+    fun onCancelAutoNext() {}
 }
 
 /** No-op actions (previews). */

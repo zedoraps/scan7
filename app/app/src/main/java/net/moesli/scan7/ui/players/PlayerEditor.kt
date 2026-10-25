@@ -311,6 +311,57 @@ fun PlayerEditorHost(
     )
 }
 
+/**
+ * "Change avatar" on a joined game: the avatar editor without the name (guests never rename) and
+ * without Delete. [onSave] gets the new avatar after the sheet slid down; the host stores it and its
+ * snapshot updates the game. Colors of [dotPlayers] (the game's other players) get a dot.
+ */
+@Composable
+fun AvatarChangeSheet(
+    player: Player,
+    dotPlayers: List<Player>,
+    onSave: (Avatar) -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Scan7BottomSheet(onDismiss = onDismiss, modifier = modifier) { sheet ->
+        AvatarChangeContent(player, dotPlayers, onSave = { a -> sheet.hideThen({ onSave(a) }) })
+    }
+}
+
+/** Content of [AvatarChangeSheet] (previews). */
+@Composable
+fun AvatarChangeContent(player: Player, dotPlayers: List<Player>, onSave: (Avatar) -> Unit) {
+    val colors = Scan7Theme.colors
+    var avatar by rememberSaveable(player.id, stateSaver = AvatarSaver) { mutableStateOf(player.avatar) }
+    val usedBy = remember(dotPlayers, player.id) { colorOwners(dotPlayers, player.id).mapValues { (_, ps) -> ps.map { it.name } } }
+    Column {
+        AvatarEditorHeader(
+            title = stringResource(R.string.sheet_change_avatar),
+            onShuffle = { avatar = shuffledAvatar(avatar, dotPlayers.filter { it.id != player.id }.map { it.avatar.color }) },
+        )
+        Column(
+            verticalArrangement = Arrangement.spacedBy(Scan7Spacing.l),
+            modifier = Modifier
+                .weight(1f, fill = false)
+                .verticalScroll(rememberScrollState())
+                .padding(vertical = Scan7Spacing.m),
+        ) {
+            AvatarPreviewRow(avatar, player.name) {
+                Text(player.name, color = colors.text, style = Scan7Type.headline16, maxLines = 2)
+            }
+            AvatarPickers(avatar = avatar, onChange = { avatar = it }, usedBy = usedBy)
+        }
+        PrimaryButton(
+            stringResource(R.string.action_save),
+            { onSave(avatar) },
+            Modifier.fillMaxWidth(),
+            height = 56.dp,
+            enabled = avatar != player.avatar,
+        )
+    }
+}
+
 internal val SampleStoredPlayers: List<Player> = listOf(
     Player(1, "Philip", sampleAvatar("Philip")),
     Player(2, "Anna", sampleAvatar("Anna")),
@@ -329,6 +380,14 @@ private fun PlayerEditorPreview() {
                 PlayerEditorContent(EditorTarget.Edit(SampleStoredPlayers[1]), SampleStoredPlayers, { _, _ -> }, onDelete = {}, dotPlayers = SampleStoredPlayers.take(4))
             }
         }
+    }
+}
+
+@Preview(widthDp = 390)
+@Composable
+private fun AvatarChangePreview() {
+    Scan7Theme {
+        BottomSheetPanel { AvatarChangeContent(SampleStoredPlayers[1], SampleStoredPlayers.take(4), {}) }
     }
 }
 

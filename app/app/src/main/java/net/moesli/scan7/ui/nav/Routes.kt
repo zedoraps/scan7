@@ -3,6 +3,7 @@ package net.moesli.scan7.ui.nav
 import androidx.navigation3.runtime.NavKey
 import kotlinx.serialization.Serializable
 import net.moesli.scan7.Brand
+import net.moesli.scan7.game.BrutalOptions
 import net.moesli.scan7.game.EnderPenalty
 import net.moesli.scan7.game.GameKind
 import net.moesli.scan7.game.GameState
@@ -27,7 +28,7 @@ enum class ScanStart {
  * Debug screens (debug menu + the screens it opens). [SCAN_DEMO] has no menu entry: only the
  * `debug_scan_demo` / `debug_scan_photo` launch hooks open it.
  */
-enum class DebugScreen { HOME, CAMERA, PHOTO, SCAN_DEMO, AVATARS, MULTIPLAYER }
+enum class DebugScreen { HOME, CAMERA, PHOTO, SCAN_DEMO, AVATARS, MULTIPLAYER, CONNECTION_LOG }
 
 /**
  * One entry of the app's back stack: a Navigation 3 key. Plain `@Serializable` data, so the stack
@@ -51,10 +52,11 @@ sealed interface Route : NavKey {
         val target: Int = Brand.games.first().rules.defaultTarget,
         val kind: GameKind = Brand.games.first(),
         val enderPenalty: EnderPenalty = EnderPenalty.OFFICIAL,
+        val brutal: BrutalOptions = BrutalOptions.OFF,
     ) : Route {
         companion object {
             /** "Same players, new game" after [state]. */
-            fun samePlayers(state: GameState) = NewGame(state.playerIds, state.target, state.kind, state.enderPenalty)
+            fun samePlayers(state: GameState) = NewGame(state.playerIds, state.target, state.kind, state.enderPenalty, state.brutal)
         }
     }
 

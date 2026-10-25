@@ -280,6 +280,16 @@ class GameStateTest {
         assertEquals(listOf(1L), g.winners)
     }
 
+    @Test
+    fun closingEndsGame_onlyWhenTheClosedRoundReachesTheTarget() {
+        val notYet = start.scorePoints(1, 150, 1).scorePoints(2, 5, 1).scorePoints(3, 5, 1)
+        assertFalse(notYet.closingEndsGame())
+        val reaches = start.scorePoints(1, 210, 1).scorePoints(2, 5, 1).scorePoints(3, 5, 1)
+        assertTrue(reaches.closingEndsGame())
+        assertFalse(reaches.isOver) // only a forecast: the round is still running
+        assertFalse(reaches.closeRound(now = 2).closingEndsGame()) // already closed
+    }
+
     // ---- Close round / game over ----
 
     @Test

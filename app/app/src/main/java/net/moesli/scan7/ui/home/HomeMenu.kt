@@ -24,6 +24,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -52,7 +53,7 @@ import net.moesli.scan7.ui.theme.Scan7Type
 /**
  * ⋮ in the Home header (same 48 dp button as the round screen's menu): an M3 [DropdownMenu]
  * restyled like the after-scan menu with the [version] as a muted first line, **About & licenses**
- * ([onAbout]) and **Language** as an inline radio group (System default / English / Deutsch,
+ * ([onAbout]), **Theme** (opens [ThemeSheet]) and **Language** as an inline radio group (System default / English / Deutsch,
  * [AppLocales]; on API 33+ the same setting as Settings > Apps > Scan7 > Language). Inline radios
  * instead of a second menu: three short options, and M3 has no nested menus.
  */
@@ -62,6 +63,8 @@ fun HomeMenuButton(version: String, onAbout: () -> Unit, modifier: Modifier = Mo
     val context = LocalContext.current
     val activity = LocalActivity.current
     var expanded by remember { mutableStateOf(false) }
+    var showTheme by rememberSaveable { mutableStateOf(false) }
+    if (showTheme) ThemeSheet(onDismiss = { showTheme = false })
     val current = remember(expanded) { AppLocales.current(context) }
     Box(modifier) {
         IconButton(onClick = { expanded = true }, contentDescription = stringResource(R.string.home_more_options)) { MenuIcon(colors.text) }
@@ -83,26 +86,13 @@ fun HomeMenuButton(version: String, onAbout: () -> Unit, modifier: Modifier = Mo
                 maxLines = 1,
                 modifier = Modifier.padding(horizontal = Scan7Spacing.l, vertical = Scan7Spacing.s),
             )
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(Scan7Spacing.m),
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(Scan7Spacing.minTouch + Scan7Spacing.s)
-                    .scan7Clickable({
-                        expanded = false
-                        onAbout()
-                    })
-                    .padding(horizontal = Scan7Spacing.l),
-            ) {
-                Text(
-                    stringResource(R.string.about_title),
-                    color = colors.text,
-                    style = Scan7Type.button.copy(fontSize = 15.sp),
-                    maxLines = 1,
-                    modifier = Modifier.weight(1f),
-                )
-                ChevronRightIcon(colors.textMuted)
+            MenuLinkRow(stringResource(R.string.about_title)) {
+                expanded = false
+                onAbout()
+            }
+            MenuLinkRow(stringResource(R.string.theme_title)) {
+                expanded = false
+                showTheme = true
             }
             HorizontalDivider(color = colors.lineSubtle, modifier = Modifier.padding(vertical = Scan7Spacing.xs))
             Text(
@@ -151,5 +141,29 @@ fun HomeMenuButton(version: String, onAbout: () -> Unit, modifier: Modifier = Mo
                 }
             }
         }
+    }
+}
+
+/** A menu row that opens something: label + chevron. */
+@Composable
+private fun MenuLinkRow(label: String, onClick: () -> Unit) {
+    val colors = Scan7Theme.colors
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(Scan7Spacing.m),
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(Scan7Spacing.minTouch + Scan7Spacing.s)
+            .scan7Clickable(onClick)
+            .padding(horizontal = Scan7Spacing.l),
+    ) {
+        Text(
+            label,
+            color = colors.text,
+            style = Scan7Type.button.copy(fontSize = 15.sp),
+            maxLines = 1,
+            modifier = Modifier.weight(1f),
+        )
+        ChevronRightIcon(colors.textMuted)
     }
 }

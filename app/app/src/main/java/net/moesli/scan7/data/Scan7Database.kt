@@ -7,7 +7,7 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 
 /** Room schema version (bump together with a migration; schemas are exported to app/schemas). */
-const val DB_SCHEMA_VERSION = 7
+const val DB_SCHEMA_VERSION = 8
 
 @Database(
     entities = [
@@ -35,6 +35,9 @@ const val DB_SCHEMA_VERSION = 7
         AutoMigration(from = 5, to = 6),
         // 7: Skyjo: games.kind (default FLIP7) + enderPenalty, rounds.endedBy, result_cards.slot.
         AutoMigration(from = 6, to = 7),
+        // 8: With a Vengeance's Brutal mode: games.brutalNegative / brutalBustMinus / brutalStealBonus
+        // (default 0 = off), round_results.bonusTarget (null = the Flip 7 kept its +15).
+        AutoMigration(from = 7, to = 8),
     ],
 )
 abstract class Scan7Database : RoomDatabase() {

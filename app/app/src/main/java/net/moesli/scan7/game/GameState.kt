@@ -1,5 +1,8 @@
 package net.moesli.scan7.game
 
+import net.moesli.scan7.scoring.Card
+import net.moesli.scan7.scoring.CardKind
+import net.moesli.scan7.scoring.FLIP_7_BONUS
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -66,6 +69,8 @@ data class GameState(
      * [scanDirection] (docs/dev/MULTI_DEVICE.md rule 16).
      */
     val scanOnly: Set<Long>? = null,
+    /** With a Vengeance: the Brutal mode rules this game plays (chosen on New game); off for the other games. */
+    val brutal: BrutalOptions = BrutalOptions.OFF,
 ) {
     init {
         require(seats.isNotEmpty()) { "A game needs at least one player" }
@@ -77,9 +82,12 @@ data class GameState(
         require(rounds.isNotEmpty()) { "A game has at least one round" }
         require(rounds.mapIndexed { i, r -> r.number == i + 1 }.all { it }) { "Rounds must be numbered 1..n" }
         require(rounds.dropLast(1).all { it.isClosed }) { "Only the last round may be open" }
+        require(!brutal.any || kind == GameKind.VENGEANCE) { "Brutal mode is a With a Vengeance option" }
     }
 
-    val rules: GameRules get() = kind.rules
+    /** The game's rules: [kind]'s, with the game's [brutal] options for With a Vengeance. */
+    val rules: GameRules
+        get() = kind.rules.let { if (it is VengeanceGameRules) it.withBrutal(brutal) else it }
 
     // ---- Queries -------------------------------------------------------------------------
 
@@ -144,10 +152,25 @@ data class GameState(
 
     /**
      * [playerId]'s counted points in [round]: as entered, or the [EnderPenalty] for a penalised round
-     * ender ([isDoubled]). Every total uses this.
+     * ender ([isDoubled]); Brutal mode's Flip 7 choice moves its bonus: without the +15 they gave
+     * away ([PlayerResult.bonusTarget]) and −15 for each Flip 7 that named them ([bonusPenalty]).
+     * Every total uses this.
      */
-    fun roundPoints(round: RoundState, playerId: Long): Int =
-        if (isDoubled(round, playerId)) enderPenalty.enderPoints(round.points(playerId), othersPoints(round, playerId)) else round.points(playerId)
+    fun roundPoints(round: RoundState, playerId: Long): Int {
+        val entered = round.points(playerId)
+        val own = if (isDoubled(round, playerId)) enderPenalty.enderPoints(entered, othersPoints(round, playerId)) else round.result(playerId).ownPoints
+        return own + bonusPenalty(round, playerId)
+    }
+
+    /**
+     * Brutal mode: what [playerId] loses in [round] because others' Flip 7s named them
+     * ([PlayerResult.bonusTarget]): −15 per Flip 7, 0 without.
+     */
+    fun bonusPenalty(round: RoundState, playerId: Long): Int = -FLIP_7_BONUS * bonusGivers(round, playerId).size
+
+    /** Brutal mode: the players whose Flip 7 in [round] gave [playerId] −15 instead of taking the +15, in seating order. */
+    fun bonusGivers(round: RoundState, playerId: Long): List<Long> =
+        everyoneIds.filter { p -> p != playerId && round.result(p).let { it.givesBonusAway && it.bonusTarget == playerId } }
 
     /** [roundPoints] by round number. */
     fun roundPoints(round: Int, playerId: Long): Int = roundPoints(round(round), playerId)
@@ -230,6 +253,13 @@ data class GameState(
     val isOver: Boolean get() = currentRound.isClosed && (endedEarly || seatedTotals.values.any { it >= target })
 
     /**
+     * Closing the running round now would end the game ([isOver] after [closeRound]; a Skyjo round
+     * ender's penalty is not known yet and not counted). `false` once the round is closed or the
+     * game was abandoned.
+     */
+    fun closingEndsGame(): Boolean = !currentRound.isClosed && !abandoned && closeRound(now = 0L).isOver
+
+    /**
      * Best total of the seated players once [isOver] (several on an exact tie = shared win), in
      * seating order. A player who left can't win.
      */
@@ -278,6 +308,10 @@ data class GameState(
      * Scores [playerId] from confirmed cards (scan review OK, manual save, edit) by the game's
      * [GameRules.score] (Flip 7: duplicate numbers make it a bust, 0 points). [round] defaults to
      * the running round; a closed round can be edited and totals / game over are recomputed.
+     *
+     * [bonusTarget] (Brutal mode [BrutalOptions.stealBonus], a Flip 7 row only): the other player of
+     * that round who gets −15 instead of this player's +15; `null` = "+15 for me". A new result
+     * replaces the old one, so an edit / rescan without it takes the +15 again.
      */
     fun scoreCards(
         playerId: Long,
@@ -285,18 +319,42 @@ data class GameState(
         source: ResultSource,
         now: Long,
         round: Int = currentRound.number,
+        bonusTarget: Long? = null,
     ): GameState {
         require(source == ResultSource.SCAN || source == ResultSource.MANUAL) { "Cards come from a scan or manual entry" }
         require(cards.all { rules.cardFromLabel(it.card.label) == it.card }) { "Cards of another game" }
         val score = rules.score(cards)
+        if (bonusTarget != null) {
+            require(brutal.stealBonus) { "This game doesn't give the Flip 7 bonus away" }
+            require(score.flip7) { "Only a Flip 7 can give its bonus away" }
+            require(bonusTarget != playerId) { "The bonus goes to someone else" }
+            require(bonusTarget in everyoneIds && playedIn(bonusTarget, round)) { "Player $bonusTarget didn't play round $round" }
+        }
         val result = PlayerResult(
             status = if (score.bust) ResultStatus.BUST else ResultStatus.SCORED,
             points = score.points,
             source = source,
             cards = cards,
             updatedAt = now,
+            bonusTarget = bonusTarget,
         )
         return setResult(playerId, round, result, now)
+    }
+
+    /**
+     * Brutal mode [BrutalOptions.bustMinus]: the minus cards others played against busted [playerId]
+     * in [round] ([minus]: minus cards only, replacing the ones the result had; empty = none). The
+     * result stays a bust (also a one-tap one, whose undo still works) and scores −(their sum).
+     */
+    fun withBustMinus(playerId: Long, minus: List<ConfirmedCard>, now: Long, round: Int = currentRound.number): GameState {
+        check(brutal.bustMinus) { "This game has no minus cards against busted players" }
+        require(minus.all { (it.card as? Card)?.kind == CardKind.MODIFIER_MINUS && rules.cardFromLabel(it.card.label) == it.card }) { "Minus cards only" }
+        val res = result(playerId, round)
+        check(res.status == ResultStatus.BUST) { "Player $playerId is not bust" }
+        val distinct = minus.distinctBy { it.card }.map { it.copy(ignored = false, slot = null) }
+        val cards = res.cards.filterNot { (it.card as? Card)?.kind == CardKind.MODIFIER_MINUS } + distinct
+        val points = -distinct.sumOf { (it.card as Card).value!! }
+        return setResult(playerId, round, res.copy(points = points, cards = cards, updatedAt = now), now)
     }
 
     /** Sets [points] directly without cards (manual correction; at least [GameRules.minPoints]). */
@@ -513,7 +571,9 @@ data class GameState(
             if (playedBefore || adjusted) departedNow = departedNow + DepartedPlayer(p, joinedRound(p), round.number)
         }
         for (p in joining) joined = if (round.number > 1) joined + (p to round.number) else joined - p
-        val results = round.results.filterKeys { it !in leaving } + joining.associateWith { PlayerResult(updatedAt = now) }
+        // A Flip 7 that gave its −15 to a player who leaves takes the +15 again (their result is dropped).
+        val results = round.results.filterKeys { it !in leaving }.mapValues { (_, r) -> if (r.bonusTarget in leaving) r.copy(bonusTarget = null) else r } +
+            joining.associateWith { PlayerResult(updatedAt = now) }
         val endedBy = round.endedBy?.takeIf { it !in leaving }
         return copy(
             seats = lineup.map { Seat(it.playerId, it.position.clamped()) },
@@ -620,6 +680,7 @@ data class GameState(
             positions: List<TablePosition>? = null,
             kind: GameKind = GameKind.FLIP7,
             enderPenalty: EnderPenalty = EnderPenalty.OFFICIAL,
+            brutal: BrutalOptions = BrutalOptions.OFF,
         ): GameState {
             require(players.isNotEmpty()) { "A game needs at least one player" }
             require(players.size <= MAX_PLAYERS) { "At most $MAX_PLAYERS players" }
@@ -634,6 +695,8 @@ data class GameState(
                     ?: initialSeats(ids, previousPositions),
                 rounds = listOf(RoundState(1, ids.associateWith { PlayerResult.OPEN })),
                 startedAt = startedAt,
+                // Only With a Vengeance has Brutal mode (a stale choice from another game is dropped).
+                brutal = if (kind == GameKind.VENGEANCE) brutal else BrutalOptions.OFF,
             )
         }
 

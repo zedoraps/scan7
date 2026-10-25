@@ -48,7 +48,7 @@ class RoundMappingTest {
         assertEquals(listOf("Anna", "Ben", "Cleo", "Dan"), ui.players.map { it.player.name })
         assertEquals(PlayerStatus.Scored(30), ui.players[0].player.status)
         assertEquals(PlayerStatus.Open, ui.players[1].player.status)
-        assertEquals(PlayerStatus.Bust, ui.players[2].player.status)
+        assertEquals(PlayerStatus.Bust(), ui.players[2].player.status)
         assertEquals(listOf(30, 0, 0, 0), ui.players.map { it.player.total })
         assertEquals(defaultPositions(4), ui.players.map { it.position })
     }
@@ -206,7 +206,7 @@ class RoundMappingTest {
         assertEquals(ResultSource.MANUAL, outcome.resultSource)
         val g = start.scoreCards(2, outcome.toConfirmedCards(), outcome.resultSource, now = 1)
         val ui = snap(g).toRoundUiState()
-        assertEquals(PlayerStatus.Bust, ui.players[1].player.status)
+        assertEquals(PlayerStatus.Bust(), ui.players[1].player.status)
         assertEquals(3, g.result(2).cards.size)
         assertEquals(ResultSource.MANUAL, g.result(2).source)
     }

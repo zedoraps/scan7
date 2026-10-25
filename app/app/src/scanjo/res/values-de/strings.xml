@@ -16,4 +16,5 @@
     <string name="permission_rationale_nearby">Scanjo verbindet die Handys an deinem Tisch über „Geräte in der Nähe“ und den genauen Standort. Scanjo nutzt deinen Standort nie, und nichts geht ins Internet.</string>
     <string name="permission_rationale_location">Android braucht den Standortzugriff, um Handys in der Nähe zu finden. Scanjo nutzt deinen Standort nie.</string>
     <string name="radio_permissions_missing">Scanjo braucht die Berechtigungen „Geräte in der Nähe“ und Standort, um die Handys zu verbinden.</string>
+    <string name="theme_palette_brand">Himmel</string>
 </resources>

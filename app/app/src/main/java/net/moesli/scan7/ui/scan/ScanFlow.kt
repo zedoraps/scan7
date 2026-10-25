@@ -8,6 +8,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
+import net.moesli.scan7.scoring.RowRules
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -23,6 +25,13 @@ import net.moesli.scan7.scoring.Card
 import net.moesli.scan7.scoring.Deck
 import net.moesli.scan7.ui.components.PlayerUi
 import net.moesli.scan7.ui.round.BustToastState
+
+/**
+ * How a row scores in the game on screen (With a Vengeance's Brutal mode: no floor at 0, minus
+ * cards on a bust): the review, manual entry and player sheet score with it. Provided by the scan
+ * and round routes from [net.moesli.scan7.game.BrutalOptions.rowRules]; the printed rules elsewhere.
+ */
+val LocalRowRules = staticCompositionLocalOf { RowRules.DEFAULT }
 
 /** How the scan was started. */
 sealed interface ScanMode {

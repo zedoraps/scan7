@@ -58,7 +58,12 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import net.moesli.scan7.ui.components.IconButton
+import net.moesli.scan7.ui.components.RotateIcon
+import net.moesli.scan7.ui.components.scan7Clickable
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
@@ -137,6 +142,10 @@ private val BadgeRoom = 8.dp
  * The new game's seating step reuses this screen in arrange mode with two slots: [header] replaces
  * the round header (placed at the header row), [bottomBar] replaces the progress strip and bottom
  * buttons (it gets the band from the strip to the bottom buttons' bottom, not dimmed).
+ *
+ * [autoNext]: the "Start next round automatically" countdown runs (`AutoNextRound.kt`); it returns
+ * the part still left (1 → 0) for the ring around the round number, read while drawing. A tap on
+ * the round number then calls [RoundActions.onCancelAutoNext].
  */
 @Composable
 fun RoundScreen(
@@ -146,6 +155,7 @@ fun RoundScreen(
     toast: BustToastState = rememberBustToastState(),
     header: (@Composable (Modifier) -> Unit)? = null,
     bottomBar: (@Composable (Modifier) -> Unit)? = null,
+    autoNext: (() -> Float)? = null,
 ) {
     val colors = Scan7Theme.colors
     val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
@@ -166,8 +176,8 @@ fun RoundScreen(
             val dim = if (state.arranging) ARRANGE_DIM else 1f
 
             when (state.view) {
-                RoundView.Table -> TableView(state, actions, m, onBust)
-                RoundView.List -> ListView(state, actions, m, onBust)
+                RoundView.Table -> TableView(state, actions, m, onBust, autoNext)
+                RoundView.List -> ListView(state, actions, m, onBust, autoNext)
             }
 
             if (header != null) {
@@ -259,11 +269,13 @@ fun RoundScreen(
 // ---- Table view ---------------------------------------------------------------------------
 
 @Composable
-private fun TableView(state: RoundUiState, actions: RoundActions, m: RoundMetrics, onBust: (RoundPlayer) -> Unit) {
+private fun TableView(state: RoundUiState, actions: RoundActions, m: RoundMetrics, onBust: (RoundPlayer) -> Unit, autoNext: (() -> Float)?) {
     val density = LocalDensity.current
     val areaWidth = m.width - TableSideMargin * 2
-    // Largest card size whose default seats fit this screen (not by player count).
-    val size = tableCardSize(state.playerCount, areaWidth.value, (m.areaBottom - m.areaTop).value, TableSeatGap.value)
+    // A guest's turned table (TableTurn.kt): only the seats turn, cards and texts stay upright.
+    val turns = state.tableTurns
+    // Largest card size whose (turned) default seats fit this screen (not by player count).
+    val size = tableCardSize(state.playerCount, areaWidth.value, (m.areaBottom - m.areaTop).value, TableSeatGap.value, turns)
     val areaHeight = (m.areaBottom - m.areaTop).coerceAtLeast(size.height)
     // Short screens (16:9): smaller cards instead of overlapping seats; 1 on regular phones.
     val scale = tableCardScale(
@@ -273,6 +285,7 @@ private fun TableView(state: RoundUiState, actions: RoundActions, m: RoundMetric
         cardWidth = size.width.value,
         cardHeight = size.height.value,
         gap = TableSeatGap.value,
+        turns = turns,
     )
     val geometry = with(density) {
         TableGeometry(
@@ -304,26 +317,56 @@ private fun TableView(state: RoundUiState, actions: RoundActions, m: RoundMetric
         // screens: the top seat reaches down to the number). Above the number if free, else below,
         // else left out (the number alone still reads as the round; TalkBack gets the full text).
         val areaTopPx = with(density) { m.areaTop.toPx() }
-        val seats = state.players.map { geometry.topLeftOf(it.position) - Offset(0f, areaTopPx) }
+        val seats = state.players.map { geometry.topLeftOf(it.position.turned(turns)) - Offset(0f, areaTopPx) }
         val gap = with(density) { Scan7Spacing.s.roundToPx() }
+        val colors = Scan7Theme.colors
+        val description = listOfNotNull(
+            roundDescription,
+            joinedLine,
+            if (autoNext != null) stringResource(R.string.round_auto_next) else null,
+        ).joinToString(", ")
+        val cancelLabel = stringResource(R.string.round_auto_next_cancel)
+        // The ring follows the number's font size (its glyph overflows the trimmed line box).
+        val ringSide = with(density) { Scan7Type.roundNumberTable.fontSize.toDp() } * AUTO_NEXT_RING_SCALE
+        // The number (or the joined line) carries the heading; with the countdown the ring is on it
+        // and a tap stops it.
+        val main = Modifier
+            .then(
+                if (autoNext != null) {
+                    Modifier
+                        .countdownRing(autoNext, AutoNextRingPadding, colors.line, colors.accent, side = ringSide)
+                        .scan7Clickable(actions::onCancelAutoNext, onClickLabel = cancelLabel)
+                } else {
+                    Modifier
+                },
+            )
+            .clearAndSetSemantics {
+                contentDescription = description
+                heading()
+                if (autoNext != null) {
+                    onClick(cancelLabel) {
+                        actions.onCancelAutoNext()
+                        true
+                    }
+                }
+            }
         Layout(
             content = {
                 if (joinedLine != null) {
-                    Text(roundDescription.uppercase(), color = Scan7Theme.colors.textMuted, style = Scan7Type.capsLabel)
-                    Text(joinedLine, color = Scan7Theme.colors.accent, style = Scan7Type.headline16, textAlign = TextAlign.Center)
+                    Text(roundDescription.uppercase(), color = colors.textMuted, style = Scan7Type.capsLabel, modifier = Modifier.clearAndSetSemantics {})
+                    Text(joinedLine, color = colors.accent, style = Scan7Type.headline16, textAlign = TextAlign.Center, modifier = main)
                 } else {
-                    Text(stringResource(R.string.round_label), color = Scan7Theme.colors.textMuted, style = Scan7Type.capsLabel)
-                    Text(state.round.toString(), color = Scan7Theme.colors.text, style = Scan7Type.roundNumberTable)
+                    Text(stringResource(R.string.round_label), color = colors.textMuted, style = Scan7Type.capsLabel, modifier = Modifier.clearAndSetSemantics {})
+                    Text(state.round.toString(), color = colors.text, style = Scan7Type.roundNumberTable, modifier = main)
                 }
-            },
-            modifier = Modifier.clearAndSetSemantics {
-                contentDescription = listOfNotNull(roundDescription, joinedLine).joinToString(", ")
-                heading()
+                // Guest: turn the table so the seats match where the players really sit.
+                if (state.share?.guest == true) TurnTableButton(turns, actions::onTurnTable)
             },
         ) { measurables, constraints ->
             val loose = constraints.copy(minWidth = 0, minHeight = 0)
             val label = measurables[0].measure(loose)
             val number = measurables[1].measure(loose)
+            val turn = measurables.getOrNull(2)?.measure(loose)
             val width = constraints.maxWidth
             val height = constraints.maxHeight
             val top = (height - (label.height + gap + number.height)) / 2
@@ -334,17 +377,43 @@ private fun TableView(state: RoundUiState, actions: RoundActions, m: RoundMetric
                     y < s.y + geometry.cardHeight && y + label.height > s.y
             }
             val labelY = listOf(top, numberY + number.height + gap).firstOrNull(::free)
+            // The turn button goes below the number (and below the label when that went below).
+            val turnY = maxOf(numberY + number.height, if (labelY != null && labelY > numberY) labelY + label.height else 0) + gap
             layout(width, height) {
                 number.place((width - number.width) / 2, numberY)
                 if (labelY != null) label.place(labelX, labelY)
+                turn?.place((width - turn.width) / 2, turnY)
             }
         }
     }
 
     state.players.forEachIndexed { index, rp ->
         key(rp.id) {
-            TableSeat(rp, index, size, geometry, cardDensity, state, actions, onBust)
+            TableSeat(rp.copy(position = rp.position.turned(turns)), index, size, geometry, cardDensity, state, actions, onBust)
         }
+    }
+}
+
+/** Ring room around the table's round number while the auto-next countdown runs. */
+private val AutoNextRingPadding = 14.dp
+
+/** Smallest ring around the table's round number, in multiples of its font size. */
+private const val AUTO_NEXT_RING_SCALE = 1.5f
+
+/**
+ * Joined game: the table's turn button (one quarter turn clockwise per tap); cyan once turned.
+ * TalkBack: "Turn the table", "Turned 90°".
+ */
+@Composable
+private fun TurnTableButton(turns: Int, onTurn: () -> Unit) {
+    val colors = Scan7Theme.colors
+    val state = if (turns == 0) stringResource(R.string.table_turn_none) else stringResource(R.string.table_turn_state, tableTurnDegrees(turns))
+    IconButton(
+        onClick = onTurn,
+        contentDescription = stringResource(R.string.table_turn),
+        modifier = Modifier.semantics { stateDescription = state },
+    ) {
+        RotateIcon(if (turns == 0) colors.text else colors.accent)
     }
 }
 
@@ -407,7 +476,8 @@ private fun TableSeat(
                 // A long press without moving (or back to the same spot) stores nothing.
                 if (isTableMove(drag.raw - drag.start, touchSlop, rp.position, position)) {
                     pending = position
-                    actions.onMoveCard(rp.id, position)
+                    // [rp] shows the turned spot: store the unturned one.
+                    actions.onMoveCard(rp.id, position.turned(-state.tableTurns))
                 }
             }
 
@@ -480,7 +550,7 @@ private fun Offset.round(): IntOffset = IntOffset(x.roundToInt(), y.roundToInt()
 // ---- List view ----------------------------------------------------------------------------
 
 @Composable
-private fun ListView(state: RoundUiState, actions: RoundActions, m: RoundMetrics, onBust: (RoundPlayer) -> Unit) {
+private fun ListView(state: RoundUiState, actions: RoundActions, m: RoundMetrics, onBust: (RoundPlayer) -> Unit, autoNext: (() -> Float)?) {
     val colors = Scan7Theme.colors
     val rowsTop = m.areaTop + ListRowsOffset
     // Regular rows when they all fit this screen, else Compact (not by player count).
@@ -488,20 +558,37 @@ private fun ListView(state: RoundUiState, actions: RoundActions, m: RoundMetrics
 
     // No "ROUND n" in the seating step (no round yet); the rows keep their place.
     val roundDescription = stringResource(R.string.round_number, state.round)
+    val autoNextDescription = stringResource(R.string.round_auto_next)
+    val cancelLabel = stringResource(R.string.round_auto_next_cancel)
     if (!state.seating) Row(
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        // With the countdown the ring around the number needs a little more room from the label.
+        horizontalArrangement = Arrangement.spacedBy(if (autoNext != null) 18.dp else 10.dp),
         modifier = Modifier
             .offset(y = m.areaTop)
             .padding(horizontal = Scan7Spacing.screenMargin)
             .height(40.dp)
             .alpha(if (state.arranging) ARRANGE_DIM else 1f)
+            .then(if (autoNext != null) Modifier.scan7Clickable(actions::onCancelAutoNext, onClickLabel = cancelLabel) else Modifier)
             .clearAndSetSemantics {
-                contentDescription = roundDescription
+                contentDescription = if (autoNext != null) "$roundDescription, $autoNextDescription" else roundDescription
                 heading()
+                if (autoNext != null) {
+                    onClick(cancelLabel) {
+                        actions.onCancelAutoNext()
+                        true
+                    }
+                }
             },
     ) {
         Text(stringResource(R.string.round_label), color = colors.textMuted, style = Scan7Type.capsLabel, modifier = Modifier.alignByBaseline())
-        Text(state.round.toString(), color = colors.text, style = Scan7Type.roundNumberList, modifier = Modifier.alignByBaseline())
+        Text(
+            state.round.toString(),
+            color = colors.text,
+            style = Scan7Type.roundNumberList,
+            modifier = Modifier
+                .alignByBaseline()
+                .then(if (autoNext != null) Modifier.countdownRing(autoNext, 4.dp, colors.line, colors.accent) else Modifier),
+        )
     }
 
     // Rows scroll when they don't fit (10 rows on a small screen); header, strip and buttons stay put.

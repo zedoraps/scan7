@@ -39,14 +39,14 @@ import net.moesli.scan7.ui.theme.Scan7Type
 fun PlayerStatus.tagText(): String = when (this) {
     PlayerStatus.Open -> stringResource(R.string.tag_open)
     is PlayerStatus.Scored -> if (points < 0) stringResource(R.string.tag_scored_negative, -points) else stringResource(R.string.tag_scored, points)
-    PlayerStatus.Bust -> stringResource(R.string.label_bust_tag)
+    is PlayerStatus.Bust -> if (points < 0) stringResource(R.string.label_bust_tag_points, -points) else stringResource(R.string.label_bust_tag)
 }
 
 @Composable
 private fun PlayerStatus.tagDescription(): String = when (this) {
     PlayerStatus.Open -> stringResource(R.string.status_open)
     is PlayerStatus.Scored -> stringResource(R.string.status_scored, points)
-    PlayerStatus.Bust -> stringResource(R.string.status_bust)
+    is PlayerStatus.Bust -> if (points < 0) stringResource(R.string.status_bust_points, -points) else stringResource(R.string.status_bust)
 }
 
 /**
@@ -68,7 +68,7 @@ fun StatusTag(
     val (bg, ink) = when (status) {
         PlayerStatus.Open -> colors.ground.copy(alpha = 0f) to colors.textMuted
         is PlayerStatus.Scored -> colors.accentTint to colors.accentText
-        PlayerStatus.Bust -> colors.bust to colors.onAccent
+        is PlayerStatus.Bust -> colors.bust to colors.onAccent
     }
     val full = status.tagText()
     BoxWithConstraints(
@@ -151,7 +151,7 @@ private fun StatusTagPreview() {
                 .padding(Scan7Spacing.l),
         ) {
             Row(horizontalArrangement = Arrangement.spacedBy(Scan7Spacing.s)) {
-                listOf(PlayerStatus.Open, PlayerStatus.Scored(46), PlayerStatus.Bust).forEach {
+                listOf(PlayerStatus.Open, PlayerStatus.Scored(46), PlayerStatus.Bust()).forEach {
                     StatusTag(it, Modifier.width(96.dp))
                 }
             }

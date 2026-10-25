@@ -1,6 +1,8 @@
 package net.moesli.scan7
 
 import android.content.Context
+import android.content.res.Configuration
+import android.graphics.drawable.ColorDrawable
 import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
@@ -11,10 +13,13 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import java.io.File
@@ -28,6 +33,7 @@ import net.moesli.scan7.ui.nav.DebugLaunch
 import net.moesli.scan7.ui.nav.Route
 import net.moesli.scan7.ui.text.AppLocales
 import net.moesli.scan7.ui.theme.Scan7Theme
+import net.moesli.scan7.ui.theme.ThemeSettings
 
 /**
  * DEBUG BUILDS ONLY: `adb shell am start -n net.moesli.scan7/.MainActivity --es debug_photo <path>`
@@ -58,12 +64,11 @@ class MainActivity : ComponentActivity() {
         // Branded splash on every API level (Theme.Scan7.Starting → Theme.Scan7).
         installSplashScreen()
         super.onCreate(savedInstanceState)
-        // Always dark: light bar icons whatever the system theme is.
-        // Bar icons follow the brand theme: Scan7 always dark, Scanjo light or dark after the system.
-        val barStyle = if (Brand.FOLLOWS_SYSTEM_THEME) {
-            SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT)
-        } else {
+        // Edge-to-edge; the bar icon colours are set again from the theme in setContent (ThemedWindow).
+        val barStyle = if (ThemeSettings.choice(this).isDark(systemDark())) {
             SystemBarStyle.dark(Color.TRANSPARENT)
+        } else {
+            SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
         }
         enableEdgeToEdge(statusBarStyle = barStyle, navigationBarStyle = barStyle)
         if (BuildConfig.DEBUG && intent.getBooleanExtra(EXTRA_DEBUG_CPU, false)) {
@@ -90,6 +95,7 @@ class MainActivity : ComponentActivity() {
         val joinLink = intent?.data?.takeIf { it.scheme == Brand.JOIN_SCHEME && savedInstanceState == null }?.toString()
         setContent {
             Scan7Theme {
+                ThemedWindow()
                 val context = LocalContext.current
                 val modelInfo = remember { readModelInfo(context) }
                 // One call site for AppNavHost in every case: its saved back stack is keyed by its
@@ -106,6 +112,25 @@ class MainActivity : ComponentActivity() {
                     )
                 }
             }
+        }
+    }
+
+    private fun systemDark(): Boolean =
+        (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+
+    /**
+     * Keeps the system bar icons and the window background (seen behind the IME and during
+     * transitions) on the current theme: light icons on a dark palette, dark icons on a light one.
+     */
+    @Composable
+    private fun ThemedWindow() {
+        val dark = Scan7Theme.isDark
+        val ground = Scan7Theme.colors.ground.toArgb()
+        DisposableEffect(dark, ground) {
+            val style = if (dark) SystemBarStyle.dark(Color.TRANSPARENT) else SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
+            enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
+            window.setBackgroundDrawable(ColorDrawable(ground))
+            onDispose {}
         }
     }
 }

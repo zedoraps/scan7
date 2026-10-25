@@ -1,5 +1,7 @@
 package net.moesli.scan7.multiplayer
 
+import net.moesli.scan7.game.Avatar
+import net.moesli.scan7.game.BrutalOptions
 import net.moesli.scan7.game.ConfirmedCard
 import net.moesli.scan7.game.EnderPenalty
 import net.moesli.scan7.game.GameKind
@@ -33,6 +35,8 @@ class WireCodecTest {
             IntentRejected("d:2", RejectReason.STALE),
             HelloRejected(JoinRejection.VERSION_MISMATCH, 1),
             ResyncRequest(4),
+            SetAvatar(3, Avatar("grin", "plain", "sand")),
+            AvatarRejected(3, AvatarProblem.NOT_ALLOWED),
         )
         msgs.forEach { assertEquals(it, roundTrip(it)) }
     }
@@ -74,6 +78,27 @@ class WireCodecTest {
         assertEquals(s, welcome.snapshot.game.toState())
         val event = Event(7, 9, SetRoundEnder(1, 2))
         assertEquals(event, roundTrip(event))
+    }
+
+    @Test
+    fun brutalGame_roundTripsOptionsBonusTargetAndMinusCards() {
+        val players = listOf(Player(1, "Anna"), Player(2, "Ben"))
+        val flip7 = listOf(Card.N1, Card.N2, Card.N3, Card.N4, Card.N5, Card.N6, Card.N13).map { ConfirmedCard(it) }
+        val s = GameState.newGame(players, kind = GameKind.VENGEANCE, brutal = BrutalOptions(negativePoints = true, stealBonus = true, bustMinus = true))
+            .scoreCards(1, flip7, ResultSource.SCAN, 1, bonusTarget = 2)
+            .bust(2, 2)
+            .withBustMinus(2, listOf(ConfirmedCard(Card.MINUS_4)), 3)
+        val welcome = roundTrip(Welcome("s", 1, GameSnapshot(GameDto.of(s), players.map { PlayerDto.of(it) }))) as Welcome
+        assertEquals(s, welcome.snapshot.game.toState())
+        listOf(
+            Event(7, 9, ScoreCards(1, 1, flip7.map { WireCard.of(it) }, bonusTarget = 2)),
+            Event(8, 9, SetBustMinus(2, 1, listOf(WireCard("minus4", false)))),
+        ).forEach { assertEquals(it, roundTrip(it)) }
+        // Older peers' snapshots (no Brutal mode fields) read as off.
+        assertEquals(BrutalOptions.OFF, GameDto.of(GameState.newGame(players)).toState().brutal)
+        // Player ids in the choice are mapped like every other id (host ↔ guest).
+        assertEquals(20L, s.mapPlayerIds { it * 10 }.result(10, 1).bonusTarget)
+        assertEquals(ScoreCards(10, 1, emptyList(), bonusTarget = 20), ScoreCards(1, 1, emptyList(), bonusTarget = 2).mapPlayerIds { it * 10 })
     }
 
     @Test

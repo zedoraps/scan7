@@ -42,6 +42,11 @@ class HostSession(
      * in one transaction; throws like [GameState], then nothing changes). `null` = in memory only.
      */
     private val store: ((current: GameState, action: GameAction, now: Long, seq: Long) -> GameState)? = null,
+    /**
+     * Stores a player a guest changed ([SetAvatar]) for good (the app: `GameRepository.updatePlayer`;
+     * throws = refused, nothing changes). `null` = in memory only.
+     */
+    private val playerStore: ((Player) -> Unit)? = null,
 ) : HostTransport.Listener {
     /** The authoritative game. */
     var state: GameState = initial
@@ -177,9 +182,22 @@ class HostSession(
         broadcast(Roster(roster))
     }
 
-    /** A change that isn't a game action (a player renamed / new avatar on the host): everyone gets a snapshot. */
+    /** A change that isn't a game action (a player renamed / new avatar): everyone gets a snapshot. */
     fun updatePlayer(player: Player) {
+        if (players[player.id] == player) return // e.g. the database echo of a guest's avatar change
         players[player.id] = player
+        broadcast(Snapshot(seq, snapshot()))
+    }
+
+    /**
+     * The host's player list changed (edited on this phone, or stored after a guest's [SetAvatar]):
+     * the players of this session among [all] that differ go out in one snapshot; others are ignored.
+     */
+    fun updatePlayers(all: Collection<Player>) {
+        // Only what guests see counts (name, avatar), not e.g. createdAt.
+        val changed = all.filter { p -> players[p.id]?.let { it.name != p.name || it.avatar != p.avatar } == true }
+        if (changed.isEmpty()) return
+        changed.forEach { p -> players[p.id] = players.getValue(p.id).copy(name = p.name, avatar = p.avatar) }
         broadcast(Snapshot(seq, snapshot()))
     }
 
@@ -217,6 +235,7 @@ class HostSession(
                     msg is Intent -> onIntent(peer, device, msg)
                     msg is Claim -> onClaim(peer, device, msg)
                     msg is Leave -> onLeave(peer, device)
+                    msg is SetAvatar -> onSetAvatar(peer, device, msg)
                     msg is ResyncRequest -> send(peer, Snapshot(seq, snapshot()))
                     else -> Unit // a host message from a guest: ignore
                 }
@@ -285,6 +304,23 @@ class HostSession(
             }
         }
         broadcast(Roster(roster))
+    }
+
+    /** A guest's "Change avatar" ([GuestRules.avatarRefusal]): stored, then everyone gets a snapshot. */
+    private fun onSetAvatar(peer: PeerId, device: String, msg: SetAvatar) {
+        val problem = GuestRules.avatarRefusal(state, devices[device], msg.playerId)
+        val player = players[msg.playerId]
+        if (problem != null || player == null) return send(peer, AvatarRejected(msg.playerId, problem ?: AvatarProblem.UNKNOWN_PLAYER))
+        val updated = player.copy(avatar = msg.avatar.normalized())
+        if (updated == player) return
+        try {
+            playerStore?.invoke(updated)
+        } catch (e: IllegalArgumentException) {
+            return send(peer, AvatarRejected(msg.playerId, AvatarProblem.UNKNOWN_PLAYER))
+        } catch (e: IllegalStateException) {
+            return send(peer, AvatarRejected(msg.playerId, AvatarProblem.UNKNOWN_PLAYER))
+        }
+        updatePlayer(updated)
     }
 
     private fun onLeave(peer: PeerId, device: String) {

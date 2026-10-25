@@ -91,7 +91,7 @@ abstract class FlowTest {
 
     /** Shows the app (Home, or the debug-seeded stack the nav host gets) in [locale] (null = the device's). */
     protected fun launch(locale: Locale? = null) {
-        val debug = DebugLaunch(gamePhotoCapture = { syntheticCapture(captureCards, captureNeighbour) })
+        val debug = DebugLaunch(gamePhotoCapture = { _, _ -> syntheticCapture(captureCards, captureNeighbour) })
         rule.setContent {
             Localized(locale) {
                 Scan7Theme { AppNavHost(debug = debug, modelInfo = "test") }

@@ -1,6 +1,7 @@
 package net.moesli.scan7.data
 
 import net.moesli.scan7.game.Avatar
+import net.moesli.scan7.game.BrutalOptions
 import net.moesli.scan7.game.ConfirmedCard
 import net.moesli.scan7.game.DepartedPlayer
 import net.moesli.scan7.game.GameRules
@@ -23,6 +24,7 @@ internal fun ResultWithCards.toResult(rules: GameRules) = PlayerResult(
     // Unknown labels (e.g. a class removed from a future model) are dropped.
     cards = cards.sortedBy { it.position }.mapNotNull { c -> rules.cardFromLabel(c.label)?.let { ConfirmedCard(it, c.ignored, c.slot) } },
     updatedAt = result.updatedAt,
+    bonusTarget = result.bonusTarget,
 )
 
 internal fun GameWithDetails.toState(): GameState {
@@ -33,6 +35,7 @@ internal fun GameWithDetails.toState(): GameState {
         id = game.id,
         kind = game.kind,
         enderPenalty = game.enderPenalty,
+        brutal = BrutalOptions(game.brutalNegative, game.brutalBustMinus, game.brutalStealBonus),
         target = game.target,
         seats = ordered.mapIndexed { i, s ->
             val pos = if (s.tableX != null && s.tableY != null) TablePosition(s.tableX, s.tableY) else fallback[i]
@@ -80,6 +83,9 @@ internal fun GameState.toGameEntity() = GameEntity(
     viewMode = viewMode,
     kind = kind,
     enderPenalty = enderPenalty,
+    brutalNegative = brutal.negativePoints,
+    brutalBustMinus = brutal.bustMinus,
+    brutalStealBonus = brutal.stealBonus,
 )
 
 /** Seated players (seatIndex 0…n-1), then the departed ones (after them, without a table spot). */

@@ -8,7 +8,10 @@ import net.moesli.scan7.game.GameState
  */
 fun GameState.mapPlayerIds(f: (Long) -> Long): GameState = copy(
     seats = seats.map { it.copy(playerId = f(it.playerId)) },
-    rounds = rounds.map { r -> r.copy(results = r.results.mapKeys { (p, _) -> f(p) }, endedBy = r.endedBy?.let(f)) },
+    rounds = rounds.map { r ->
+        val results = r.results.mapKeys { (p, _) -> f(p) }.mapValues { (_, res) -> res.bonusTarget?.let { res.copy(bonusTarget = f(it)) } ?: res }
+        r.copy(results = results, endedBy = r.endedBy?.let(f))
+    },
     adjustments = adjustments.map { it.copy(playerId = f(it.playerId)) },
     joinedRounds = joinedRounds.mapKeys { (p, _) -> f(p) },
     departed = departed.map { it.copy(playerId = f(it.playerId)) },
@@ -16,7 +19,8 @@ fun GameState.mapPlayerIds(f: (Long) -> Long): GameState = copy(
 
 /** The same action with every player id mapped (a guest's local ids → the host's, before it is sent). */
 fun GameAction.mapPlayerIds(f: (Long) -> Long): GameAction = when (this) {
-    is ScoreCards -> copy(playerId = f(playerId))
+    is ScoreCards -> copy(playerId = f(playerId), bonusTarget = bonusTarget?.let(f))
+    is SetBustMinus -> copy(playerId = f(playerId))
     is ScorePoints -> copy(playerId = f(playerId))
     is Bust -> copy(playerId = f(playerId))
     is UndoBust -> copy(playerId = f(playerId))

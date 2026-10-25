@@ -65,8 +65,8 @@ fun removeConfirm(state: GameState, playerId: Long, name: String): ConfirmSpec? 
     val result = state.result(playerId)
     val status = when (result.status) {
         ResultStatus.OPEN -> PlayerStatus.Open
-        ResultStatus.SCORED -> PlayerStatus.Scored(result.points)
-        ResultStatus.BUST -> PlayerStatus.Bust
+        ResultStatus.SCORED -> PlayerStatus.Scored(result.ownPoints)
+        ResultStatus.BUST -> PlayerStatus.Bust(result.points)
     }
     val playedBefore = state.rounds.any { it.isClosed && playerId in it.results }
     return Confirmations.removePlayer(name, status, playedBefore)

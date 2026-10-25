@@ -4,6 +4,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import net.moesli.scan7.game.Avatar
 import net.moesli.scan7.game.GameState
 import net.moesli.scan7.game.Player
 
@@ -25,6 +26,8 @@ data class ClientView(
     val rejectedActions: Map<String, GameAction> = emptyMap(),
     /** The last [Claim] was refused (ask, then claim with force; or fix the [ClaimRejected.problem]). */
     val claimRejection: ClaimRejected? = null,
+    /** The last [SetAvatar] was refused (until [ClientSession.clearAvatarRejection] or the next change). */
+    val avatarRejection: AvatarRejected? = null,
     /** Set when the host refused the join or removed this phone (status [ClientStatus.REJECTED]). */
     val joinRejection: JoinRejection? = null,
 )
@@ -108,6 +111,20 @@ class ClientSession(
         return v.game != null && GuestRules.mayEdit(v.game, v.authors, deviceId, playerId)
     }
 
+    /** "Change avatar" for [playerId] (host ids): only its `me` and its scans ([GuestRules.mayChangeAvatar]). */
+    fun mayChangeAvatar(playerId: Long): Boolean = GuestRules.mayChangeAvatar(me, playerId)
+
+    /**
+     * Asks the host to give [playerId] [avatar]. Not queued while offline (it isn't a game action);
+     * the new avatar shows when the host's snapshot arrives, a refusal in [ClientView.avatarRejection].
+     */
+    fun setAvatar(playerId: Long, avatar: Avatar) {
+        _view.update { it.copy(avatarRejection = null) }
+        send(SetAvatar(playerId, avatar))
+    }
+
+    fun clearAvatarRejection() = _view.update { it.copy(avatarRejection = null) }
+
     /** "Scan next" on this phone: its own open players only. */
     fun scanNext(after: Long? = null): Long? = _view.value.game?.let { ScanOrder.next(it, _view.value.roster, deviceId, after) }
 
@@ -152,6 +169,7 @@ class ClientSession(
                 is Event -> onEvent(msg)
                 is Roster -> _view.update { it.copy(roster = msg.devices) }
                 is ClaimRejected -> _view.update { it.copy(claimRejection = msg) }
+                is AvatarRejected -> _view.update { it.copy(avatarRejection = msg) }
                 is IntentAck -> settle(msg.intentId)
                 is IntentRejected -> {
                     // The same refusal twice (the outbox was resent on two quick reconnects): explain it once.

@@ -17,4 +17,5 @@
     <string name="permission_rationale_nearby">Scanjo uses \"Nearby devices\" and precise location to connect the phones at your table. Scanjo never uses your location, and nothing goes to the internet.</string>
     <string name="permission_rationale_location">Android needs location access to find nearby phones. Scanjo never uses your location.</string>
     <string name="radio_permissions_missing">Scanjo needs the \"Nearby devices\" and location permissions to connect the phones.</string>
+    <string name="theme_palette_brand">Sky</string>
 </resources>

@@ -9,7 +9,7 @@ The reference prototype `design/reference/RoundScreen.dc.html` is an HTML protot
 
 ## 1. Principles
 - **Strict layout.** 8 px spacing steps, 16 px screen margin, one card radius per size class, numbers right-aligned in columns. No ad-hoc paddings.
-- **Dark, high contrast, big numbers.** Used in dim rooms, phone held over cards.
+- **Dark, high contrast, big numbers.** Used in dim rooms, phone held over cards. (Since 2026-10-25 players can also pick a light variant or another palette; the tokens below are the default Deep Cyan dark. Use tokens, never hex, so every palette works.)
 - **Open players stand out, done players are dimmed.** The eye should go to who still needs scoring.
 - **Fewest taps per round.** Bust and scan take one tap each, and "Scan next" goes through the table.
 - No Material defaults (no stock top app bar, FAB, ripple-heavy cards or Roboto). Build custom Compose components.

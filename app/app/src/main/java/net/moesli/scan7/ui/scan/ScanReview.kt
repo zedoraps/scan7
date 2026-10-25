@@ -77,6 +77,7 @@ import net.moesli.scan7.detection.rowLeftOut
 import net.moesli.scan7.scoring.Card
 import net.moesli.scan7.training.TrainingCapture
 import net.moesli.scan7.scoring.scoreRow
+import net.moesli.scan7.ui.sheet.formatDelta
 import net.moesli.scan7.ui.text.secondChanceText
 import net.moesli.scan7.ui.components.FitText
 import net.moesli.scan7.ui.components.IconButton
@@ -359,7 +360,7 @@ private val PointsLineHeight = 44.dp
 @Composable
 private fun StatusSlot(player: PlayerUi, cards: List<Card>, roundNumber: Int?, bust: Boolean, overLimit: Boolean) {
     val colors = Scan7Theme.colors
-    val score = scoreRow(cards) // incl. action cards: a Second Chance cancels a duplicate
+    val score = scoreRow(cards, LocalRowRules.current) // incl. action cards: a Second Chance cancels a duplicate
     val ink = if (bust) colors.onBust else colors.text
     Column(
         verticalArrangement = Arrangement.SpaceBetween,
@@ -435,8 +436,11 @@ private fun PointsLine(cards: List<Card>, bust: Boolean) {
     val colors = Scan7Theme.colors
     Box(Modifier.fillMaxWidth().height(PointsLineHeight), contentAlignment = Alignment.CenterStart) {
         if (bust) {
-            val score = scoreRow(splitCards(cards).scoring)
-            val zeroBust = stringResource(R.string.review_zero_bust)
+            val rules = LocalRowRules.current
+            val score = scoreRow(splitCards(cards).scoring, rules)
+            // Brutal mode: the bust keeps its minus cards (−4), else 0.
+            val points = scoreRow(cards, rules).total
+            val zeroBust = if (points == 0) stringResource(R.string.review_zero_bust) else stringResource(R.string.review_points_bust, pluralStringResource(R.plurals.points, points, points))
             Row(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
@@ -449,11 +453,11 @@ private fun PointsLine(cards: List<Card>, bust: Boolean) {
                     modifier = Modifier.clearAndSetSemantics { contentDescription = zeroBust },
                 ) {
                     Text(
-                        score.totalIgnoringBust().toString(),
+                        score.totalIgnoringBust(rules).toString(),
                         color = colors.textMuted,
                         style = Scan7Type.text14.copy(textDecoration = TextDecoration.LineThrough),
                     )
-                    Text("0", color = colors.bust, style = ScoreNumberStyle.copy(fontSize = 36.sp, lineHeight = 44.sp))
+                    Text(formatDelta(points), color = colors.bust, style = ScoreNumberStyle.copy(fontSize = 36.sp, lineHeight = 44.sp))
                 }
             }
         } else {
@@ -524,7 +528,7 @@ internal fun PanelContent(content: @Composable ColumnScope.() -> Unit) {
 /** The score formula of [cards] ([breakdownFormula]): "(6 + 7 + 8) × 2" over "+ 4". */
 @Composable
 internal fun Breakdown(cards: List<Card>, modifier: Modifier = Modifier, maxLines: Int = Int.MAX_VALUE) =
-    FormulaText(breakdownFormula(cards), modifier, maxLines)
+    FormulaText(breakdownFormula(cards, LocalRowRules.current), modifier, maxLines)
 
 /**
  * A score formula (one or two lines, see [breakdownFormula]): numbers in the text color,
@@ -554,7 +558,7 @@ internal fun FormulaText(
             parts.filter { it.kind != FormulaKind.TOTAL }.forEach { p ->
                 val color = when (p.kind) {
                     FormulaKind.NUMBER, FormulaKind.TOTAL, FormulaKind.ZERO -> colors.text
-                    FormulaKind.MODIFIER -> ModifierInk
+                    FormulaKind.MODIFIER -> colors.modifierInk
                     FormulaKind.BONUS -> colors.accent
                     FormulaKind.OPERATOR -> colors.textMuted
                 }

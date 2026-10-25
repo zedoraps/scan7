@@ -5,6 +5,7 @@ import net.moesli.scan7.ui.text.uiPlural
 import net.moesli.scan7.ui.text.uiText
 import net.moesli.scan7.ui.text.resolve
 import net.moesli.scan7.ui.text.UiText
+import net.moesli.scan7.ui.text.summary
 import androidx.compose.ui.res.stringResource
 import net.moesli.scan7.R
 import net.moesli.scan7.ui.components.sampleAvatar
@@ -76,6 +77,8 @@ data class ScoreboardUi(
     val abandoned: Boolean = false,
     /** Closed rounds (the subtitle of an abandoned game). */
     val closedRounds: Int = table.rows.size,
+    /** With a Vengeance: the game's Brutal mode rules (a line under the table), `null` = none. */
+    val brutal: UiText? = null,
 )
 
 /** Scoreboard data for any game. */
@@ -87,6 +90,7 @@ fun GameSnapshot.toScoreboardUi(): ScoreboardUi = ScoreboardUi(
     table = scoreTable(state),
     abandoned = state.abandoned,
     closedRounds = state.rounds.count { it.isClosed },
+    brutal = state.brutal.summary(),
 )
 
 /** Header subtitle: "Final · 6 rounds · to 200", "Not finished · 3 rounds · to 200" or "Round 4 · to 200 · tap to edit". */
@@ -191,6 +195,22 @@ fun ScoreboardScreen(
             if (table.rows.any { r -> r.cells.any { it.doubled } }) {
                 Text(
                     stringResource(R.string.scoreboard_doubled_legend),
+                    color = colors.textMuted,
+                    style = Scan7Type.text12,
+                    modifier = Modifier.padding(top = Scan7Spacing.s, start = Scan7Spacing.xs),
+                )
+            }
+            state.brutal?.let { brutal ->
+                Text(
+                    brutal.resolve(),
+                    color = colors.textMuted,
+                    style = Scan7Type.text12,
+                    modifier = Modifier.padding(top = Scan7Spacing.s, start = Scan7Spacing.xs),
+                )
+            }
+            if (table.rows.any { r -> r.cells.any { it.bonusHit != 0 } }) {
+                Text(
+                    stringResource(R.string.scoreboard_bonus_legend),
                     color = colors.textMuted,
                     style = Scan7Type.text12,
                     modifier = Modifier.padding(top = Scan7Spacing.s, start = Scan7Spacing.xs),
@@ -375,11 +395,25 @@ private fun Cell(cell: ScoreCell, description: String, onClick: (() -> Unit)?, c
                 )
                 // Skyjo: the round ender's penalty is counted in ("108×2" read like 216; the legend explains "*").
                 if (cell.doubled) Text("*", color = colors.textMuted, style = Scan7Type.text13, maxLines = 1)
+                if (cell.bonusHit != 0) BonusHitMark()
             }
-            ResultStatus.OPEN -> Text(text, color = colors.textMuted, style = Scan7Type.text14)
+            ResultStatus.OPEN -> Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(text, color = colors.textMuted, style = Scan7Type.text14)
+                if (cell.bonusHit != 0) BonusHitMark()
+            }
         }
+        // A bust hit by a Flip 7's −15: the mark sits on the magenta tag's corner.
+        if (cell.status == ResultStatus.BUST && cell.bonusHit != 0) BonusHitMark(Modifier.align(Alignment.TopEnd))
     }
 }
+
+/** "†": Brutal mode, the cell includes a −15 from someone else's Flip 7 (the legend explains it). */
+@Composable
+private fun BonusHitMark(modifier: Modifier = Modifier) {
+    Text(BONUS_HIT_MARK, color = Scan7Theme.colors.textMuted, style = Scan7Type.text13, maxLines = 1, modifier = modifier)
+}
+
+private const val BONUS_HIT_MARK = "†"
 
 @Composable
 private fun TotalsRow(table: ScoreTable, rowIndex: Int, players: List<PlayerUi>) {

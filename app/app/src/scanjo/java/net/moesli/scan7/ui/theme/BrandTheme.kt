@@ -2,9 +2,6 @@ package net.moesli.scan7.ui.theme
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.ColorScheme
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -25,8 +22,9 @@ import net.moesli.scan7.R
 
 /*
  * Scanjo's brand pieces for the shared theme (ui/theme/Theme.kt, Type.kt), from the brand kit
- * (brand/scanjo/BRAND.md, tokens.json): Sky Day (light) and Sky Night (dark mode) mapped onto the
- * shared tokens, Fredoka as the display font, the grid icon. Scan7's are in src/scan7.
+ * (brand/scanjo/BRAND.md, tokens.json): the "Sky" palette, Sky Day (light) and Sky Night (dark),
+ * mapped onto the shared tokens (Material roles via colorSchemeFor), Fredoka as the display font,
+ * the grid icon. Scan7's are in src/scan7.
  */
 
 /** Fredoka (OFL): round number, totals, buttons, wordmark (the kit's "score" / "title" / "button" styles). */
@@ -59,7 +57,10 @@ private val SkyDay = Scan7Colors(
     warning = Color(0xFF12233D),
     scanBox = ScanBlue,
     scanBoxOutline = Color.White,
-    scanLabelBackground = Color(0xFF12233D).copy(alpha = 0.75f),
+    // Labels over the camera use the text colour, so the light ground behind them.
+    scanLabelBackground = Color(0xFFEAF3FB).copy(alpha = 0.8f),
+    modifierInk = Color(0xFF9A5200),
+    modifierLine = Color(0xFFE8C9A2),
 )
 
 private val SkyNight = Scan7Colors(
@@ -85,33 +86,12 @@ private val SkyNight = Scan7Colors(
     scanLabelBackground = Color(0xFF10172E).copy(alpha = 0.75f),
 )
 
-internal fun brandColors(dark: Boolean): Scan7Colors = if (dark) SkyNight else SkyDay
+/** Camera overlay in every palette: the Skyjo blue box with the white outline. */
+internal val BrandScanBox: Color = ScanBlue
 
-/** Material roles for the restyled M3 components (sheets, menus, dialogs, segmented buttons). */
-internal fun brandColorScheme(dark: Boolean): ColorScheme = with(brandColors(dark)) {
-    if (dark) {
-        darkColorScheme(
-            primary = accent, onPrimary = onAccent, primaryContainer = accentTint, onPrimaryContainer = accentText,
-            secondary = textMuted, onSecondary = ground, tertiary = accent, onTertiary = onAccent,
-            background = ground, onBackground = text, surface = surface, onSurface = text,
-            surfaceVariant = surface, onSurfaceVariant = textMuted, surfaceTint = accent,
-            inverseSurface = text, inverseOnSurface = ground, error = bust, onError = onBust,
-            outline = line, outlineVariant = lineSubtle, scrim = Color.Black,
-            surfaceBright = surface, surfaceDim = ground, surfaceContainerLowest = ground, surfaceContainerLow = surfaceDone,
-            surfaceContainer = surface, surfaceContainerHigh = surface, surfaceContainerHighest = surface,
-        )
-    } else {
-        lightColorScheme(
-            primary = accent, onPrimary = onAccent, primaryContainer = accentTint, onPrimaryContainer = accentText,
-            secondary = textMuted, onSecondary = surface, tertiary = accent, onTertiary = onAccent,
-            background = ground, onBackground = text, surface = surface, onSurface = text,
-            surfaceVariant = ground, onSurfaceVariant = textMuted, surfaceTint = accent,
-            inverseSurface = text, inverseOnSurface = ground, error = bust, onError = onBust,
-            outline = line, outlineVariant = lineSubtle, scrim = Color.Black,
-            surfaceBright = surface, surfaceDim = ground, surfaceContainerLowest = surface, surfaceContainerLow = ground,
-            surfaceContainer = surface, surfaceContainerHigh = surface, surfaceContainerHighest = surface,
-        )
-    }
+/** Scanjo's own palette "Sky" (first in the theme picker, the default): Sky Day / Sky Night. */
+internal val BrandPalette: ThemePalette by lazy {
+    ThemePalette(id = "sky", name = R.string.theme_palette_brand, light = SkyDay, dark = SkyNight)
 }
 
 // The icon is the same in light and dark mode and never recolored (BRAND.md "Icon").

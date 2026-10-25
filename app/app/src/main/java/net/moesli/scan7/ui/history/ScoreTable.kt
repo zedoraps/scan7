@@ -6,13 +6,21 @@ import net.moesli.scan7.ui.text.UiText
 import net.moesli.scan7.R
 import net.moesli.scan7.game.GameState
 import net.moesli.scan7.game.ResultStatus
+import net.moesli.scan7.ui.sheet.formatDelta
 
 /**
  * One cell of the scoreboard: a player's result in a round, [points] as counted (Skyjo: [doubled]
  * for the round ender). [played] = false: the player wasn't in that round (joined later or had
  * left): "–", not editable.
  */
-data class ScoreCell(val status: ResultStatus, val points: Int = 0, val played: Boolean = true, val doubled: Boolean = false)
+data class ScoreCell(
+    val status: ResultStatus,
+    val points: Int = 0,
+    val played: Boolean = true,
+    val doubled: Boolean = false,
+    /** Brutal mode: the −15s from others' Flip 7s counted in [points] (0 = none; the cell shows "†"). */
+    val bonusHit: Int = 0,
+)
 
 /** One round of the scoreboard; [isRunning] = the round is not closed yet (never in an abandoned game). */
 data class ScoreTableRow(val round: Int, val cells: List<ScoreCell>, val isRunning: Boolean)
@@ -42,7 +50,7 @@ fun scoreTable(state: GameState): ScoreTable {
             round = r.number,
             cells = ids.map { id ->
                 if (state.playedIn(id, r.number)) {
-                    ScoreCell(r.result(id).status, state.roundPoints(r, id), doubled = state.isDoubled(r, id))
+                    ScoreCell(r.result(id).status, state.roundPoints(r, id), doubled = state.isDoubled(r, id), bonusHit = state.bonusPenalty(r, id))
                 } else {
                     ScoreCell(ResultStatus.OPEN, played = false)
                 }
@@ -62,11 +70,14 @@ fun scoreTable(state: GameState): ScoreTable {
     )
 }
 
-/** Cell text: points, "BUST" (always the word, never color alone) or "–" while open. */
+/**
+ * Cell text: points, "BUST" (always the word, never color alone; Brutal mode "BUST −4") or "–"
+ * while open (Brutal mode: an open player already hit by a Flip 7's −15 shows "−15").
+ */
 fun ScoreCell.text(): UiText = when (status) {
     ResultStatus.SCORED -> UiText.Raw(points.toString())
-    ResultStatus.BUST -> uiText(R.string.label_bust)
-    ResultStatus.OPEN -> UiText.Raw("–")
+    ResultStatus.BUST -> if (points == 0) uiText(R.string.label_bust) else uiText(R.string.scoreboard_bust_points, formatDelta(points))
+    ResultStatus.OPEN -> UiText.Raw(if (points == 0) "–" else formatDelta(points))
 }
 
 /** Content description of a cell, e.g. "Round 2, Anna: bust". */
@@ -75,6 +86,6 @@ fun ScoreCell.describe(round: Int, name: String): UiText = if (!played) uiText(R
         val cell = uiText(R.string.scoreboard_cell_points, round, name, uiPlural(R.plurals.points, points))
         if (doubled) UiText.Join(listOf(cell, uiText(R.string.scoreboard_cell_doubled)), ", ") else cell
     }
-    ResultStatus.BUST -> uiText(R.string.scoreboard_cell_bust, round, name)
+    ResultStatus.BUST -> if (points == 0) uiText(R.string.scoreboard_cell_bust, round, name) else uiText(R.string.scoreboard_cell_bust_points, round, name, uiPlural(R.plurals.points, points))
     ResultStatus.OPEN -> uiText(R.string.scoreboard_cell_open, round, name)
-}
+}.let { if (played && bonusHit != 0) UiText.Join(listOf(it, uiText(R.string.scoreboard_cell_bonus_hit, formatDelta(bonusHit))), ", ") else it }

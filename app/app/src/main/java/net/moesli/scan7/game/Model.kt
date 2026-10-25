@@ -2,6 +2,7 @@ package net.moesli.scan7.game
 
 import net.moesli.scan7.scoring.Card
 import net.moesli.scan7.scoring.CardKind
+import net.moesli.scan7.scoring.FLIP_7_BONUS
 import net.moesli.scan7.scoring.RowScore
 import net.moesli.scan7.scoring.scoreRow
 
@@ -74,16 +75,31 @@ data class ConfirmedCard(
     val slot: Int? = null,
 )
 
-/** One player's result in one round. [points] is 0 unless [status] is [ResultStatus.SCORED]. */
+/**
+ * One player's result in one round. [points] is 0 unless [status] is [ResultStatus.SCORED] (Brutal
+ * mode: a bust may score −(its minus cards), [BrutalOptions.bustMinus]). [points] are the row's
+ * score as the rules give it (a Flip 7's incl. its +15); [GameState.roundPoints] counts the choices.
+ */
 data class PlayerResult(
     val status: ResultStatus = ResultStatus.OPEN,
     val points: Int = 0,
     val source: ResultSource? = null,
     val cards: List<ConfirmedCard> = emptyList(),
     val updatedAt: Long = 0,
+    /**
+     * Brutal mode, a Flip 7 ([BrutalOptions.stealBonus]): the player who gets −15 instead of this
+     * player's +15; `null` = "+15 for me". Part of this result: an edit / rescan / reset replaces it.
+     */
+    val bonusTarget: Long? = null,
 ) {
     val isOpen: Boolean get() = status == ResultStatus.OPEN
     val isDone: Boolean get() = status != ResultStatus.OPEN
+
+    /** A scored Flip 7 that gave its +15 away as −15 for [bonusTarget]. */
+    val givesBonusAway: Boolean get() = bonusTarget != null && status == ResultStatus.SCORED
+
+    /** The player's own points of this result: [points] without the +15 a Flip 7 gave away ([givesBonusAway]). */
+    val ownPoints: Int get() = if (givesBonusAway) points - FLIP_7_BONUS else points
 
     /** Flip 7 score breakdown of the confirmed cards, or `null` if no Flip 7 cards were recorded. */
     val breakdown: RowScore? get() = if (cards.none { it.card is Card }) null else scoreRow(cards.countedCards())

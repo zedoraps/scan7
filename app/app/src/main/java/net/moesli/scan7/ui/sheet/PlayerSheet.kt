@@ -62,6 +62,13 @@ import net.moesli.scan7.scoring.Card
 import net.moesli.scan7.scoring.CardKind
 import net.moesli.scan7.scoring.scoreRow
 import net.moesli.scan7.ui.scan.FormulaText
+import net.moesli.scan7.data.GameSnapshot
+import net.moesli.scan7.game.ResultStatus
+import net.moesli.scan7.game.deck
+import net.moesli.scan7.scoring.RowRules
+import net.moesli.scan7.scoring.FLIP_7_BONUS
+import net.moesli.scan7.ui.components.PressDim
+import androidx.compose.foundation.selection.toggleable
 import net.moesli.scan7.ui.scan.breakdownFormula
 import net.moesli.scan7.ui.components.BottomSheetPanel
 import net.moesli.scan7.ui.components.CardSize
@@ -101,7 +108,38 @@ data class PlayerSheetUi(
      * then shows it read-only (no Edit / Rescan / Reset: guests only change their own entries).
      */
     val scoredBy: UiText? = null,
+    /** Brutal mode: this Flip 7 gave its 15 away as −15 for this player (name), `null` = kept it. */
+    val bonusTo: String? = null,
+    /** Brutal mode: whose Flip 7s gave this player −15 this round (names). */
+    val bonusFrom: List<String> = emptyList(),
+    /**
+     * Brutal mode "minus cards against busted players": the minus cards to toggle for this bust
+     * (the game's deck), `null` = no such option / not a bust / read-only.
+     */
+    val minusChoices: List<Card>? = null,
+    /** How the row scores in this game (Brutal mode: no floor, minus cards on a bust). */
+    val rowRules: RowRules = RowRules.DEFAULT,
 )
+
+/**
+ * With the game's Brutal mode parts for [playerId] in [round]: its row rules, where this Flip 7's
+ * 15 went, whose Flip 7s cost them 15, and (bust, [editable]) the minus cards to pick from.
+ */
+fun PlayerSheetUi.withBrutal(snap: GameSnapshot, playerId: Long, round: Int, editable: Boolean): PlayerSheetUi {
+    val state = snap.state
+    if (!state.brutal.any) return this
+    val result = state.result(playerId, round)
+    return copy(
+        rowRules = state.brutal.rowRules,
+        bonusTo = result.bonusTarget?.takeIf { result.givesBonusAway }?.let { snap.players[it]?.name },
+        bonusFrom = state.bonusGivers(state.round(round), playerId).mapNotNull { snap.players[it]?.name },
+        minusChoices = if (editable && state.brutal.bustMinus && result.status == ResultStatus.BUST) {
+            state.kind.deck?.cards.orEmpty().filter { it.kind == CardKind.MODIFIER_MINUS }.sortedBy { it.value }
+        } else {
+            null
+        },
+    )
+}
 
 /**
  * "Adjust total" wiring of the player sheet; `null` on [PlayerSheet] hides the section.
@@ -135,6 +173,9 @@ fun PlayerSheet(
     modifier: Modifier = Modifier,
     adjust: AdjustActions? = null,
     typeEntry: Boolean = false,
+    /** Joined game: "Change avatar" for this phone's own player and the players it scans (`null` hides it). */
+    onChangeAvatar: (() -> Unit)? = null,
+    onBustMinus: (List<Card>) -> Unit = {},
 ) {
     var adjusting by rememberSaveable { mutableStateOf(false) }
     // Last removed adjustment, for the inline Undo (cleared when the sheet closes).
@@ -154,6 +195,8 @@ fun PlayerSheet(
                 { sheet.hideThen(onRescan) },
                 onResetToOpen?.let { reset -> { if (resetSpec == null) sheet.hideThen(reset) else confirmReset = true } },
                 typeEntry = typeEntry,
+                // Toggling a minus card saves at once; the sheet stays open.
+                onBustMinus = onBustMinus,
             )
             if (confirmReset && onResetToOpen != null && resetSpec != null) {
                 Scan7ConfirmDialog(
@@ -179,6 +222,18 @@ fun PlayerSheet(
                         removed = null
                         adjust.onRestore(a)
                     },
+                )
+            }
+            if (onChangeAvatar != null) {
+                Spacer(Modifier.height(Scan7Spacing.l))
+                SecondaryButton(
+                    stringResource(R.string.sheet_change_avatar),
+                    { sheet.hideThen(onChangeAvatar) },
+                    Modifier.fillMaxWidth(),
+                    height = Scan7Spacing.minTouch,
+                    cornerRadius = Scan7Radii.iconButton,
+                    textStyle = Scan7Type.button.copy(fontSize = 13.sp),
+                    contentDescription = stringResource(R.string.sheet_change_avatar_description, state.player.name),
                 )
             }
         }
@@ -302,14 +357,23 @@ fun PlayerSheetContent(
     onRescan: () -> Unit,
     onResetToOpen: (() -> Unit)?,
     typeEntry: Boolean = false,
+    onBustMinus: (List<Card>) -> Unit = {},
 ) {
     val player = state.player
     Column(verticalArrangement = Arrangement.spacedBy(Scan7Spacing.l)) {
         SheetHeader(state)
+        if (state.bonusFrom.isNotEmpty()) {
+            Text(
+                stringResource(R.string.sheet_bonus_from, formatDelta(-FLIP_7_BONUS * state.bonusFrom.size), UiText.Names(state.bonusFrom).resolve()),
+                color = Scan7Theme.colors.text,
+                style = Scan7Type.text13,
+            )
+        }
         if (!player.status.isDone) {
             OpenActions(player.name, onScan, onEnterManually, onBust, typeEntry)
         } else {
             ResultPanel(state)
+            state.minusChoices?.let { choices -> BustMinusPicker(player.name, choices, state.cards, onBustMinus) }
             state.scoredBy?.let { by ->
                 Text(by.resolve(), color = Scan7Theme.colors.textMuted, style = Scan7Type.text15)
                 return@Column
@@ -443,7 +507,8 @@ private fun ResultPanel(state: PlayerSheetUi) {
     val status = state.player.status
     val counted = state.cards.countedCards()
     val skyjo = state.cards.any { it.card is SkyjoCard }
-    val score = if (state.cards.isEmpty() || skyjo) null else scoreRow(counted)
+    val rules = state.rowRules
+    val score = if (state.cards.isEmpty() || skyjo) null else scoreRow(counted, rules)
     val duplicates = duplicatedCards(state.cards)
     val shape = RoundedCornerShape(Scan7Radii.card)
     Column(
@@ -461,7 +526,14 @@ private fun ResultPanel(state: PlayerSheetUi) {
                 }
                 else -> {
                     Text(stringResource(R.string.label_bust_tag), color = colors.bust, style = Scan7Type.roundNumberList)
-                    Text(stringResource(R.string.sheet_zero_points_this_round), color = colors.textMuted, style = Scan7Type.text12, modifier = Modifier.padding(bottom = 2.dp))
+                    // Brutal mode: a bust keeps the minus cards played against it ("✕ BUST −4 points this round").
+                    val minus = (status as? PlayerStatus.Bust)?.points?.takeIf { it < 0 }
+                    if (minus != null) {
+                        Text(formatDelta(minus), color = colors.bust, style = Scan7Type.roundNumberList)
+                        Text(stringResource(R.string.sheet_points_this_round), color = colors.textMuted, style = Scan7Type.text12, modifier = Modifier.padding(bottom = 2.dp))
+                    } else {
+                        Text(stringResource(R.string.sheet_zero_points_this_round), color = colors.textMuted, style = Scan7Type.text12, modifier = Modifier.padding(bottom = 2.dp))
+                    }
                 }
             }
         }
@@ -474,19 +546,66 @@ private fun ResultPanel(state: PlayerSheetUi) {
                     color = colors.bust,
                     style = Scan7Type.text12,
                 )
+            } else if (status is PlayerStatus.Bust) {
+                // A one-tap bust with minus cards played against it (Brutal mode): no row to sum up.
+                Text(stringResource(R.string.sheet_marked_bust_minus), color = colors.textMuted, style = Scan7Type.text12)
             } else {
                 // Same score formula as the review / manual entry: "(6 + 7 + 8) × 2 + 4 = 46".
-                FormulaText(breakdownFormula(counted), style = Scan7Type.text12, joinLines = true)
+                FormulaText(breakdownFormula(counted, rules), style = Scan7Type.text12, joinLines = true)
+                state.bonusTo?.let { to ->
+                    Text(stringResource(R.string.sheet_bonus_to, to), color = colors.accentText, style = Scan7Type.text12)
+                }
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(Scan7Spacing.xs), verticalArrangement = Arrangement.spacedBy(Scan7Spacing.xs)) {
                 state.cards.forEach { c -> (c.card as? Card)?.let { CardChip(it, c.ignored, duplicate = it in duplicates) } }
             }
         } else {
             Text(
-                stringResource(if (status == PlayerStatus.Bust) R.string.sheet_marked_bust else R.string.sheet_points_only),
+                stringResource(if (status is PlayerStatus.Bust) R.string.sheet_marked_bust else R.string.sheet_points_only),
                 color = colors.textMuted,
                 style = Scan7Type.text12,
             )
+        }
+    }
+}
+
+/**
+ * Brutal mode "minus cards against busted players": the [choices] (−2 … −10) as toggles under a
+ * bust's result; the ones in [cards] are on. Each tap saves the new set at once ([onChange]); the
+ * result stays a bust and scores −(their sum).
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun BustMinusPicker(name: String, choices: List<Card>, cards: List<ConfirmedCard>, onChange: (List<Card>) -> Unit) {
+    val colors = Scan7Theme.colors
+    val shape = RoundedCornerShape(Scan7Radii.tagRow)
+    val on = cards.mapNotNull { it.card as? Card }.filter { it.kind == CardKind.MODIFIER_MINUS }.toSet()
+    Column(verticalArrangement = Arrangement.spacedBy(Scan7Spacing.s)) {
+        SectionLabel(stringResource(R.string.sheet_bust_minus, name))
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(Scan7Spacing.s), verticalArrangement = Arrangement.spacedBy(Scan7Spacing.s)) {
+            choices.forEach { card ->
+                val checked = card in on
+                val label = card.chipText().resolve()
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .heightIn(min = Scan7Spacing.minTouch)
+                        .widthIn(min = 56.dp)
+                        .clip(shape)
+                        .background(if (checked) colors.bust else colors.surface)
+                        .border(1.5.dp, if (checked) colors.bust else colors.line, shape)
+                        .toggleable(
+                            value = checked,
+                            interactionSource = null,
+                            indication = PressDim,
+                            role = Role.Checkbox,
+                            onValueChange = { now -> onChange(choices.filter { c -> if (c == card) now else c in on }) },
+                        )
+                        .padding(horizontal = Scan7Spacing.m),
+                ) {
+                    Text(label, color = if (checked) colors.onBust else colors.text, style = Scan7Type.tag12.copy(fontSize = 14.sp), maxLines = 1)
+                }
+            }
         }
     }
 }

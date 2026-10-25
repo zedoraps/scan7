@@ -63,7 +63,9 @@ data class ResultAuthor(val round: Int, val playerId: Long, val deviceId: String
  *    2026-10-19; the main flow is "scan your own players");
  *  - a done result may be edited / rescanned / reset / undone **only by the device that entered
  *    it**: a value another phone (or the host) entered is never replaced by a guest, not even for a
- *    player the guest has claimed. Only the host can.
+ *    player the guest has claimed. Only the host can;
+ *  - the avatar of the guest's own player (`me`) and of the players it scans may be changed
+ *    (decided 2026-10-25; not a game action, see [SetAvatar]); names never.
  */
 object GuestRules {
     /** Why [device] may not do [action] on [state], or `null` if it may. [authors]: current round's entries. */
@@ -81,6 +83,17 @@ object GuestRules {
     fun mayEdit(state: GameState, authors: Map<ResultKey, String>, device: String, playerId: Long): Boolean {
         val r = state.currentRound
         return !r.isClosed && r.result(playerId).isDone && authors[ResultKey(r.number, playerId)] == device
+    }
+
+    /** May the phone [device] (its roster entry) change [playerId]'s avatar? Its `me` and its scans only. */
+    fun mayChangeAvatar(device: DeviceInfo?, playerId: Long): Boolean =
+        device != null && (device.me == playerId || playerId in device.scans)
+
+    /** Why [device] may not change [playerId]'s avatar in [state], or `null` if it may (host enforcement). */
+    fun avatarRefusal(state: GameState, device: DeviceInfo?, playerId: Long): AvatarProblem? = when {
+        playerId !in state.playerIds -> AvatarProblem.UNKNOWN_PLAYER
+        !mayChangeAvatar(device, playerId) -> AvatarProblem.NOT_ALLOWED
+        else -> null
     }
 }
 

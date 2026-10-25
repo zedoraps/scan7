@@ -86,7 +86,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.Alignment
-import net.moesli.scan7.ui.components.TextLinkButton
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.LocalContext
@@ -177,7 +176,8 @@ private val HeroAvatar = avatarSizeForHeight(58.dp)
  * Home (1) = game history: wordmark, Resume card (round, avatars, leader) when a game is
  * unfinished, then "Past games" (finished / abandoned, newest first: date, avatars, winner +
  * points, rounds; tap = [onPastGame], that game's scoreboard) in one `LazyColumn`. Players
- * (secondary) + New game (primary) float at the bottom. The ⋮ top right ([HomeMenuButton]) shows
+ * (secondary) + New game (primary) float at the bottom, with "Join a game" (outlined, full width,
+ * BETA) below them in builds with multiplayer ([onJoin]). The ⋮ top right ([HomeMenuButton]) shows
  * the version, About & licenses ([onAbout]) and the app language. The debug menu (debug builds
  * only) is hidden: tap the wordmark [DEBUG_TAPS] times (TalkBack: custom action "Open debug menu").
  * Without any game: a short intro; without players it says New game starts by adding them.
@@ -228,10 +228,15 @@ fun HomeScreen(
                         PrimaryButton(stringResource(R.string.action_new_game), onNewGame, Modifier.weight(1f))
                     }
                     if (onJoin != null) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(Scan7Spacing.xs), verticalAlignment = Alignment.CenterVertically) {
-                            TextLinkButton(stringResource(R.string.home_join), onJoin)
-                            BetaTag()
-                        }
+                        // Full width under New game, same height: joining is the other way into a game.
+                        SecondaryButton(
+                            stringResource(R.string.home_join),
+                            onJoin,
+                            Modifier
+                                .padding(top = Scan7Spacing.s)
+                                .fillMaxWidth(),
+                            trailing = { BetaTag() },
+                        )
                     }
                 }
             },

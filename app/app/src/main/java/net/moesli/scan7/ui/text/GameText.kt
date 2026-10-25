@@ -3,6 +3,7 @@ package net.moesli.scan7.ui.text
 import net.moesli.scan7.R
 import net.moesli.scan7.game.Avatar
 import net.moesli.scan7.game.AvatarCatalog
+import net.moesli.scan7.game.BrutalOptions
 import net.moesli.scan7.game.EnderPenalty
 import net.moesli.scan7.game.GameKind
 import net.moesli.scan7.scoring.Card
@@ -137,4 +138,18 @@ fun EnderPenalty.description(): UiText = when (this) {
     EnderPenalty.ALWAYS -> uiText(R.string.ender_always_description)
     EnderPenalty.CRAZY -> uiText(R.string.ender_crazy_description)
     EnderPenalty.OFF -> uiText(R.string.ender_off_description)
+}
+
+/**
+ * The Brutal mode rules a game plays, for the running game (round menu): "Brutal mode: Negative
+ * points · Minus cards on busts · −15 for others"; `null` without any.
+ */
+fun BrutalOptions.summary(): UiText? {
+    if (!any) return null
+    val rules = listOfNotNull(
+        uiText(R.string.brutal_short_negative).takeIf { negativePoints },
+        uiText(R.string.brutal_short_bust_minus).takeIf { bustMinus },
+        uiText(R.string.brutal_short_steal_bonus).takeIf { stealBonus },
+    )
+    return uiText(R.string.brutal_summary, UiText.Join(rules))
 }

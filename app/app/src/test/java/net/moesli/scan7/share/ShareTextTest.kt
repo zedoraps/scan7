@@ -1,5 +1,6 @@
 package net.moesli.scan7.share
 
+import net.moesli.scan7.multiplayer.AvatarProblem
 import net.moesli.scan7.multiplayer.ClientStatus
 import net.moesli.scan7.multiplayer.DeviceInfo
 import net.moesli.scan7.multiplayer.DeviceLabel
@@ -29,6 +30,8 @@ class ShareTextTest {
         assertEquals("Schon eingetragen von Gastgeber", ShareText.refusal(RejectReason.NOT_ALLOWED, DeviceLabel.Host, false).de)
         assertEquals("Only the host can change this.", ShareText.refusal(RejectReason.NOT_ALLOWED, null, false).en)
         assertEquals("The round was closed in the meantime.", ShareText.refusal(RejectReason.STALE, null, true).en)
+        assertEquals("You can only change your own avatar and those of the players you scan.", ShareText.avatarRefusal(AvatarProblem.NOT_ALLOWED).en)
+        assertEquals("Dieser Spieler ist nicht mehr im Spiel.", ShareText.avatarRefusal(AvatarProblem.UNKNOWN_PLAYER).de)
         assertEquals("This game is full (at most 11 phones).", ShareText.joinRejection(JoinRejection.SESSION_FULL).en)
     }
 

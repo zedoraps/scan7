@@ -70,6 +70,7 @@ import net.moesli.scan7.ui.components.FitText
 import net.moesli.scan7.ui.components.PlayerUi
 import net.moesli.scan7.ui.components.dashedBorder
 import net.moesli.scan7.ui.components.scan7Clickable
+import net.moesli.scan7.ui.theme.Scan7ModifierInk
 import net.moesli.scan7.ui.theme.Scan7Radii
 import net.moesli.scan7.ui.theme.Scan7Spacing
 import net.moesli.scan7.ui.theme.Scan7Theme
@@ -99,16 +100,10 @@ private val NumberDots: Map<Int, Color> = mapOf(
     13 to Color(0xFFE6C36A),
 )
 
-/** Ink of modifier cards (+N, ×2, −N, ÷2): warm orange, as on the drafts. */
-internal val ModifierInk = Color(0xFFFFB561)
-
-/** Border of modifier chips. */
-internal val ModifierLine = Color(0xFF6B4A1F)
-
-/** Echo dot for [card]: number color, modifier orange, transparent for ignored cards. */
+/** Echo dot for [card] (same in every theme, like the physical cards): number color, modifier orange, transparent for ignored cards. */
 internal fun Card.echoDot(): Color = when (kind) {
     CardKind.NUMBER -> NumberDots.getValue(value!!)
-    CardKind.MODIFIER_PLUS, CardKind.MODIFIER_TIMES2, CardKind.MODIFIER_MINUS, CardKind.MODIFIER_DIVIDE2 -> ModifierInk
+    CardKind.MODIFIER_PLUS, CardKind.MODIFIER_TIMES2, CardKind.MODIFIER_MINUS, CardKind.MODIFIER_DIVIDE2 -> Scan7ModifierInk
     else -> Color.Transparent
 }
 
@@ -197,7 +192,7 @@ internal fun CardChip(
     val ink = when {
         look == ChipLook.Ignored || look == ChipLook.Excluded -> colors.textMuted
         look == ChipLook.Duplicate -> colors.bust
-        card.isModifier -> ModifierInk
+        card.isModifier -> colors.modifierInk
         else -> colors.text
     }
     val label = card.chipLabel().resolve()
@@ -217,7 +212,7 @@ internal fun CardChip(
             .background(if (look == ChipLook.Duplicate) colors.bust.copy(alpha = 0.16f) else colors.ground)
             .then(
                 when (look) {
-                    ChipLook.Normal -> Modifier.border(1.5.dp, if (card.isModifier) ModifierLine else colors.line, shape)
+                    ChipLook.Normal -> Modifier.border(1.5.dp, if (card.isModifier) colors.modifierLine else colors.line, shape)
                     ChipLook.Duplicate -> Modifier.border(2.5.dp, colors.bust, shape)
                     ChipLook.Ignored -> Modifier.dashedBorder(1.5.dp, colors.openOutline, Scan7Radii.actionRow)
                     ChipLook.Excluded -> Modifier.border(1.5.dp, colors.lineSubtle, shape)

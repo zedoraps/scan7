@@ -1,7 +1,6 @@
 package net.moesli.scan7.multiplayer.nearby
 
 import android.content.Context
-import android.util.Log
 import com.google.android.gms.common.api.ApiException
 import com.google.android.gms.common.api.Status
 import com.google.android.gms.nearby.Nearby
@@ -18,6 +17,7 @@ import com.google.android.gms.nearby.connection.Payload
 import com.google.android.gms.nearby.connection.PayloadTransferUpdate
 import com.google.android.gms.nearby.connection.Strategy
 import com.google.android.gms.tasks.Task
+import net.moesli.scan7.share.ConnectionLog
 import net.moesli.scan7.share.RadioLog
 
 /**
@@ -126,7 +126,7 @@ class GmsConnectionsApi(private val client: ConnectionsClient) : ConnectionsApi 
         addOnFailureListener { e ->
             val code = (e as? ApiException)?.statusCode ?: -1
             val line = "$what failed: $code ${ConnectionsStatusCodes.getStatusCodeString(code)} ${e.message}"
-            Log.w(TAG, line)
+            ConnectionLog.w(TAG, line)
             RadioLog.app.add("nearby", line)
             done(failure(code, e.message))
         }
@@ -140,7 +140,7 @@ class GmsConnectionsApi(private val client: ConnectionsClient) : ConnectionsApi 
 
         /** Also into the on-screen technical details ([RadioLog]). */
         fun log(message: String) {
-            Log.i(TAG, message)
+            ConnectionLog.i(TAG, message)
             RadioLog.app.add("nearby", message)
         }
 

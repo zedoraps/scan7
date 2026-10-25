@@ -107,12 +107,12 @@ class RoundLayoutTest {
 
     @Test
     fun nextOpen() {
-        val players = listOf(rp("a", PlayerStatus.Scored(3)), rp("b", PlayerStatus.Open), rp("c", PlayerStatus.Bust), rp("d", PlayerStatus.Open))
+        val players = listOf(rp("a", PlayerStatus.Scored(3)), rp("b", PlayerStatus.Open), rp("c", PlayerStatus.Bust()), rp("d", PlayerStatus.Open))
         assertEquals("b", firstOpenId(players))
         assertEquals("d", nextOpenIdAfter(players, "b"))
         assertEquals("b", nextOpenIdAfter(players, "d")) // wraps
         assertEquals("b", nextOpenIdAfter(players, null))
-        assertNull(firstOpenId(players.map { rp(it.id, PlayerStatus.Bust) }))
+        assertNull(firstOpenId(players.map { rp(it.id, PlayerStatus.Bust()) }))
         assertEquals("b", RoundUiState(1, 200, players).nextOpen?.id)
         assertNull(RoundUiState(1, 200, players, nextOpenId = "a").nextOpen) // done players never
     }

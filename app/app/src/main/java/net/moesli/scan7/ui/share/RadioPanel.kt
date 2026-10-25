@@ -39,6 +39,8 @@ import net.moesli.scan7.R
 import net.moesli.scan7.multiplayer.nearby.LinkStats
 import net.moesli.scan7.multiplayer.nearby.NearbyPermissions
 import net.moesli.scan7.multiplayer.nearby.TransportStatus
+import net.moesli.scan7.multiplayer.nearby.RadioSetting
+import net.moesli.scan7.share.ConnectionChecklist
 import net.moesli.scan7.share.RadioDiagnostics
 import net.moesli.scan7.share.RadioDiagnosticsInput
 import net.moesli.scan7.share.RadioFix
@@ -58,8 +60,10 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * The radio's state on the Join screen / share sheet ([RadioText]): one line, the button to the
- * right settings where it applies, the Wi-Fi hint, and the collapsed "Technical details". Every
+ * The radio's state on the Join screen / share sheet ([RadioText]): the connection checklist
+ * ([ConnectionChecklistPanel]: prominent when something is missing, one line when all is on), one
+ * line about the link with the button to the right settings where it applies, "Trouble
+ * connecting?" when it fails or takes long, and the collapsed "Technical details". Every
  * settings button marks [permissions] so the return from the settings tries again once
  * ([OnReturnFromSettings] in the caller).
  */
@@ -82,15 +86,15 @@ fun RadioPanel(
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { resumes++ }
     val logVersion by RadioLog.app.version.collectAsState()
     val playServices = remember(resumes) { runtime.playServices() }
-    val settings = remember(resumes, logVersion, status) { runtime.radioSettings() }
-    val message = RadioText.status(role, status, playServices)
-    // Switches that are off but don't stop the try: hints under the main line.
-    val hints = listOfNotNull(RadioText.bluetoothHint(settings), RadioText.wifiHint(settings))
+    val checks = remember(permissions.tick, permissions.deniedForGood, logVersion, status) { permissions.checks(role) }
+    val anyMissing = !ConnectionChecklist.allOk(checks)
+    // The checklist already says "allow" / "turn on Location" with its own button: no second line for it.
+    val message = RadioText.status(role, status, playServices)?.takeUnless { anyMissing && status.coveredByChecklist() }
     val textStyle = if (compact) Scan7Type.text12 else Scan7Type.text15
     val buttonHeight = if (compact) Scan7Spacing.minTouch else Scan7Spacing.minTouch + 8.dp
     val act = { fix: RadioFix ->
         when (fix) {
-            RadioFix.ALLOW -> permissions.run { onRetry() }
+            RadioFix.ALLOW -> permissions.run(role) { onRetry() }
             RadioFix.APP_SETTINGS -> permissions.openAppSettings()
             RadioFix.LOCATION_SETTINGS -> permissions.openSettings(Settings.ACTION_LOCATION_SOURCE_SETTINGS)
             RadioFix.BLUETOOTH_SETTINGS -> permissions.openSettings(Settings.ACTION_BLUETOOTH_SETTINGS)
@@ -104,6 +108,9 @@ fun RadioPanel(
         }
     }
     Column(verticalArrangement = Arrangement.spacedBy(Scan7Spacing.s), modifier = modifier.fillMaxWidth()) {
+        // First: prominent with what is missing, one compact line when all is on (one call site,
+        // so it keeps noticing what got fixed).
+        ConnectionChecklistPanel(role, permissions, onFixed = onRetry)
         message?.let { m ->
             Text(m.text.resolve(), color = if (m.problem) colors.warning else colors.text, style = textStyle)
             m.fixes.forEachIndexed { i, fix ->
@@ -112,17 +119,7 @@ fun RadioPanel(
                 else SecondaryButton(label, { act(fix) }, Modifier.fillMaxWidth(), height = buttonHeight)
             }
         }
-        hints.forEach { h ->
-            val fix = h.fixes.first()
-            Text(h.text.resolve(), color = colors.textMuted, style = Scan7Type.text12)
-            SecondaryButton(
-                stringResource(fixLabel(fix)),
-                { act(fix) },
-                height = Scan7Spacing.minTouch,
-                cornerRadius = Scan7Radii.iconButton,
-                textStyle = Scan7Type.text12,
-            )
-        }
+        TroubleConnecting(role, status)
         TechnicalDetails(role, status, stats, runtime, logVersion)
     }
 }
@@ -136,6 +133,10 @@ private fun fixLabel(fix: RadioFix): Int = when (fix) {
     RadioFix.PLAY_SERVICES -> R.string.radio_update_play_services
     RadioFix.TRY_AGAIN -> R.string.action_try_again
 }
+
+/** States the checklist above already explains, with its own button. */
+private fun TransportStatus?.coveredByChecklist(): Boolean =
+    this is TransportStatus.MissingPermissions || (this is TransportStatus.NeedsSetting && setting == RadioSetting.LOCATION)
 
 /**
  * Collapsed by default, also in release builds (logcat is out of reach on a friend's phone): the

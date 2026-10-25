@@ -26,7 +26,7 @@ class FakeRoundStateTest {
     fun bustUndoAndScanNext() {
         val f = fake(4, FakeRoundState.Preset.AllOpen)
         f.onBust("Philip")
-        assertEquals(PlayerStatus.Bust, f.state.players[0].player.status)
+        assertEquals(PlayerStatus.Bust(), f.state.players[0].player.status)
         assertEquals("Anna", f.state.nextOpen?.id)
         f.onUndoBust("Philip")
         assertEquals(PlayerStatus.Open, f.state.players[0].player.status)

@@ -1,0 +1,181 @@
+package net.moesli.scan7.game
+
+import net.moesli.scan7.scoring.Card
+import net.moesli.scan7.scoring.Card.MINUS_10
+import net.moesli.scan7.scoring.Card.MINUS_2
+import net.moesli.scan7.scoring.Card.MINUS_4
+import net.moesli.scan7.scoring.Card.MINUS_6
+import net.moesli.scan7.scoring.Card.N1
+import net.moesli.scan7.scoring.Card.N13
+import net.moesli.scan7.scoring.Card.N2
+import net.moesli.scan7.scoring.Card.N3
+import net.moesli.scan7.scoring.Card.N4
+import net.moesli.scan7.scoring.Card.N5
+import net.moesli.scan7.scoring.Card.N6
+import net.moesli.scan7.scoring.Card.N8
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** With a Vengeance's Brutal mode in the game: options, negative rounds / totals, minus cards on a bust, the Flip 7 choice. */
+class BrutalGameTest {
+    private val players = listOf(Player(1, "Anna"), Player(2, "Ben"), Player(3, "Cleo"))
+
+    private fun game(brutal: BrutalOptions = BrutalOptions.ALL) = GameState.newGame(players, kind = GameKind.VENGEANCE, brutal = brutal)
+
+    private fun cards(vararg c: Card) = c.map { ConfirmedCard(it) }
+
+    /** 1 + 2 + 3 + 4 + 5 + 6 + 13 = 34, + 15 = 49. */
+    private val flip7 = cards(N1, N2, N3, N4, N5, N6, N13)
+
+    @Test
+    fun options_onlyForVengeance() {
+        assertEquals(BrutalOptions.OFF, GameState.newGame(players, brutal = BrutalOptions.ALL).brutal)
+        assertEquals(BrutalOptions.OFF, GameState.newGame(players, kind = GameKind.SKYJO, brutal = BrutalOptions.ALL).brutal)
+        assertEquals(BrutalOptions.ALL, game().brutal)
+        assertThrows(IllegalArgumentException::class.java) { GameState.newGame(players).copy(brutal = BrutalOptions.ALL) }
+        assertTrue(BrutalOptions.ALL.any)
+        assertFalse(BrutalOptions.OFF.any)
+        // Without Brutal mode the game uses the printed rules (the same object).
+        assertSame(VengeanceRules, game(BrutalOptions.OFF).rules)
+        assertSame(Flip7Rules, GameState.newGame(players).rules)
+        assertEquals(0, game(BrutalOptions.OFF).rules.minPoints)
+        assertTrue(game(BrutalOptions(negativePoints = true)).rules.minPoints < 0)
+        assertEquals(0, game(BrutalOptions(stealBonus = true)).rules.minPoints)
+    }
+
+    @Test
+    fun negativeRound_andNegativeTotal() {
+        val g = game(BrutalOptions(negativePoints = true))
+            .scoreCards(1, cards(N3, MINUS_10), ResultSource.MANUAL, now = 1)
+            .scoreCards(2, cards(N8, MINUS_2), ResultSource.MANUAL, now = 1)
+            .bust(3, now = 1)
+            .closeAndStartNext(2)
+            .scoreCards(1, cards(N1, MINUS_6), ResultSource.MANUAL, now = 3)
+        assertEquals(ResultStatus.SCORED, g.result(1, 1).status)
+        assertEquals(-7, g.result(1, 1).points)
+        assertEquals(-12, g.total(1))
+        assertEquals(6, g.total(2))
+        assertEquals(listOf(2L), g.leaders)
+        // Typed-in points may be negative too.
+        assertEquals(1, g.scorePoints(2, -5, now = 4).total(2))
+        // The printed rules keep the floor.
+        assertEquals(0, game(BrutalOptions.OFF).scoreCards(1, cards(N3, MINUS_10), ResultSource.MANUAL, 1).result(1).points)
+        assertThrows(IllegalArgumentException::class.java) { game(BrutalOptions.OFF).scorePoints(1, -1, 1) }
+    }
+
+    @Test
+    fun scannedBust_keepsItsMinusCards() {
+        val row = cards(N5, N5, N8, MINUS_4)
+        val brutal = game(BrutalOptions(bustMinus = true)).scoreCards(1, row, ResultSource.SCAN, now = 1)
+        assertEquals(ResultStatus.BUST, brutal.result(1).status)
+        assertEquals(-4, brutal.result(1).points)
+        assertEquals(-4, brutal.total(1))
+        // Without the option a bust is 0 (also with negative points on).
+        val printed = game(BrutalOptions(negativePoints = true)).scoreCards(1, row, ResultSource.SCAN, now = 1)
+        assertEquals(ResultStatus.BUST, printed.result(1).status)
+        assertEquals(0, printed.result(1).points)
+    }
+
+    @Test
+    fun tapBust_withMinusCards_staysABust_andUndoes() {
+        var g = game().bust(1, now = 1)
+        g = g.withBustMinus(1, cards(MINUS_2, MINUS_4), now = 2)
+        assertEquals(ResultStatus.BUST, g.result(1).status)
+        assertEquals(ResultSource.BUST_TAP, g.result(1).source)
+        assertEquals(-6, g.result(1).points)
+        assertEquals(-6, g.total(1))
+        // Replaces the minus cards (a toggle off removes one); a repeat counts once.
+        g = g.withBustMinus(1, cards(MINUS_10, MINUS_10), now = 3)
+        assertEquals(-10, g.result(1).points)
+        assertEquals(listOf(MINUS_10), g.result(1).cards.map { it.card })
+        g = g.withBustMinus(1, emptyList(), now = 4)
+        assertEquals(0, g.result(1).points)
+        // A scanned bust keeps its numbers, only the minus cards change.
+        val scanned = game().scoreCards(2, cards(N5, N5, MINUS_4), ResultSource.SCAN, 1).withBustMinus(2, cards(MINUS_6), 2)
+        assertEquals(listOf(N5, N5, MINUS_6), scanned.result(2).cards.map { it.card })
+        assertEquals(-6, scanned.result(2).points)
+        // Undo of the one-tap bust still works.
+        assertTrue(game().bust(1, 1).withBustMinus(1, cards(MINUS_2), 2).undoBust(1, 3).result(1).isOpen)
+        // Only on a bust, only minus cards, only with the option.
+        assertThrows(IllegalStateException::class.java) { game().withBustMinus(1, cards(MINUS_2), 1) }
+        assertThrows(IllegalArgumentException::class.java) { game().bust(1, 1).withBustMinus(1, cards(N5), 2) }
+        assertThrows(IllegalStateException::class.java) { game(BrutalOptions(negativePoints = true)).bust(1, 1).withBustMinus(1, cards(MINUS_2), 2) }
+    }
+
+    @Test
+    fun flip7_plus15ForMe_orMinus15ForSomeoneElse() {
+        val mine = game().scoreCards(1, flip7, ResultSource.SCAN, now = 1)
+        assertEquals(49, mine.result(1).points)
+        assertEquals(49, mine.total(1))
+        assertEquals(0, mine.total(2))
+
+        val given = game().scoreCards(2, cards(N8), ResultSource.SCAN, 1).scoreCards(1, flip7, ResultSource.SCAN, now = 2, bonusTarget = 2)
+        val r = given.currentRound
+        assertEquals(49, given.result(1).points)
+        assertEquals(34, given.result(1).ownPoints)
+        assertEquals(34, given.roundPoints(r, 1))
+        assertEquals(8 - 15, given.roundPoints(r, 2))
+        assertEquals(mapOf(1L to 34, 2L to -7, 3L to 0), given.totals)
+        assertEquals(-15, given.bonusPenalty(r, 2))
+        assertEquals(listOf(1L), given.bonusGivers(r, 2))
+        assertEquals(0, given.bonusPenalty(r, 1))
+        // An open target already counts the −15 (the round's totals).
+        val open = game().scoreCards(1, flip7, ResultSource.SCAN, now = 1, bonusTarget = 3)
+        assertEquals(-15, open.total(3))
+        // Kept through the round close and into the next rounds' totals.
+        val closed = given.closeAndStartNext(3)
+        assertEquals(-7, closed.total(2))
+        assertEquals(2L, closed.result(1, 1).bonusTarget)
+    }
+
+    @Test
+    fun flip7Choice_goesWithTheResult() {
+        val given = game().scoreCards(1, flip7, ResultSource.SCAN, now = 1, bonusTarget = 2)
+        // Reset, rescan, an edit without the choice: +15 for me again, Ben's −15 is gone.
+        assertEquals(0, given.resetToOpen(1, 2).total(2))
+        val rescanned = given.scoreCards(1, flip7, ResultSource.SCAN, now = 2)
+        assertNull(rescanned.result(1).bonusTarget)
+        assertEquals(49, rescanned.total(1))
+        assertEquals(0, rescanned.total(2))
+        // Changed by editing: now Cleo.
+        val changed = given.scoreCards(1, flip7, ResultSource.MANUAL, now = 3, bonusTarget = 3)
+        assertEquals(mapOf(1L to 34, 2L to 0, 3L to -15), changed.totals)
+        // Not a Flip 7 any more: no −15.
+        val edited = given.scoreCards(1, cards(N1, N2), ResultSource.MANUAL, now = 4)
+        assertEquals(0, edited.total(2))
+        // A Flip 7 that busts gives nothing away.
+        assertFalse(game().bust(1, 1).result(1).givesBonusAway)
+    }
+
+    @Test
+    fun flip7Choice_isValidated() {
+        assertThrows(IllegalArgumentException::class.java) {
+            game(BrutalOptions(negativePoints = true)).scoreCards(1, flip7, ResultSource.SCAN, 1, bonusTarget = 2)
+        }
+        assertThrows(IllegalArgumentException::class.java) { game().scoreCards(1, cards(N1, N2), ResultSource.SCAN, 1, bonusTarget = 2) }
+        assertThrows(IllegalArgumentException::class.java) { game().scoreCards(1, flip7, ResultSource.SCAN, 1, bonusTarget = 1) }
+        assertThrows(IllegalArgumentException::class.java) { game().scoreCards(1, flip7, ResultSource.SCAN, 1, bonusTarget = 99) }
+    }
+
+    @Test
+    fun targetLeaves_flip7TakesThe15Again() {
+        val given = game().scoreCards(1, flip7, ResultSource.SCAN, now = 1, bonusTarget = 3)
+        val left = given.removePlayer(3, now = 2)
+        assertNull(left.result(1).bonusTarget)
+        assertEquals(49, left.total(1))
+    }
+
+    @Test
+    fun printedRules_unchanged() {
+        val g = game(BrutalOptions.OFF)
+            .scoreCards(1, cards(Card.THE_ZERO, N5, MINUS_4), ResultSource.MANUAL, 1)
+            .scoreCards(2, cards(Card.LUCKY_13, N13), ResultSource.MANUAL, 1)
+            .scoreCards(3, flip7 + cards(Card.DIVIDE_2, MINUS_10, Card.MINUS_8), ResultSource.MANUAL, 1)
+        assertEquals(listOf(0, 26, 15), players.map { g.total(it.id) })
+    }
+}

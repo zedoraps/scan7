@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import net.moesli.scan7.BuildConfig
 import net.moesli.scan7.game.Avatar
+import net.moesli.scan7.game.BrutalOptions
 import net.moesli.scan7.game.ConfirmedCard
 import net.moesli.scan7.game.DEFAULT_TARGET
 import net.moesli.scan7.game.EnderPenalty
@@ -42,6 +43,7 @@ import net.moesli.scan7.multiplayer.ResetToOpen
 import net.moesli.scan7.multiplayer.RestoreAdjustment
 import net.moesli.scan7.multiplayer.ScoreCards
 import net.moesli.scan7.multiplayer.ScorePoints
+import net.moesli.scan7.multiplayer.SetBustMinus
 import net.moesli.scan7.multiplayer.SetRoundEnder
 import net.moesli.scan7.multiplayer.SetTarget
 import net.moesli.scan7.multiplayer.SwapSeats
@@ -204,6 +206,14 @@ class GameRepository(
         }
     }
 
+    /** A guest's own "Change avatar" in a joined game: a player saved to this phone's list takes it too. */
+    suspend fun updateSavedAvatar(id: Long, avatar: Avatar) = db.withTransaction {
+        val player = playerDao.byId(id) ?: return@withTransaction
+        if (player.joinedOnly) return@withTransaction // the hidden stand-in follows the host's snapshot
+        val a = avatar.normalized()
+        playerDao.update(player.copy(avatarFace = a.face, avatarPattern = a.pattern, avatarColor = a.color))
+    }
+
     /** Renames a player / changes their avatar (colors may repeat within a game). */
     suspend fun updatePlayer(id: Long, name: String, avatar: Avatar) {
         val clean = name.trim().take(MAX_NAME_LENGTH).trim()
@@ -268,12 +278,15 @@ class GameRepository(
         positions: List<TablePosition>? = null,
         kind: GameKind = GameKind.FLIP7,
         enderPenalty: EnderPenalty = EnderPenalty.OFFICIAL,
+        brutal: BrutalOptions = BrutalOptions.OFF,
     ): Long = db.withTransaction {
         val now = clock()
         val byId = playerDao.byIds(seating).associateBy { it.id }
         val players = seating.map { checkNotNull(byId[it]) { "No player $it" }.toPlayer() }
         val previousPositions = if (positions == null) previousPositions(seating) else null
-        val state = GameState.newGame(players, target, now, previousPositions, positions = positions, kind = kind, enderPenalty = enderPenalty)
+        val state = GameState.newGame(
+            players, target, now, previousPositions, positions = positions, kind = kind, enderPenalty = enderPenalty, brutal = brutal,
+        )
         for (gameId in gameDao.unfinishedIds()) {
             val other = gameDao.load(gameId) ?: continue
             persist(other, other.toState(), other.toState().abandon(now))
@@ -284,16 +297,24 @@ class GameRepository(
         gameId
     }
 
-    /** Scores a player from confirmed cards (scan OK / manual save / edit); duplicates → bust. [round] null = running round. */
+    /**
+     * Scores a player from confirmed cards (scan OK / manual save / edit); duplicates → bust. [round]
+     * null = running round. [bonusTarget]: Brutal mode, a Flip 7's −15 for that player instead of +15.
+     */
     suspend fun scoreCards(
         gameId: Long,
         playerId: Long,
         cards: List<ConfirmedCard>,
         source: ResultSource = ResultSource.SCAN,
         round: Int? = null,
+        bonusTarget: Long? = null,
     ): GameState = apply(gameId) { s ->
-        ScoreCards(playerId, round ?: s.currentRound.number, cards.map(WireCard::of), manual = source == ResultSource.MANUAL)
+        ScoreCards(playerId, round ?: s.currentRound.number, cards.map(WireCard::of), manual = source == ResultSource.MANUAL, bonusTarget = bonusTarget)
     }
+
+    /** Brutal mode: the minus cards played against busted [playerId] ([minus] replaces the ones stored). */
+    suspend fun setBustMinus(gameId: Long, playerId: Long, minus: List<ConfirmedCard>, round: Int? = null): GameState =
+        apply(gameId) { s -> SetBustMinus(playerId, round ?: s.currentRound.number, minus.map(WireCard::of)) }
 
     /** Sets points directly (manual correction without cards). */
     suspend fun scorePoints(gameId: Long, playerId: Long, points: Int, round: Int? = null): GameState =
@@ -464,8 +485,9 @@ class GameRepository(
 
     /**
      * A guest's local stand-ins for the host's [players] (hidden, `joinedOnly`): [known] maps host
-     * ids to existing local ids (names / avatars are refreshed); new ones are created. Returns the
-     * full host → local map.
+     * ids to existing local ids (names / avatars of hidden ones are refreshed; a player saved to this
+     * phone's list keeps its own, the local copy wins); new ones are created. Returns the full
+     * host → local map.
      */
     suspend fun joinedPlayers(players: Collection<Player>, known: Map<Long, Long>): Map<Long, Long> = db.withTransaction {
         players.associate { p ->
@@ -478,6 +500,8 @@ class GameRepository(
                         createdAt = clock(), joinedOnly = true,
                     ),
                 )
+            } else if (!local.joinedOnly) {
+                local.id
             } else {
                 val updated = local.copy(name = p.name, avatarFace = a.face, avatarPattern = a.pattern, avatarColor = a.color)
                 if (updated != local) playerDao.update(updated)
@@ -576,6 +600,7 @@ class GameRepository(
                     points = result.points,
                     source = result.source,
                     updatedAt = result.updatedAt,
+                    bonusTarget = result.bonusTarget,
                 )
                 val resultId = if (existingId == null) {
                     gameDao.insertResult(entity)

@@ -24,6 +24,7 @@ import net.moesli.scan7.scoring.Card.PLUS_6
 import net.moesli.scan7.scoring.Card.SECOND_CHANCE
 import net.moesli.scan7.scoring.Card.TIMES_2
 import net.moesli.scan7.scoring.Deck
+import net.moesli.scan7.scoring.RowRules
 import net.moesli.scan7.scoring.scoreRow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -435,6 +436,23 @@ class ScanLogicTest {
         assertEquals(FormulaKind.BONUS, breakdownFormula(seven).dropLast(1).last().kind)
         // Exactly 0 is no floor.
         assertEquals("10\n− 10", breakdownText(listOf(N10, Card.MINUS_10)))
+    }
+
+    @Test
+    fun brutal_formula_withoutTheFloor() {
+        val noFloor = RowRules(floorAtZero = false)
+        // No "→ 0": the total is negative.
+        assertEquals("3\n− 10", breakdownText(listOf(N3, Card.MINUS_10), noFloor))
+        assertEquals("-7", breakdownFormula(listOf(N3, Card.MINUS_10), noFloor).last().text)
+        assertEquals("3 minus 10 equals -7", spokenFormula(breakdownFormula(listOf(N3, Card.MINUS_10), noFloor)).en)
+        assertEquals("0\n− 4", breakdownText(listOf(Card.MINUS_4), noFloor))
+        // The bonus adds to the negative row: −1 + 15 = 14.
+        val seven = listOf(N1, N2, N3, N4, N5, N6, Card.N13, Card.DIVIDE_2, Card.MINUS_10, Card.MINUS_8)
+        assertEquals("(1 + 2 + 3 + 4 + 5 + 6 + 13) ÷ 2\n− 8 − 10 + 15", breakdownText(seven, noFloor))
+        assertEquals("14", breakdownFormula(seven, noFloor).last().text)
+        // The bust panel's struck-through total has no floor either.
+        assertEquals(-7, scoreRow(listOf(N3, Card.MINUS_10)).totalIgnoringBust(noFloor))
+        assertEquals(0, scoreRow(listOf(N3, Card.MINUS_10)).totalIgnoringBust())
     }
 
     @Test

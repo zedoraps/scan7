@@ -125,11 +125,11 @@ class FakeRoundState(
     }
 
     override fun onBust(playerId: String) {
-        update(playerId) { it.copy(status = PlayerStatus.Bust) }
+        update(playerId) { it.copy(status = PlayerStatus.Bust()) }
     }
 
     override fun onUndoBust(playerId: String) {
-        update(playerId) { if (it.status == PlayerStatus.Bust) it.copy(status = PlayerStatus.Open) else it }
+        update(playerId) { if (it.status is PlayerStatus.Bust) it.copy(status = PlayerStatus.Open) else it }
     }
 
     override fun onCardClick(playerId: String) {
@@ -168,7 +168,7 @@ class FakeRoundState(
     }
 
     override fun onCloseRound() {
-        seats = seats.map { if (it.status == PlayerStatus.Open) it.copy(status = PlayerStatus.Bust) else it }
+        seats = seats.map { if (it.status == PlayerStatus.Open) it.copy(status = PlayerStatus.Bust()) else it }
         arranging = false
         startNextRound()
     }

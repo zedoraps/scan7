@@ -8,7 +8,6 @@ import android.content.pm.PackageManager
 import android.location.LocationManager
 import android.net.wifi.WifiManager
 import android.os.Build
-import android.util.Log
 import androidx.core.content.ContextCompat
 import androidx.core.location.LocationManagerCompat
 import com.google.android.gms.common.GoogleApiAvailability
@@ -36,7 +35,11 @@ object Radio : RadioSupport {
     @Volatile
     private var api: GmsConnectionsApi? = null
 
-    private fun gms(context: Context) = api ?: synchronized(this) { api ?: GmsConnectionsApi(context.applicationContext).also { api = it } }
+    private fun gms(context: Context) = api ?: synchronized(this) {
+        // Debug builds: the radio's trail also goes to a file (debug menu → Connection log).
+        ConnectionLog.install(context)
+        api ?: GmsConnectionsApi(context.applicationContext).also { api = it }
+    }
 
     /**
      * Nearby's callbacks (main thread) posted to the session thread the transports run on, in order:
@@ -45,9 +48,9 @@ object Radio : RadioSupport {
      */
     private fun api(context: Context, scheduler: Scheduler) = SerialConnectionsApi(gms(context)) { block -> scheduler.schedule(0, block) }
 
-    /** logcat (`Scan7Nearby`) and the on-screen technical details. */
+    /** logcat (`Scan7Nearby`; debug builds also the file [ConnectionLog]) and the on-screen technical details. */
     private fun log(message: String) {
-        Log.i("Scan7Nearby", message)
+        ConnectionLog.i("Scan7Nearby", message)
         RadioLog.app.add("link", message)
     }
 

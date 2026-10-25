@@ -8,7 +8,6 @@ import net.moesli.scan7.multiplayer.nearby.TransportStatus
 import net.moesli.scan7.ui.text.de
 import net.moesli.scan7.ui.text.en
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -61,22 +60,6 @@ class RadioTextTest {
         val m = RadioText.status(RadioRole.GUEST, TransportStatus.Reconnecting(1_000), old)!!
         assertEquals(listOf(RadioFix.PLAY_SERVICES, RadioFix.TRY_AGAIN), m.fixes)
         assertTrue("SERVICE_VERSION_UPDATE_REQUIRED" in m.text.en)
-    }
-
-    @Test
-    fun bluetoothOff_isOnlyAHint() {
-        val hint = RadioText.bluetoothHint(RadioSettings(locationOn = true, bluetoothOn = false, wifiOn = true))!!
-        assertFalse(hint.problem)
-        assertEquals(listOf(RadioFix.BLUETOOTH_SETTINGS), hint.fixes)
-        assertNull(RadioText.bluetoothHint(RadioSettings(true, null, true)))
-    }
-
-    @Test
-    fun wifiOff_isOnlyAHint() {
-        val hint = RadioText.wifiHint(RadioSettings(locationOn = true, bluetoothOn = true, wifiOn = false))!!
-        assertFalse(hint.problem)
-        assertEquals(listOf(RadioFix.WIFI_SETTINGS), hint.fixes)
-        assertNull(RadioText.wifiHint(RadioSettings(true, true, null)))
     }
 
     @Test

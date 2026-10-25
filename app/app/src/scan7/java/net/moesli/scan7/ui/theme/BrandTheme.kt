@@ -2,7 +2,6 @@ package net.moesli.scan7.ui.theme
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -24,8 +23,9 @@ import androidx.compose.ui.unit.dp
 import net.moesli.scan7.R
 
 /*
- * Scan7's brand pieces for the shared theme (ui/theme/Theme.kt, Type.kt): always the dark "Deep
- * Cyan" palette, Unbounded as the display font, the cyan "7" icon. Scanjo's are in src/scanjo.
+ * Scan7's brand pieces for the shared theme (ui/theme/Theme.kt, Type.kt, Palettes.kt): the "Deep
+ * Cyan" palette (dark = the brand look and the default, plus a light variant), Unbounded as the
+ * display font, the cyan "7" icon. Scanjo's are in src/scanjo.
  */
 
 /** Unbounded (OFL): round number, totals, primary button labels, wordmark. */
@@ -34,16 +34,49 @@ val DisplayFont = FontFamily(
     Font(R.font.unbounded_bold, FontWeight.Bold),
 )
 
-/** Scan7 has one palette (always dark). */
-@Suppress("UNUSED_PARAMETER")
-internal fun brandColors(dark: Boolean): Scan7Colors = Scan7Colors()
+/** Camera overlay in every palette: cyan with the white outline (visible on the light-blue Freeze card). */
+internal val BrandScanBox: Color = Scan7Accent
 
-@Suppress("UNUSED_PARAMETER")
-internal fun brandColorScheme(dark: Boolean): ColorScheme = Scan7ColorScheme
+/** Deep Cyan, light variant (same hues, darker cyan / magenta so text and buttons reach WCAG AA on white). */
+private val DeepCyanLight = Scan7Colors(
+    ground = Color(0xFFEEF3F8),
+    surface = Color(0xFFFFFFFF),
+    surfaceDone = Color(0xFFE3EAF1),
+    line = Color(0xFFB8C7D8),
+    lineSubtle = Color(0xFFD3DEEA),
+    lineSubtleDone = Color(0xFFDAE3EC),
+    openOutline = Color(0xFF8DA1B9),
+    text = Color(0xFF0A1220),
+    textMuted = Color(0xFF4A5A70),
+    textDone = Color(0xFF5C6B80),
+    accent = Color(0xFF00758E),
+    accentTint = Color(0xFFD2F0F7),
+    accentText = Color(0xFF00627A),
+    onAccent = Color(0xFFFFFFFF),
+    bust = Color(0xFFC2206B),
+    onBust = Color(0xFFFFFFFF),
+    warning = Color(0xFF0A1220),
+    scanBox = BrandScanBox,
+    scanLabelBackground = Color(0xFFEEF3F8).copy(alpha = 0.8f),
+    modifierInk = Color(0xFF9A5200),
+    modifierLine = Color(0xFFE8C9A2),
+)
+
+/** Scan7's own palette (first in the theme picker, the default): dark = today's brand look. */
+// Lazy: Scan7ColorScheme is declared further down (top-level vals initialise in file order).
+internal val BrandPalette: ThemePalette by lazy {
+    ThemePalette(
+        id = "deep_cyan",
+        name = R.string.theme_palette_brand,
+        light = DeepCyanLight,
+        dark = Scan7Colors(),
+        darkScheme = Scan7ColorScheme,
+    )
+}
 
 /**
- * Material 3 roles mapped onto the Deep Cyan palette. Scan7 is always dark (people play in dim
- * rooms, and the brand defines no light palette), and dynamic color is off so the brand wins.
+ * Material 3 roles mapped onto the dark Deep Cyan palette (hand-tuned; the light variant and the
+ * shared palettes use [colorSchemeFor]). Dynamic color is off so the brand wins.
  */
 private val Scan7ColorScheme = darkColorScheme(
     primary = Scan7Accent,

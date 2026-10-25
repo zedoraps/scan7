@@ -28,7 +28,9 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.ModalBottomSheetProperties
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -232,6 +234,7 @@ fun Scan7BottomSheet(
     content: @Composable ColumnScope.(sheet: Scan7SheetState) -> Unit,
 ) {
     val colors = Scan7Theme.colors
+    val dark = Scan7Theme.isDark
     val shape = RoundedCornerShape(topStart = Scan7Radii.cardLarge, topEnd = Scan7Radii.cardLarge)
     val scope = rememberCoroutineScope()
     SideEffect { state.attach(scope, onDismiss) }
@@ -243,7 +246,11 @@ fun Scan7BottomSheet(
         containerColor = colors.surface,
         contentColor = colors.text,
         tonalElevation = 0.dp,
-        scrimColor = colors.ground.copy(alpha = 0.6f),
+        // Dark palettes: the ground tone; light ones: Material's black scrim (a light scrim would
+        // only wash the screen out instead of setting the sheet apart).
+        scrimColor = if (dark) colors.ground.copy(alpha = 0.6f) else MaterialTheme.colorScheme.scrim.copy(alpha = 0.32f),
+        // The sheet's own window: bar icons after the theme, not after the scrim.
+        properties = ModalBottomSheetProperties(isAppearanceLightStatusBars = !dark, isAppearanceLightNavigationBars = !dark),
         dragHandle = { SheetGrabHandle() },
         // No border: ModalBottomSheet applies `modifier` to its full-height layout, so a border
         // would draw a frame up the screen; surface colour + scrim set the sheet apart.

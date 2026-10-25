@@ -109,7 +109,7 @@ internal fun ManualEntryStep(
     val ignored = start.ignored
     // Ignored cards add nothing, but a Second Chance among them cancels a duplicate.
     val row = selected + ignored
-    val score = scoreRow(row)
+    val score = scoreRow(row, LocalRowRules.current)
     val duplicates = bustDuplicates(row)
     val overLimit = overNumberLimit(row)
     val limitHint = numberLimitHint(row)?.resolve()
@@ -237,7 +237,8 @@ internal fun ManualEntryStep(
                                 autoSize = TextAutoSize.StepBased(minFontSize = 7.sp, maxFontSize = Scan7Type.text13.fontSize),
                                 modifier = Modifier.weight(1f),
                             )
-                            StatusTag(PlayerStatus.Bust, height = 36.dp)
+                            // Brutal mode: "✕ BUST −4" when the bust keeps its minus cards.
+                            StatusTag(PlayerStatus.Bust(score.total), height = 36.dp)
                         } else {
                             Breakdown(row, Modifier.weight(1f), maxLines = 2)
                             val pointsDescription = pluralStringResource(R.plurals.points, score.total, score.total)
@@ -377,7 +378,7 @@ private fun GridToggle(
                 when {
                     duplicate -> Modifier.border(2.5.dp, colors.bust, shape)
                     on -> Modifier
-                    else -> Modifier.border(1.5.dp, if (modifierCard) ModifierLine else colors.line, shape)
+                    else -> Modifier.border(1.5.dp, if (modifierCard) colors.modifierLine else colors.line, shape)
                 },
             )
             .toggleable(
@@ -417,7 +418,7 @@ private fun GridToggle(
                 color = when {
                     duplicate -> colors.bust
                     on -> colors.onAccent
-                    modifierCard -> ModifierInk
+                    modifierCard -> colors.modifierInk
                     else -> colors.text
                 },
             ),

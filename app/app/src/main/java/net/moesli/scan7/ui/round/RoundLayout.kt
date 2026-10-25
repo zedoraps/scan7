@@ -62,7 +62,8 @@ const val MIN_TABLE_CARD_SCALE = 0.75f
  * Scale (1 or less) for table cards of [cardWidth] × [cardHeight] in an area of [width] × [height]
  * so that [count] cards on their default seats (`game.defaultPositions`) don't overlap, at least
  * [gap] apart in x or y. 1 on regular phones; short screens (16:9, 360 × 640 dp) get smaller cards
- * instead of overlapping seats. Based on the default seats, so it doesn't change while dragging.
+ * instead of overlapping seats. Based on the default seats, so it doesn't change while dragging;
+ * [turns] = the guest's turned table ([turned]): its turned default seats.
  */
 fun tableCardScale(
     count: Int,
@@ -71,9 +72,10 @@ fun tableCardScale(
     cardWidth: Float,
     cardHeight: Float,
     gap: Float = 0f,
+    turns: Int = 0,
 ): Float {
     if (count < 2) return 1f
-    fun fits(scale: Float, minGap: Float) = seatsFit(count, width, height, cardWidth * scale, cardHeight * scale, minGap)
+    fun fits(scale: Float, minGap: Float) = seatsFit(count, width, height, cardWidth * scale, cardHeight * scale, minGap, turns)
     // Cards that only touch keep their full size; [gap] applies once they have to shrink anyway.
     if (fits(1f, 0f)) return 1f
     var scale = 1f
@@ -83,11 +85,12 @@ fun tableCardScale(
 
 /**
  * True when [count] cards of [cardWidth] × [cardHeight] on their default seats in an area of
- * [width] × [height] are pairwise at least [gap] apart in x or y (no overlap).
+ * [width] × [height] are pairwise at least [gap] apart in x or y (no overlap). [turns]: the default
+ * seats turned by that many quarter turns ([turned]; a turned odd count sits differently).
  */
-fun seatsFit(count: Int, width: Float, height: Float, cardWidth: Float, cardHeight: Float, gap: Float = 0f): Boolean {
+fun seatsFit(count: Int, width: Float, height: Float, cardWidth: Float, cardHeight: Float, gap: Float = 0f, turns: Int = 0): Boolean {
     val g = TableGeometry(0f, 0f, width, height, cardWidth, cardHeight)
-    val tl = defaultPositions(count).map { g.topLeftOf(it) }
+    val tl = defaultPositions(count).map { g.topLeftOf(it.turned(turns)) }
     for (i in tl.indices) for (j in i + 1 until tl.size) {
         val dx = abs(tl[i].x - tl[j].x)
         val dy = abs(tl[i].y - tl[j].y)
@@ -100,10 +103,10 @@ fun seatsFit(count: Int, width: Float, height: Float, cardWidth: Float, cardHeig
  * Table card size class for [count] players in a table area of [width] × [height] dp: the largest
  * of Large → Medium → Compact whose default seats are [gap] dp apart. Compact when none fits
  * ([tableCardScale] then shrinks it). By space, not by player count, so a tall phone gives 8 players
- * Medium cards and a 16:9 phone gives 6 players Compact ones.
+ * Medium cards and a 16:9 phone gives 6 players Compact ones. [turns]: the guest's turned table.
  */
-fun tableCardSize(count: Int, width: Float, height: Float, gap: Float): CardSize =
-    CardSize.entries.firstOrNull { seatsFit(count, width, height, it.width.value, it.height.value, gap) } ?: CardSize.Compact
+fun tableCardSize(count: Int, width: Float, height: Float, gap: Float, turns: Int = 0): CardSize =
+    CardSize.entries.firstOrNull { seatsFit(count, width, height, it.width.value, it.height.value, gap, turns) } ?: CardSize.Compact
 
 /**
  * List row size class for [count] rows in a viewport of [viewportHeight] dp (incl. the badge room

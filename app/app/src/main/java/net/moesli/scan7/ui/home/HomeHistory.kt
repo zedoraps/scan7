@@ -5,6 +5,7 @@ import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 import net.moesli.scan7.R
 import net.moesli.scan7.data.GameSnapshot
+import net.moesli.scan7.game.BrutalOptions
 import net.moesli.scan7.game.EnderPenalty
 import net.moesli.scan7.game.GameKind
 import net.moesli.scan7.game.GameState
@@ -49,6 +50,7 @@ data class PastGameUi(
     val lineup: List<Long> = emptyList(),
     val kind: GameKind = GameKind.FLIP7,
     val enderPenalty: EnderPenalty = EnderPenalty.OFFICIAL,
+    val brutal: BrutalOptions = BrutalOptions.OFF,
 ) {
     /** "Mia won", "Ben and Mia won", "Mia led" (abandoned), "Not finished" (abandoned, no points). */
     val headline: UiText
@@ -116,6 +118,7 @@ fun GameState.toPastGameUi(players: Map<Long, Player>, joinedFrom: String? = nul
         lineup = playerIds,
         kind = kind,
         enderPenalty = enderPenalty,
+        brutal = brutal,
     )
 }
 

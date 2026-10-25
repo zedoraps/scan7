@@ -2,6 +2,7 @@ package net.moesli.scan7.multiplayer
 
 import kotlinx.serialization.Serializable
 import net.moesli.scan7.game.Avatar
+import net.moesli.scan7.game.BrutalOptions
 import net.moesli.scan7.game.DepartedPlayer
 import net.moesli.scan7.game.EnderPenalty
 import net.moesli.scan7.game.GameKind
@@ -60,6 +61,8 @@ data class GameDto(
     val joinedRounds: List<JoinedDto> = emptyList(),
     /** Players who left mid-game, in the order they left. */
     val departed: List<DepartedDto> = emptyList(),
+    /** With a Vengeance's Brutal mode rules (absent = off). */
+    val brutal: BrutalDto = BrutalDto(),
 ) {
     fun toState() = GameState(
         id = id,
@@ -68,6 +71,7 @@ data class GameDto(
         target = target,
         seats = seats.map { Seat(it.playerId, TablePosition(it.x, it.y)) },
         rounds = rounds.map { it.toRound(kind.rules) },
+        brutal = brutal.toOptions(),
         startedAt = startedAt,
         finishedAt = finishedAt,
         abandoned = abandoned,
@@ -94,7 +98,18 @@ data class GameDto(
             adjustments = s.adjustments.map { AdjustmentDto.of(it) },
             joinedRounds = s.joinedRounds.map { (p, r) -> JoinedDto(p, r) },
             departed = s.departed.map { DepartedDto(it.playerId, it.joinedRound, it.leftRound) },
+            brutal = BrutalDto.of(s.brutal),
         )
+    }
+}
+
+/** [BrutalOptions] on the wire. */
+@Serializable
+data class BrutalDto(val negativePoints: Boolean = false, val bustMinus: Boolean = false, val stealBonus: Boolean = false) {
+    fun toOptions() = BrutalOptions(negativePoints, bustMinus, stealBonus)
+
+    companion object {
+        fun of(o: BrutalOptions) = BrutalDto(o.negativePoints, o.bustMinus, o.stealBonus)
     }
 }
 
@@ -130,12 +145,14 @@ data class ResultDto(
     val source: ResultSource? = null,
     val cards: List<WireCard> = emptyList(),
     val updatedAt: Long = 0,
+    /** Brutal mode: who got this Flip 7's −15 ([PlayerResult.bonusTarget]). */
+    val bonusTarget: Long? = null,
 ) {
-    fun toResult(rules: GameRules) = PlayerResult(status, points, source, cards.map { it.toCard(rules) }, updatedAt)
+    fun toResult(rules: GameRules) = PlayerResult(status, points, source, cards.map { it.toCard(rules) }, updatedAt, bonusTarget)
 
     companion object {
         fun of(playerId: Long, r: PlayerResult) =
-            ResultDto(playerId, r.status, r.points, r.source, r.cards.map { WireCard.of(it) }, r.updatedAt)
+            ResultDto(playerId, r.status, r.points, r.source, r.cards.map { WireCard.of(it) }, r.updatedAt, r.bonusTarget)
     }
 }
 

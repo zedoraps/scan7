@@ -36,8 +36,8 @@ class ConfirmationsTest {
         assertEquals("Reset", scored.confirmLabel.en)
         assertTrue(scored.destructive)
         assertEquals("Removes 0 from this round.", Confirmations.resetToOpen("Ben", PlayerStatus.Scored(0))!!.body!!.en)
-        assertEquals("Removes the BUST from this round.", Confirmations.resetToOpen("Ben", PlayerStatus.Bust)!!.body!!.en)
-        assertEquals("Entfernt das RAUS aus dieser Runde.", Confirmations.resetToOpen("Ben", PlayerStatus.Bust)!!.body!!.de)
+        assertEquals("Removes the BUST from this round.", Confirmations.resetToOpen("Ben", PlayerStatus.Bust())!!.body!!.en)
+        assertEquals("Entfernt das RAUS aus dieser Runde.", Confirmations.resetToOpen("Ben", PlayerStatus.Bust())!!.body!!.de)
     }
 
     @Test

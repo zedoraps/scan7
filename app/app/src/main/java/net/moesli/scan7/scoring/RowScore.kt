@@ -6,10 +6,25 @@ const val FLIP_7_BONUS = 15
 const val FLIP_7_CARDS = 7
 
 /**
+ * With a Vengeance's Brutal mode rules that change how one row scores (chosen per game on New game;
+ * the game layer maps its options onto this). [DEFAULT] = the printed rules.
+ */
+data class RowRules(
+    /** The row can't score below 0 (the floor comes before the Flip 7 bonus). Brutal mode: off. */
+    val floorAtZero: Boolean = true,
+    /** Brutal mode "minus cards against busted players": a bust scores −(its minus cards) instead of 0. */
+    val bustKeepsMinus: Boolean = false,
+) {
+    companion object {
+        val DEFAULT = RowRules()
+    }
+}
+
+/**
  * Score breakdown for one player's row in one round.
  *
  * The breakdown fields describe the cards as scanned even when [bust] is true;
- * only [total] is forced to 0 in that case.
+ * only [total] is forced to 0 in that case (−[minusSum] with [RowRules.bustKeepsMinus]).
  */
 data class RowScore(
     val numberSum: Int,
@@ -32,6 +47,8 @@ data class RowScore(
     val zeroed: Boolean = false,
     /** With a Vengeance: a Lucky 13 lets two 13s stand (both count for the Flip 7). */
     val luckyPair: Boolean = false,
+    /** The minus cards took the row below 0 and the floor made it 0 (never without [RowRules.floorAtZero]). */
+    val floored: Boolean = false,
 )
 
 /**
@@ -56,8 +73,12 @@ data class RowScore(
  * Each modifier exists only once in the deck, so a repeated modifier is treated as a scan
  * artefact and counted once: a second `x2` / `div2` does not stack and a repeated `plusN` /
  * `minusN` counts its value only once. Action cards and `back` never add points.
+ *
+ * [rules] (With a Vengeance's Brutal mode): without [RowRules.floorAtZero] the row may score below
+ * 0 (`3 − 10 = −7`; a Flip 7 adds its 15 to that); with [RowRules.bustKeepsMinus] a bust scores
+ * −[RowScore.minusSum] (numbers and plus cards don't count, ÷2 has nothing to halve).
  */
-fun scoreRow(cards: List<Card>): RowScore {
+fun scoreRow(cards: List<Card>, rules: RowRules = RowRules.DEFAULT): RowScore {
     val numbers = cards.filter { it.kind == CardKind.NUMBER }.map { it.value!! }
     val counts = numbers.groupingBy { it }.eachCount()
     val luckyPair = Card.LUCKY_13 in cards && (counts[13] ?: 0) >= 2
@@ -80,7 +101,11 @@ fun scoreRow(cards: List<Card>): RowScore {
         timesTwo = timesTwo,
         plusSum = plusSum,
         flip7Bonus = bonus,
-        total = if (bust) 0 else cardPoints.coerceAtLeast(0) + bonus,
+        total = when {
+            bust -> if (rules.bustKeepsMinus) -minusSum else 0
+            rules.floorAtZero -> cardPoints.coerceAtLeast(0) + bonus
+            else -> cardPoints + bonus
+        },
         bust = bust,
         duplicatedNumbers = if (bust) duplicated else emptyList(),
         secondChanceUsed = if (cancelled) extraCopies else 0,
@@ -89,6 +114,7 @@ fun scoreRow(cards: List<Card>): RowScore {
         minusSum = minusSum,
         zeroed = zeroed,
         luckyPair = luckyPair,
+        floored = !bust && rules.floorAtZero && cardPoints < 0,
     )
 }
 

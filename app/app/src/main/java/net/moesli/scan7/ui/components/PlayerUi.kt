@@ -22,8 +22,8 @@ sealed interface PlayerStatus {
     /** Scored this round with [points]. */
     data class Scored(val points: Int) : PlayerStatus
 
-    /** Busted this round (0 points). */
-    data object Bust : PlayerStatus
+    /** Busted this round: 0 points (Brutal mode: −[points] < 0 from minus cards played against them). */
+    data class Bust(val points: Int = 0) : PlayerStatus
 }
 
 val PlayerStatus.isDone: Boolean get() = this != PlayerStatus.Open
@@ -130,7 +130,7 @@ internal fun PlayerUi.accessibilityLabel(): UiText {
     val state = when (val s = status) {
         PlayerStatus.Open -> uiText(R.string.a11y_player_open)
         is PlayerStatus.Scored -> uiPlural(R.plurals.a11y_player_scored, s.points)
-        PlayerStatus.Bust -> uiText(R.string.a11y_player_bust)
+        is PlayerStatus.Bust -> if (s.points < 0) uiText(R.string.a11y_player_bust_points, uiPlural(R.plurals.points, s.points)) else uiText(R.string.a11y_player_bust)
     }
     val parts = listOfNotNull(UiText.Raw(name), uiPlural(R.plurals.points, total), adjustmentText(), state)
     return UiText.Join(if (isLeader) parts + uiText(R.string.a11y_player_leading) else parts, ", ")
@@ -156,13 +156,13 @@ internal fun sampleAvatar(name: String): Avatar =
  */
 internal val SamplePlayers: List<PlayerUi> = listOf(
     PlayerUi("Philip", sampleAvatar("Philip"), 142, PlayerStatus.Scored(46)),
-    PlayerUi("Anna", sampleAvatar("Anna"), 118, PlayerStatus.Bust),
+    PlayerUi("Anna", sampleAvatar("Anna"), 118, PlayerStatus.Bust()),
     PlayerUi("Ben", sampleAvatar("Ben"), 167, PlayerStatus.Open),
     PlayerUi("Mia", sampleAvatar("Mia"), 96, PlayerStatus.Open),
     PlayerUi("Lena", sampleAvatar("Lena"), 131, PlayerStatus.Scored(22)),
     PlayerUi("Tom", sampleAvatar("Tom"), 74, PlayerStatus.Open),
     PlayerUi("Noah", sampleAvatar("Noah"), 158, PlayerStatus.Scored(31)),
-    PlayerUi("Zoe", sampleAvatar("Zoe"), 102, PlayerStatus.Bust),
+    PlayerUi("Zoe", sampleAvatar("Zoe"), 102, PlayerStatus.Bust()),
     PlayerUi("Elias", sampleAvatar("Elias"), 88, PlayerStatus.Open),
     PlayerUi("Sara", sampleAvatar("Sara"), 120, PlayerStatus.Scored(18)),
 )

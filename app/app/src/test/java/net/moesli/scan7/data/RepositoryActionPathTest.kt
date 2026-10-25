@@ -120,6 +120,10 @@ class RepositoryActionPathTest {
         assertEquals(listOf("Anna", "Ben", "Cleo", "Philip"), repo.players.first().map { it.name })
         // A rejoin finds the same local players again.
         assertEquals(map, repo.joinedPlayers(listOf(Player(100, "Philip"), Player(101, "Anna")), map))
+        // The host renames both: the saved player keeps its own name, the hidden one follows.
+        repo.joinedPlayers(listOf(Player(100, "Phil"), Player(101, "Annie")), map)
+        assertEquals("Philip", db.playerDao().byId(map.getValue(100))!!.name)
+        assertEquals("Annie", db.playerDao().byId(map.getValue(101))!!.name)
     }
 
     @Test

@@ -18,6 +18,10 @@ import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -66,8 +70,9 @@ import net.moesli.scan7.ui.theme.Scan7Type
 /**
  * What the round menu's settings show: the game's [target] (`null` = not changeable, the game is
  * over), the app-wide scan [direction], what a save does next ([afterScan], same setting as the
- * review's split OK ▾) and the [entry] mode (Scan | Type; `null` = not offered: a game without a
- * detector is always typed in).
+ * review's split OK ▾), the [entry] mode (Scan | Type; `null` = not offered: a game without a
+ * detector is always typed in) and [autoNext] ("Start next round automatically", app-wide;
+ * `null` = not offered: a guest never starts rounds).
  */
 @Immutable
 data class RoundMenuSettings(
@@ -75,6 +80,9 @@ data class RoundMenuSettings(
     val direction: ScanDirection,
     val afterScan: AfterScan,
     val entry: EntryMode?,
+    /** With a Vengeance: the Brutal mode rules this game plays (set on New game), `null` = none. */
+    val brutal: UiText? = null,
+    val autoNext: Boolean? = null,
 )
 
 /**
@@ -83,7 +91,8 @@ data class RoundMenuSettings(
  * order, Home (room for more actions here), a divider and End game (warning style; [onEndGame] opens the confirmation, `null`
  * once the game is over). Then "SETTINGS": Target points (− value +, steps of 10 like New game),
  * and three M3 `SingleChoiceSegmentedButtonRow`s: Scan direction (↻ Clockwise | ↺ Counter), After
- * a score (Next player | Back to table) and Entry (Scan | Type). Settings keep the sheet open; the
+ * a score (Next player | Back to table) and Entry (Scan | Type), and the "Start next round
+ * automatically" switch. Settings keep the sheet open; the
  * caller slides it down for items that leave it. Scrolls when it doesn't fit (small screens,
  * large fonts).
  */
@@ -106,6 +115,8 @@ fun RoundMenuContent(
     /** Multiplayer guest: "Who do you scan?" and "Leave game"; `null` hides them. */
     onWhoScan: (() -> Unit)? = null,
     onLeave: (() -> Unit)? = null,
+    /** "Start next round automatically" switched (shown when [RoundMenuSettings.autoNext] is set). */
+    onAutoNext: (Boolean) -> Unit = {},
 ) {
     val colors = Scan7Theme.colors
     Column(Modifier.verticalScroll(rememberScrollState())) {
@@ -127,6 +138,15 @@ fun RoundMenuContent(
                 .padding(start = Scan7Spacing.l, top = Scan7Spacing.l, bottom = Scan7Spacing.xs)
                 .semantics { heading() },
         )
+        // Chosen on New game, fixed for the game: shown, not changeable.
+        settings.brutal?.let { brutal ->
+            Text(
+                brutal.resolve(),
+                color = colors.textMuted,
+                style = Scan7Type.text13,
+                modifier = Modifier.padding(horizontal = Scan7Spacing.l, vertical = Scan7Spacing.xs),
+            )
+        }
         settings.target?.let { target ->
             val description = stringResource(R.string.menu_target_description)
             ListItem(
@@ -161,7 +181,40 @@ fun RoundMenuContent(
                 onSelect = onEntry,
             )
         }
+        settings.autoNext?.let { on ->
+            SettingSwitch(stringResource(R.string.menu_auto_next), on, onAutoNext)
+        }
     }
+}
+
+/** A setting as an M3 list row with a restyled M3 [Switch]; the whole row toggles (switch semantics). */
+@Composable
+private fun SettingSwitch(title: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    val colors = Scan7Theme.colors
+    ListItem(
+        headlineContent = { Text(title, style = Scan7Type.text15, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+        trailingContent = {
+            Switch(
+                checked = checked,
+                // The row is the toggleable and carries the semantics.
+                onCheckedChange = null,
+                colors = SwitchDefaults.colors(
+                    checkedThumbColor = colors.onAccent,
+                    checkedTrackColor = colors.accent,
+                    checkedBorderColor = colors.accent,
+                    uncheckedThumbColor = colors.textMuted,
+                    uncheckedTrackColor = colors.lineSubtle,
+                    uncheckedBorderColor = colors.line,
+                ),
+                modifier = Modifier.clearAndSetSemantics {},
+            )
+        },
+        colors = menuItemColors(),
+        modifier = Modifier
+            .heightIn(min = 56.dp)
+            .clip(RoundedCornerShape(Scan7Radii.iconButton))
+            .toggleable(value = checked, role = Role.Switch, onValueChange = onChange),
+    )
 }
 
 /** One tappable list row. */
@@ -252,7 +305,7 @@ internal fun EntryMode.spokenLabel(): UiText = when (this) {
 @Composable
 private fun RoundMenuPreview() {
     Scan7Theme {
-        var settings by remember { mutableStateOf(RoundMenuSettings(200, ScanDirection.CLOCKWISE, AfterScan.NEXT, EntryMode.SCAN)) }
+        var settings by remember { mutableStateOf(RoundMenuSettings(200, ScanDirection.CLOCKWISE, AfterScan.NEXT, EntryMode.SCAN, autoNext = false)) }
         Column(Modifier.background(Scan7Theme.colors.ground).padding(top = Scan7Spacing.xl)) {
             BottomSheetPanel {
                 RoundMenuContent(
@@ -265,6 +318,7 @@ private fun RoundMenuPreview() {
                     onDirection = { settings = settings.copy(direction = it) },
                     onAfterScan = { settings = settings.copy(afterScan = it) },
                     onEntry = { settings = settings.copy(entry = it) },
+                    onAutoNext = { settings = settings.copy(autoNext = it) },
                 )
             }
         }

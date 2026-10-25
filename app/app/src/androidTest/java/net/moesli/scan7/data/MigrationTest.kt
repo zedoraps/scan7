@@ -6,6 +6,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import net.moesli.scan7.game.BrutalOptions
 import net.moesli.scan7.game.ConfirmedCard
 import net.moesli.scan7.game.EnderPenalty
 import net.moesli.scan7.game.GameKind
@@ -293,6 +294,70 @@ class MigrationTest {
                 assertEquals(listOf(3, 7), s.result(1, 1).cards.map { it.slot })
                 assertEquals(1L, s.round(1).endedBy)
                 assertEquals(6, s.total(1))
+            }
+        } finally {
+            room.close()
+        }
+    }
+
+    @Test
+    fun v7ToV8_oldGamesHaveNoBrutalMode_andBrutalGamesStore() {
+        helper.createDatabase(dbName, 7).use { db ->
+            db.execSQL(
+                "INSERT INTO players (id, name, avatarFace, avatarPattern, avatarColor, createdAt, archived, joinedOnly) VALUES " +
+                    "(1, 'Anna', 'grin', 'plain', 'amber', 10, 0, 0), (2, 'Ben', 'grin', 'plain', 'sand', 11, 0, 0)",
+            )
+            db.execSQL(
+                "INSERT INTO games (id, startedAt, finishedAt, abandoned, endedEarly, target, viewMode, kind, enderPenalty) VALUES " +
+                    "(7, 100, 300, 0, 0, 200, NULL, 'VENGEANCE', 'OFFICIAL')",
+            )
+            db.execSQL(
+                "INSERT INTO game_players (gameId, playerId, seatIndex, tableX, tableY, joinedRound, leftRound) VALUES " +
+                    "(7, 1, 0, 0.5, 0.0, 1, NULL), (7, 2, 1, 0.5, 1.0, 1, NULL)",
+            )
+            db.execSQL("INSERT INTO rounds (id, gameId, number, closedAt, endedBy) VALUES (1, 7, 1, 250, NULL)")
+            db.execSQL(
+                "INSERT INTO round_results (id, roundId, playerId, status, points, source, updatedAt) VALUES " +
+                    "(1, 1, 1, 'SCORED', 12, 'SCAN', 120), (2, 1, 2, 'BUST', 0, 'BUST_TAP', 130)",
+            )
+        }
+
+        // Validates against the exported 8.json.
+        helper.runMigrationsAndValidate(dbName, 8, true).use { db ->
+            db.query("SELECT brutalNegative, brutalBustMinus, brutalStealBonus FROM games").use { c ->
+                c.moveToFirst()
+                assertEquals(listOf(0, 0, 0), listOf(c.getInt(0), c.getInt(1), c.getInt(2)))
+            }
+            db.query("SELECT COUNT(*) FROM round_results WHERE bonusTarget IS NOT NULL").use { c ->
+                c.moveToFirst()
+                assertEquals(0, c.getInt(0))
+            }
+        }
+
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val room = Room.databaseBuilder(context, Scan7Database::class.java, dbName).addMigrations(*MIGRATIONS).build()
+        try {
+            runBlocking {
+                val repo = GameRepository(room, clock = { 1000L })
+                val old = checkNotNull(repo.loadGame(7))
+                assertEquals(BrutalOptions.OFF, old.brutal)
+                assertEquals(mapOf(1L to 12, 2L to 0), old.totals)
+
+                // A Brutal mode game round-trips its options, a Flip 7's −15 and a bust's minus cards.
+                val id = repo.startGame(listOf(1, 2), kind = GameKind.VENGEANCE, brutal = BrutalOptions.ALL)
+                val flip7 = listOf(Card.N1, Card.N2, Card.N3, Card.N4, Card.N5, Card.N6, Card.N13).map { ConfirmedCard(it) }
+                repo.scoreCards(id, 1, flip7, ResultSource.SCAN, bonusTarget = 2)
+                repo.bust(id, 2)
+                repo.setBustMinus(id, 2, listOf(ConfirmedCard(Card.MINUS_4)))
+                val s = checkNotNull(repo.loadGame(id))
+                assertEquals(BrutalOptions.ALL, s.brutal)
+                assertEquals(2L, s.result(1).bonusTarget)
+                assertEquals(ResultStatus.BUST, s.result(2).status)
+                assertEquals(-4, s.result(2).points)
+                assertEquals(mapOf(1L to 34, 2L to -19), s.totals)
+                // An edit without the choice takes the +15 back.
+                repo.scoreCards(id, 1, flip7, ResultSource.MANUAL)
+                assertEquals(mapOf(1L to 49, 2L to -4), checkNotNull(repo.loadGame(id)).totals)
             }
         } finally {
             room.close()
