@@ -93,6 +93,8 @@
     <string name="theme_palette_brand">Deep Cyan</string>
     <string name="theme_palette_forest">Forest</string>
     <string name="theme_palette_sunset">Sunset</string>
+    <string name="theme_palette_graphite">Graphite</string>
+    <string name="theme_palette_lagoon">Lagoon</string>
     <string name="theme_palette_contrast">High contrast</string>
 
     <!-- Confirmations (ui/components/Confirmations.kt) -->

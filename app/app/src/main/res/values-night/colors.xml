@@ -3,5 +3,7 @@
 <resources>
     <color name="theme_forest_ground">#FF0B1912</color>
     <color name="theme_sunset_ground">#FF1A0F1F</color>
+    <color name="theme_graphite_ground">#FF111214</color>
+    <color name="theme_lagoon_ground">#FF071A1C</color>
     <color name="theme_contrast_ground">#FF000000</color>
 </resources>

@@ -50,7 +50,7 @@ Two themes:
 - **Sky Day** is the default.
 - **Sky Night** is dark mode, following the system setting.
 
-In the app, "Sky" is the default palette of the theme picker (Home ⋮ → Theme: System / Light / Dark, plus the shared palettes Forest, Sunset, High contrast).
+In the app, "Sky" is the default palette of the theme picker (Home ⋮ → Theme: System / Light / Dark, plus the shared palettes Forest, Sunset, Graphite, Lagoon, High contrast).
 
 Android `values/` holds Sky Day and `values-night/` holds Sky Night. Both use the same names (`sj_*`).
 

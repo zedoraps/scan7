@@ -14,6 +14,8 @@
          theme_brand_ground is in src/<brand>/res. -->
     <color name="theme_forest_ground">#FFEEF5F0</color>
     <color name="theme_sunset_ground">#FFFBF3EE</color>
+    <color name="theme_graphite_ground">#FFF2F3F4</color>
+    <color name="theme_lagoon_ground">#FFECF6F5</color>
     <color name="theme_contrast_ground">#FFFFFFFF</color>
 
     <!-- Adaptive launcher icon background -->

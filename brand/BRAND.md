@@ -30,7 +30,7 @@ Color rules:
 | Accent | `#00758E` (white label) | 4.8 on ground, 5.3 white on accent |
 | Bust | `#C2206B` (white label) | 5.1 on ground |
 
-The camera's scan boxes stay `#38D6F5` with the white outline in every palette. Shared palettes (Forest, Sunset, High contrast) are in `app/app/src/main/java/net/moesli/scan7/ui/theme/Palettes.kt`; `PaletteContrastTest` checks them.
+The camera's scan boxes stay `#38D6F5` with the white outline in every palette. Shared palettes (Forest, Sunset, Graphite, Lagoon, High contrast) are in `app/app/src/main/java/net/moesli/scan7/ui/theme/Palettes.kt`; `PaletteContrastTest` checks them.
 
 ## Type
 - The wordmark and big numbers use **Unbounded** (Bold), from Google Fonts. The wordmark is "scan" in text color and "7" in accent.

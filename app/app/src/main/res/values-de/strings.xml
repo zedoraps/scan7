@@ -84,6 +84,8 @@
     <string name="theme_palette_brand">Deep Cyan</string>
     <string name="theme_palette_forest">Wald</string>
     <string name="theme_palette_sunset">Abendrot</string>
+    <string name="theme_palette_graphite">Graphit</string>
+    <string name="theme_palette_lagoon">Lagune</string>
     <string name="theme_palette_contrast">Hoher Kontrast</string>
 
     <!-- Confirmations -->

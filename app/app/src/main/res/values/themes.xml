@@ -43,6 +43,12 @@
     <style name="Theme.Scan7.Starting.Sunset">
         <item name="windowSplashScreenBackground">@color/theme_sunset_ground</item>
     </style>
+    <style name="Theme.Scan7.Starting.Graphite">
+        <item name="windowSplashScreenBackground">@color/theme_graphite_ground</item>
+    </style>
+    <style name="Theme.Scan7.Starting.Lagoon">
+        <item name="windowSplashScreenBackground">@color/theme_lagoon_ground</item>
+    </style>
     <style name="Theme.Scan7.Starting.Contrast">
         <item name="windowSplashScreenBackground">@color/theme_contrast_ground</item>
     </style>
