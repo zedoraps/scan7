@@ -197,6 +197,13 @@ fun breakdownFormula(cards: List<Card>, rules: RowRules = RowRules.DEFAULT): Lis
         if (score.zeroed) {
             op(FORMULA_LINE_BREAK)
             parts += FormulaPart("0", FormulaKind.ZERO)
+            // Brutal mode without the floor: "0 − 4" (the minus cards still count).
+            if (!rules.floorAtZero) {
+                scoring.filter { it.kind == CardKind.MODIFIER_MINUS }.distinct().forEach {
+                    op(" − ")
+                    parts += FormulaPart(it.value.toString(), FormulaKind.MODIFIER)
+                }
+            }
         }
     }
     return parts + FormulaPart(score.total.toString(), FormulaKind.TOTAL)
@@ -236,7 +243,7 @@ fun spokenFormula(parts: List<FormulaPart>): UiText {
 
 /** What the row would score without the bust rule (shown struck through on the bust panel). */
 fun RowScore.totalIgnoringBust(rules: RowRules = RowRules.DEFAULT): Int {
-    val cardPoints = if (zeroed) 0 else modifiedNumberSum(numberSum, timesTwo, divideTwo) + plusSum - minusSum
+    val cardPoints = if (zeroed) (if (rules.floorAtZero) 0 else -minusSum) else modifiedNumberSum(numberSum, timesTwo, divideTwo) + plusSum - minusSum
     return (if (rules.floorAtZero) cardPoints.coerceAtLeast(0) else cardPoints) + flip7Bonus
 }
 

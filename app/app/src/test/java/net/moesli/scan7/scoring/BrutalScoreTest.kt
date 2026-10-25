@@ -74,11 +74,13 @@ class BrutalScoreTest {
     }
 
     @Test
-    fun theZeroAndLucky13_unchanged() {
-        // The Zero without a Flip 7: the row scores 0, also without the floor (the card says "score zero").
+    fun theZero_keepsMinusCardsWithoutTheFloor_lucky13Unchanged() {
+        // The Zero without a Flip 7: the cards score 0; without the floor the minus cards still count (user, 2026-10-25).
         assertEquals(0, scoreRow(listOf(THE_ZERO, N5, MINUS_4)).total)
-        assertEquals(0, scoreRow(listOf(THE_ZERO, N5, MINUS_4), brutal).total)
+        assertEquals(-4, scoreRow(listOf(THE_ZERO, N5, MINUS_4), brutal).total)
         assertTrue(scoreRow(listOf(THE_ZERO, N5, MINUS_4), brutal).zeroed)
+        assertEquals("0 + 5\n0 − 4", net.moesli.scan7.ui.scan.breakdownText(listOf(THE_ZERO, N5, MINUS_4), brutal))
+        assertEquals("0 + 5\n0", net.moesli.scan7.ui.scan.breakdownText(listOf(THE_ZERO, N5, MINUS_4)))
         // Lucky 13: two 13s stand; a third busts.
         assertEquals(26, scoreRow(listOf(LUCKY_13, N13)).total)
         assertEquals(26, scoreRow(listOf(LUCKY_13, N13), brutal).total)

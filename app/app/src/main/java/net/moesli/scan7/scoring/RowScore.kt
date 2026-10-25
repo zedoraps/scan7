@@ -43,7 +43,7 @@ data class RowScore(
     val divideTwo: Boolean = false,
     /** With a Vengeance: sum of the minus cards (positive), subtracted after ÷2. */
     val minusSum: Int = 0,
-    /** With a Vengeance: The Zero is in the row without a Flip 7, so the row scores 0. */
+    /** With a Vengeance: The Zero is in the row without a Flip 7, so the cards score 0 (in Brutal mode's "negative points" the minus cards still count). */
     val zeroed: Boolean = false,
     /** With a Vengeance: a Lucky 13 lets two 13s stand (both count for the Flip 7). */
     val luckyPair: Boolean = false,
@@ -95,7 +95,8 @@ fun scoreRow(cards: List<Card>, rules: RowRules = RowRules.DEFAULT): RowScore {
     val minusSum = cards.filter { it.kind == CardKind.MODIFIER_MINUS }.toSet().sumOf { it.value!! }
     val bonus = if (counts.size + (if (luckyPair) 1 else 0) >= FLIP_7_CARDS) FLIP_7_BONUS else 0
     val zeroed = Card.THE_ZERO in cards && bonus == 0
-    val cardPoints = if (zeroed) 0 else modifiedNumberSum(numberSum, timesTwo, divideTwo) + plusSum - minusSum
+    // Brutal mode (no floor): The Zero makes the cards 0, the minus cards still count (user, 2026-10-25).
+    val cardPoints = if (zeroed) (if (rules.floorAtZero) 0 else -minusSum) else modifiedNumberSum(numberSum, timesTwo, divideTwo) + plusSum - minusSum
     return RowScore(
         numberSum = numberSum,
         timesTwo = timesTwo,
