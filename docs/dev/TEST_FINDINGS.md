@@ -178,3 +178,51 @@ leave / rejoin, remove (stays out until it scans again), unreachable 20 s banner
 both ways, lost frames (resync), flapping links, 11-phone limit (helpers count; a known phone always
 gets back in), Play again / next game without the guest's player ("Who are you now?"), lineup
 changes, avatar rules, Save players, Take over as host.
+
+## Game rules (ui/e2e)
+
+Bugs and spec questions found by the release test suite
+(`app/app/src/androidTest/java/net/moesli/scan7/ui/e2e`, `scripts/release-tests.sh`). Each one has
+a scenario marked `@KnownBug("<id>")`. The scenario keeps the expected behaviour and keeps running,
+and while it fails the report says "KNOWN BUG <id>". When a fix lands, remove the annotation, move the
+row to "Closed" and note the commit.
+
+Found 2026-10-25 on main 7312f9f, debug build, emulator API 37 (mini emu-3) and the managed device
+`pixel6Api34Atd` (API 34 ATD).
+
+### Open bugs
+
+| Id | Severity | Scenario | Rule / spec | Expected | Actual |
+|---|---|---|---|---|---|
+| F-1 | high | `RoundFlowScenarios.finishedGame_editBelowTheTarget_isNoLongerOver` | APP_FLOW "Close round": "Closed rounds can be reopened from the scoreboard and edited. The app then recomputes the totals and the game-over state." `GameOverRoute` says "An edit on the scoreboard took the game below the target again: back to the round". | After the edit (Anna 52 → 42 < target 50) and Back, the round screen shows round 3 and the game goes on. | The stored game is no longer over (round 2 closed, `isOver` false). Back from the scoreboard shows an **empty screen** (Game over's loading box). The redirect to the round never happens and round 3 never starts. A second Back goes Home, which shows "Unfinished game, round 2". |
+| F-2 | low | `SkyjoScenarios.closeRoundDialog_doesNotPromiseABust` | Skyjo has no bust: `GameState.closeRound` gives open players 0 points (`hasBust = false`), and the scenario `closeRoundWithAnOpenPlayer_theyScoreZero_noBust` confirms that. | The "Close round 1?" question in a Skyjo game says what happens: the open players score 0. | It says "Ben hasn't been scored. They'll be marked BUST." (`Confirmations.kt` uses `confirm_close_round_one/some` for every game.) |
+| F-3 | medium | `EdgeCaseScenarios.brutal_allNegative_theHighestStillLeads` | APP_FLOW "Round screen": "The header shows the round number and the current leader". The highest total wins (and End game makes that player the winner: `brutal_endGame_allNegative_theHighestWins` passes). | With Brutal mode negative points, Anna −7 and Ben −2: Ben leads (badge on his card, TalkBack "leading"). | Nobody leads. `GameState.leaders` returns no one while the best total is ≤ 0, so the leader badge, the Home resume card ("No points yet") and the scoreboard highlight all miss the leader of an all-negative Brutal game. |
+| F-4 | low (TalkBack) | `EdgeCaseScenarios.brutal_negativeRound_cardSaysItWithTheMinusSign`, `AdjustTotalScenarios.negativeTotal_scoreboardSaysItWithTheMinusSign` | `ui/text/Numbers.kt`: "every negative number with the typographic minus (U+2212), never a hyphen". | TalkBack: "Anna, −7 points, scored −7 this round". Scoreboard: "Anna, total −50". | "scored -7 this round" (`a11y_player_scored` takes `%d`) and "Anna, total -50" (`scoreboard_total_description` `%2$d`, `ScoreboardScreen.TotalsRow`). The visible numbers are right. |
+
+Steps for each are in the scenario. They use only the DSL steps in the README, so each one reads as a
+step list. For example, F-1: seed a Flip 7 game to 50 with Anna 30 / Ben 10 after round 1. Type Anna
+12 + 10 and Ben 1, then Close round → Game over "Anna wins with 52". Then Scoreboard → tap round 2 /
+Anna → Edit: untick 10 → Save → Back.
+
+### Open questions (spec unclear)
+
+| Id | Question | Where | What the app does now |
+|---|---|---|---|
+| GQ-1 | **End game when nobody has points** (round 1, all open or 0 : 0): is that "No winner" or a shared win of everyone? APP_FLOW says "the current leader or leaders win", and at 0 points nobody leads (no badge). The history already has a "No winner" text. | `EdgeCaseScenarios.endGame_nobodyHasPoints_noWinner` (`@KnownBug("GQ-1")`, expects "No winner") | "Anna and Ben share the win with 0 points", both 1st and winner. Once decided, either fix the app or change the scenario and drop the annotation. |
+| GQ-2 | **Brutal rule 3 without rule 1**: a Flip 7's "−15 for Ben" when "Allow negative points" is off. Can Ben's total go below 0? APP_FLOW only says "Totals can go negative" under rule 1. | not tested (Brutal scenarios use all rules or rule 3 with rule 1) | Ben at 0 gets −15 and shows "−15 points". |
+| GQ-3 | **Skyjo: no countdown when closing ends the game**. `closingEndsGame()` doesn't count the round ender's penalty (it isn't known before the ender is asked). So with a penalty that would push the ender to 100, the countdown runs and then asks the ender. Is that intended? | not tested | Countdown runs; after it, "Who ended round N?", then Game over. |
+| GQ-4 | **Same players in another tick order**: APP_FLOW New game 3 says "If the same players played an earlier game, that game's order and spots apply", but also "Start game … uses the tick order". | `NavigationScenarios.samePlayersTickedInAnotherOrder_getTheEarlierGamesSeats` passes: the earlier game's order wins. | Earlier order. Please confirm it is meant that way, since the tick order is ignored. |
+
+### Not covered (by design or other suites)
+
+- Multiplayer (Play again, guests: no auto-next on a guest, guest edits): covered by the two-device
+  tests that the multiplayer agent is building.
+- The Scanjo brand build (`-Pscan7.brand=scanjo`): its Skyjo rules are the same `SkyjoRules` and are
+  covered through Scan7's debug "Skyjo games (preview)" toggle. Brand-only UI is not covered.
+- The live camera and the camera's Bust overlay: scans review a synthetic photo (`syntheticCapture`).
+  The overlay timing has a JVM test.
+- "Points only" typing for Flip 7 / With a Vengeance: the app has no UI for it (repository only).
+
+### Closed
+
+(none yet)

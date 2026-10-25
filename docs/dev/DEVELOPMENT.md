@@ -33,6 +33,10 @@ Run any script with `uv run python scripts/<name>.py` from `ml/`.
 - The default build is the Play build with multiplayer (beta, Google Play services Nearby, *Share this game* / *Join a game*; spec in [docs/dev/MULTI_DEVICE.md](MULTI_DEVICE.md)). `./gradlew -Pscan7.foss=true …` builds without Play services and without multiplayer (F-Droid).
 - Releases (signing, versioning, Play / GitHub / F-Droid) are described in [docs/dev/RELEASE.md](RELEASE.md).
 
+### Tests
+- **Quick checks** (every change): `./gradlew testDebugUnitTest` (JVM) and `ANDROID_SERIAL=<serial> ./gradlew -Pscan7.idSuffix=.uitest connectedDebugAndroidTest` (DB / migrations / Compose flow tests). The connected run skips the release suite.
+- **Release suite** (before a release, ~170 scenarios, ~13 min on the managed device, ~45 min on a mini emulator): game-rule scenarios that drive the UI like a browser test, in `app/app/src/androidTest/java/net/moesli/scan7/ui/e2e` (README there: DSL, `@ReleaseTest`, `@KnownBug`). Run it with `scripts/release-tests.sh`, which uses the Gradle Managed Device `pixel6Api34Atd` (headless ATD emulator, Google APIs, API 34; first run downloads the image; one device at a time on the 16 GB Mac). It is the same as `cd app && ./gradlew -Pscan7.releaseTests=true pixel6Api34AtdDebugAndroidTest`. On a mini emulator, use `scripts/release-tests.sh --device localhost:5565 [Class …]`, which runs class by class with `am instrument` (the 2 GB emulators can OOM-kill a single long run). Open bugs and spec questions found by the suite are in [TEST_FINDINGS.md](TEST_FINDINGS.md).
+
 ## Input data
 Photos are **not in git** because they are large and some are private. A local `ml/data/manifest.csv` (not in git) lists every file with its original camera filename. Back up `ml/data/` separately.
 

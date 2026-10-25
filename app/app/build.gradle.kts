@@ -53,6 +53,12 @@ val scan7Foss: Boolean = providers.gradleProperty("scan7.foss").orNull == "true"
 val scan7Brand: String = providers.gradleProperty("scan7.brand").orNull ?: "scan7"
 require(scan7Brand == "scan7" || scan7Brand == "scanjo") { "scan7.brand must be scan7 or scanjo, not $scan7Brand" }
 
+// ---- Release test suite (app/app/src/androidTest/.../ui/e2e/README.md) ---------------------------
+// -Pscan7.releaseTests=true: the connected / managed-device test tasks run only the @ReleaseTest
+// scenarios; without it they run everything else (the quick checks).
+val scan7ReleaseTests: Boolean = providers.gradleProperty("scan7.releaseTests").orNull == "true"
+val releaseTestAnnotation = "net.moesli.scan7.ui.e2e.ReleaseTest"
+
 android {
     namespace = "net.moesli.scan7"
     compileSdk {
@@ -71,6 +77,9 @@ android {
         manifestPlaceholders["joinScheme"] = scan7Brand
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        // Release test suite (androidTest ui/e2e, @ReleaseTest; ~170 scenarios, long): left out of the
+        // quick connected run; -Pscan7.releaseTests=true runs only it (scripts/release-tests.sh).
+        testInstrumentationRunnerArguments[if (scan7ReleaseTests) "annotation" else "notAnnotation"] = releaseTestAnnotation
     }
 
     signingConfigs {
@@ -132,6 +141,19 @@ android {
     testOptions {
         // Robolectric (JVM tests of Room code and Compose screens) needs the merged manifest + resources.
         unitTests.isIncludeAndroidResources = true
+        // Headless, reproducible emulator for the instrumented tests (Gradle Managed Device, an
+        // Automated Test Device image with Play services): ./gradlew pixel6Api34AtdDebugAndroidTest,
+        // the release suite with -Pscan7.releaseTests=true (scripts/release-tests.sh). One device at a
+        // time: the Mac has 16 GB.
+        managedDevices {
+            localDevices {
+                create("pixel6Api34Atd") {
+                    device = "Pixel 6"
+                    apiLevel = 34
+                    systemImageSource = "google-atd"
+                }
+            }
+        }
     }
     buildFeatures {
         compose = true

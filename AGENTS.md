@@ -110,6 +110,7 @@ export PATH="$HOME/Library/Android/sdk/platform-tools:$PATH"   # adb
 ./gradlew assembleDebug            # build
 ./gradlew testDebugUnitTest        # JVM unit tests (scoring etc.)
 ANDROID_SERIAL=<serial> ./gradlew -Pscan7.idSuffix=.uitest connectedDebugAndroidTest   # instrumented: DB/migrations + Compose UI flow tests (ui/flow/*FlowTest: real AppNavHost on an in-memory DB via AppGraph.overrideForTests, synthetic capture instead of the camera; ~1 min)
+scripts/release-tests.sh           # release suite (from the repo root; androidTest ui/e2e, @ReleaseTest, ~170 game-rule UI scenarios, ~13 min managed / ~45 min on a mini emulator): Gradle Managed Device pixel6Api34Atd (= ./gradlew -Pscan7.releaseTests=true pixel6Api34AtdDebugAndroidTest); before a release, not per commit. Mini emulator: scripts/release-tests.sh --device localhost:556x [Class …] (class by class). Bugs it found: docs/dev/TEST_FINDINGS.md
 ./gradlew lintDebug                # lint
 ./gradlew installDebug             # install on the connected phone
 ANDROID_SERIAL=emulator-5554 ./gradlew -Pscan7.idSuffix=.b installDebug   # parallel agents: side-by-side copy on the shared emulator. ALWAYS set ANDROID_SERIAL: installDebug otherwise installs on every device incl. the user's phone
@@ -154,6 +155,7 @@ The emulators run at nice 5 next to training; idle they cost ~1.5 cores in total
 - **The real test set** (`ml/data/real_photos/test`, Label Studio project "scan7 test") is never used for training and never pre-labeled.
 - **Never stop or kill running training jobs** (or their python processes); don't touch `ml/runs/` of a running job.
 - **No Ultralytics Platform.** Never use `ul cloud`, `ul://` datasets or models, or set `ULTRALYTICS_API_KEY`: training and export stay local (the `yolo-export` skill suggests the Platform first; ignore that).
+- **Release suite** (`ui/e2e`): scenarios check the rules and the spec, never what the app prints. An app bug found there keeps its test, gets `@KnownBug("F-n")` and a row in docs/dev/TEST_FINDINGS.md; don't change a test's expected value to make it pass. The connected task skips `@ReleaseTest` unless `-Pscan7.releaseTests=true` is set.
 - **Instrumented tests** (`connectedDebugAndroidTest`): always with `ANDROID_SERIAL` set, and **never** with `-Pandroid.experimental.androidTest.builtin_test_platform=true` (that runner ignores ANDROID_SERIAL and installs/runs on every device, the user's phone included). Uninstall your `.suffix` copies when done. On `localhost:556x` serials AGP 9.4 always reports "There were failing tests" (serial-encoding bug): read `app/app/build/outputs/androidTest-results/connected/debug/*.xml` or run `adb -s <serial> shell am instrument -w -e class <Test> net.moesli.scan7.<suffix>.test/androidx.test.runner.AndroidJUnitRunner`. The 2 GB mini emulators can OOM-kill a test run (empty `<failure>`, missing tests): free memory (uninstall stale copies) and rerun.
 - The Mac has **16 GB RAM**: keep memory use modest (one Gradle build at a time, moderate `--workers`/`--batch`, stop daemons when done).
 - Android Studio may hold `.git/index.lock` briefly: **retry** the git command, never delete the lock.
