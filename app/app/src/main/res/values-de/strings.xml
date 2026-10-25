@@ -212,6 +212,11 @@
     <!-- New game + seats -->
     <string name="newgame_title">Neues Spiel</string>
     <string name="newgame_subtitle">Wer spielt mit? · %1$d von %2$d</string>
+    <string name="newgame_step">%1$d/%2$d · %3$s</string>
+    <string name="newgame_step_spoken">Schritt %1$d von %2$d: %3$s</string>
+    <string name="newgame_step_number">%1$d/%2$d</string>
+    <string name="newgame_step_number_spoken">Schritt %1$d von %2$d</string>
+    <string name="newgame_game_min_players">%1$s braucht mindestens %2$d Spieler. Geh zurück und wähl mehr aus.</string>
     <string name="newgame_min_players">Wähl mindestens %1$d Spieler aus.</string>
     <string name="newgame_max_players">Höchstens %1$d Spieler.</string>
     <string name="newgame_no_players">Noch keine Spieler. Leg alle am Tisch an – sie bleiben fürs nächste Mal gespeichert.</string>

@@ -224,6 +224,12 @@
     <!-- New game + seats -->
     <string name="newgame_title">New game</string>
     <string name="newgame_subtitle">Who\'s playing? · %1$d of %2$d</string>
+    <!-- New game header: step "2/3", then its name (newgame_subtitle / newgame_game / seats_title). -->
+    <string name="newgame_step">%1$d/%2$d · %3$s</string>
+    <string name="newgame_step_spoken">Step %1$d of %2$d: %3$s</string>
+    <string name="newgame_step_number">%1$d/%2$d</string>
+    <string name="newgame_step_number_spoken">Step %1$d of %2$d</string>
+    <string name="newgame_game_min_players">%1$s needs at least %2$d players. Go back and pick more.</string>
     <string name="newgame_min_players">Pick at least %1$d players.</string>
     <string name="newgame_max_players">%1$d players is the maximum.</string>
     <string name="newgame_no_players">No players yet. Add everyone who\'s at the table — they\'re saved for next time.</string>

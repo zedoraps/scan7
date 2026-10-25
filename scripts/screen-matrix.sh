@@ -40,7 +40,7 @@ ALL_SCREENS=(
   p3_home p3_round_table p3_round_list
   p6_home p6_seating p6_round_table p6_round_list p6_sheet_open p6_sheet_done p6_adjust_dialog
   p6_manual p6_review p6_camera p6_scoreboard
-  p10_players p10_newgame p10_seating p10_round_table p10_round_list p10_scoreboard
+  p10_players p10_newgame p10_newgame_options p10_seating p10_round_table p10_round_list p10_scoreboard
   gameover_gameover history_home
 )
 read -r -a PROFILE_LIST <<<"${PROFILES:-${ALL_PROFILES[*]}}"

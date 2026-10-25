@@ -148,7 +148,8 @@ fun ColumnScope.ContentWithBottomBar(
 
 /**
  * Screen header (height 48): optional back button (48 dp icon button), title in DisplayFont 16 and
- * an optional muted [subtitle] (like "Arrange seats" + hint), [trailing] content on the right.
+ * an optional muted [subtitle] (like "Arrange seats" + hint; [subtitleDescription] = its TalkBack
+ * text, e.g. "Step 2 of 3: Game" for "2/3 · Game"), [trailing] content on the right.
  */
 @Composable
 fun ScreenHeader(
@@ -156,6 +157,7 @@ fun ScreenHeader(
     onBack: (() -> Unit)?,
     modifier: Modifier = Modifier,
     subtitle: String? = null,
+    subtitleDescription: String? = null,
     trailing: @Composable RowScope.() -> Unit = {},
 ) {
     val colors = Scan7Theme.colors
@@ -180,7 +182,12 @@ fun ScreenHeader(
             )
             if (subtitle != null) {
                 // Wraps ("· tap to edit", "0 of 10") instead of ellipsizing at large font scales.
-                Text(subtitle, color = colors.textMuted, style = Scan7Type.text12)
+                Text(
+                    subtitle,
+                    color = colors.textMuted,
+                    style = Scan7Type.text12,
+                    modifier = if (subtitleDescription != null) Modifier.semantics { contentDescription = subtitleDescription } else Modifier,
+                )
             }
         }
         trailing()

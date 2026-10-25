@@ -25,6 +25,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -51,6 +52,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -105,27 +107,25 @@ import net.moesli.scan7.ui.theme.Scan7Spacing
 import net.moesli.scan7.ui.theme.Scan7Theme
 import net.moesli.scan7.ui.theme.Scan7Type
 
-// ---- Step 1: pick players + target -----------------------------------------------------------
+// ---- Step 1: pick players -------------------------------------------------------------------
 
 /**
  * New game, step 1 (3): stored players with checkboxes (pick order = initial seating order),
- * "+ New player" inline, max [MAX_PLAYERS]. Pinned above the buttons: the compact target row.
- * Bottom: full-width **Next** (seating step; arranging there is optional, Start game works as is).
- * Avatar colors may repeat within a game (the editor only marks the colors the selected players
- * already use). [error] shows a failed start.
+ * "+ New player" inline, max [MAX_PLAYERS]; the list has the whole screen. Bottom: the hint
+ * (too few / the maximum / the solo challenge) and full-width **Next** (the game step). Avatar
+ * colors may repeat within a game (the editor only marks the colors the selected players already
+ * use). [error] shows a failed start.
  *
  * Also the round menu's "Players" step ([GamePlayersRoute]): there with its own [title] /
- * [subtitle], no target row ([onTargetChange] `null`), a
- * [nextLabel] "Done" and a [supporting] line per row ("Joins in round 4" / "Leaves the game").
+ * [subtitle], no solo line ([soloTarget] `null`), a [nextLabel] "Done" and a [supporting] line
+ * per row ("Joins in round 4" / "Leaves the game").
  */
 @Composable
 fun PickPlayersScreen(
     players: List<Player>,
     selected: List<Long>,
-    target: Int,
     onToggle: (Long) -> Unit,
     onNewPlayer: () -> Unit,
-    onTargetChange: ((Int) -> Unit)?,
     onNext: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
@@ -133,18 +133,19 @@ fun PickPlayersScreen(
     starting: Boolean = false,
     title: String = stringResource(R.string.newgame_title),
     subtitle: String? = null,
+    subtitleDescription: String? = null,
     nextLabel: String = stringResource(R.string.action_next),
     supporting: (Player) -> String? = { null },
-    gameOptions: (@Composable () -> Unit)? = null,
     minPlayers: Int = MIN_PLAYERS,
+    soloTarget: Int? = null,
 ) {
     val colors = Scan7Theme.colors
     val haptics = LocalHapticFeedback.current
     val byId = players.associateBy { it.id }
     val selectedPlayers = selected.mapNotNull { byId[it] }
     val full = selectedPlayers.size >= MAX_PLAYERS
-    // New game (with the target row) names the solo challenge when one player is picked.
-    val hint = error ?: pickPlayersHint(selectedPlayers.size, players.isNotEmpty(), minPlayers, target.takeIf { onTargetChange != null })?.resolve()
+    // New game ([soloTarget] set) names the solo challenge when one player is picked.
+    val hint = error ?: pickPlayersHint(selectedPlayers.size, players.isNotEmpty(), minPlayers, soloTarget)?.resolve()
     val canGo = canContinue(selectedPlayers.size, minPlayers) && !starting
     Column(
         modifier = modifier
@@ -156,6 +157,7 @@ fun PickPlayersScreen(
         ScreenHeader(
             title = title,
             subtitle = subtitle ?: stringResource(R.string.newgame_subtitle, selectedPlayers.size, MAX_PLAYERS),
+            subtitleDescription = subtitleDescription,
             onBack = onBack,
             modifier = Modifier.headerInsets(),
         )
@@ -164,10 +166,6 @@ fun PickPlayersScreen(
                 // Floats over the list end (the list scrolls clear of it, at any font scale).
                 if (hint != null) {
                     Text(hint, color = colors.textMuted, style = Scan7Type.text12, modifier = Modifier.padding(bottom = Scan7Spacing.s))
-                }
-                gameOptions?.invoke()
-                if (onTargetChange != null) {
-                    TargetStepper(target = target, onChange = onTargetChange, modifier = Modifier.padding(bottom = Scan7Spacing.m))
                 }
                 PrimaryButton(text = nextLabel, onClick = onNext, enabled = canGo, modifier = Modifier.fillMaxWidth())
             },
@@ -208,9 +206,87 @@ fun PickPlayersScreen(
     }
 }
 
+// ---- Step 2: game and its options ---------------------------------------------------------------
+
 /**
- * Which game ([games]: Flip 7 | With a Vengeance | Skyjo, only with more than one) and, for a game with a round ender
- * (Skyjo), its [EnderPenalty] with a line on what it does. Above the target row.
+ * New game, step 2: the game ([GameOptions]: GAME, ON A TIE, ROUND ENDER, Brutal mode, as the game
+ * has them) and the TARGET row, with room to breathe (scrolls on small screens / large fonts).
+ * Bottom: [hint] ([gameStepHint]: too few players for this game, or the solo challenge) and
+ * **Next** (the seats step), disabled unless [canGo].
+ */
+@Composable
+fun GameStepScreen(
+    games: List<GameKind>,
+    kind: GameKind,
+    penalty: EnderPenalty,
+    brutal: BrutalOptions,
+    onTie: TieRule,
+    target: Int,
+    hint: String?,
+    canGo: Boolean,
+    onKind: (GameKind) -> Unit,
+    onPenalty: (EnderPenalty) -> Unit,
+    onBrutal: (BrutalOptions) -> Unit,
+    onTieChange: (TieRule) -> Unit,
+    onTargetChange: (Int) -> Unit,
+    onNext: () -> Unit,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+    subtitle: String? = null,
+    subtitleDescription: String? = null,
+) {
+    val colors = Scan7Theme.colors
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .background(colors.ground)
+            .centeredMaxWidth()
+            .padding(horizontal = Scan7Spacing.screenMargin),
+    ) {
+        ScreenHeader(
+            title = stringResource(R.string.newgame_title),
+            subtitle = subtitle,
+            subtitleDescription = subtitleDescription,
+            onBack = onBack,
+            modifier = Modifier.headerInsets(),
+        )
+        ContentWithBottomBar(
+            bottomBar = {
+                if (hint != null) {
+                    Text(hint, color = colors.textMuted, style = Scan7Type.text12, modifier = Modifier.padding(bottom = Scan7Spacing.s))
+                }
+                PrimaryButton(text = stringResource(R.string.action_next), onClick = onNext, enabled = canGo, modifier = Modifier.fillMaxWidth())
+            },
+        ) { bottomPadding ->
+            Column(
+                verticalArrangement = Arrangement.spacedBy(Scan7Spacing.xl),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(top = Scan7Spacing.l, bottom = Scan7Spacing.l + bottomPadding),
+            ) {
+                GameOptions(
+                    games = games,
+                    kind = kind,
+                    penalty = penalty,
+                    onKind = onKind,
+                    onPenalty = onPenalty,
+                    brutal = brutal,
+                    onBrutal = onBrutal,
+                    onTie = onTie,
+                    onTieChange = onTieChange,
+                )
+                TargetStepper(target = target, onChange = onTargetChange)
+            }
+        }
+    }
+}
+
+/**
+ * The game step's options: which game ([games]: Flip 7 | With a Vengeance | Skyjo, only with more
+ * than one), ON A TIE (Flip 7 + With a Vengeance), for a game with a round ender (Skyjo) its
+ * [EnderPenalty] with a line on what it does, and Brutal mode (With a Vengeance). Nothing for a
+ * single game without options.
  */
 @Composable
 fun GameOptions(
@@ -226,26 +302,38 @@ fun GameOptions(
     onTieChange: (TieRule) -> Unit = {},
 ) {
     val colors = Scan7Theme.colors
-    Column(verticalArrangement = Arrangement.spacedBy(Scan7Spacing.xs), modifier = modifier.padding(bottom = Scan7Spacing.m)) {
+    Column(verticalArrangement = Arrangement.spacedBy(Scan7Spacing.xl), modifier = modifier) {
         if (games.size > 1) {
-            SectionLabel(stringResource(R.string.newgame_game))
-            SegmentedChoice(games, kind, { it.title() }, onKind)
+            OptionSection(stringResource(R.string.newgame_game)) {
+                SegmentedChoice(games, kind, { it.title() }, onKind)
+            }
         }
         if (kind.rules.hasTieRule) {
-            SectionLabel(stringResource(R.string.newgame_on_tie), Modifier.padding(top = if (games.size > 1) Scan7Spacing.s else 0.dp))
-            // No explanation line: its two texts differ in length and the options jumped on a switch.
-            SegmentedChoice(TieRuleChoices, onTie, { it.label() }, onTieChange)
+            OptionSection(stringResource(R.string.newgame_on_tie)) {
+                // No explanation line: its two texts differ in length and the options jumped on a switch.
+                SegmentedChoice(TieRuleChoices, onTie, { it.label() }, onTieChange)
+            }
         }
         if (kind.rules.hasRoundEnder) {
-            SectionLabel(stringResource(R.string.newgame_round_ender), Modifier.padding(top = if (games.size > 1) Scan7Spacing.s else 0.dp))
-            SegmentedChoice(EnderPenaltyChoices, penalty, { it.label() }, onPenalty)
-            // Two lines reserved: the descriptions differ in length, so the options below don't jump.
-            Text(penalty.description().resolve(), color = colors.textMuted, style = Scan7Type.text12, minLines = 2)
+            OptionSection(stringResource(R.string.newgame_round_ender)) {
+                SegmentedChoice(EnderPenaltyChoices, penalty, { it.label() }, onPenalty)
+                // Two lines reserved: the descriptions differ in length, so the options below don't jump.
+                Text(penalty.description().resolve(), color = colors.textMuted, style = Scan7Type.text12, minLines = 2)
+            }
         }
         if (kind == GameKind.VENGEANCE) {
-            BrutalModeOptions(brutal, onBrutal, Modifier.padding(top = if (games.size > 1 || kind.rules.hasTieRule) Scan7Spacing.s else 0.dp))
+            BrutalModeOptions(brutal, onBrutal)
         }
     }
+}
+
+/** A labelled option group of the game step ("ON A TIE" + its choice). */
+@Composable
+private fun OptionSection(label: String, content: @Composable ColumnScope.() -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(Scan7Spacing.s), content = {
+        SectionLabel(label)
+        content()
+    })
 }
 
 /**
@@ -374,12 +462,13 @@ fun TargetButtons(target: Int, onChange: (Int) -> Unit) {
     }
 }
 
-// ---- Step 2: seats -----------------------------------------------------------------------------
+// ---- Step 3: seats -----------------------------------------------------------------------------
 
 /**
- * New game, step 2 (3b): the round screen's table / list in arrange mode (same cards, drag rules
+ * New game, step 3 (3b): the round screen's table / list in arrange mode (same cards, drag rules
  * and Table | List toggle; seat numbers on the cards), so the spots set here are exactly the
- * game's table. Header: back · "Seats" · view toggle; bottom: drag hint + Start game.
+ * game's table. Header: back · [title] "Seats" (+ [subtitle] "3/3" in New game; the round menu's
+ * Players flow: "Seats") · view toggle; bottom: drag hint + Start game.
  * [players] are in seating order, [positions] their table spots. Start asks first if a game is
  * unfinished ([NewGameRoute]); [error] shows a failed start. The round menu's "Players" flow
  * reuses it with [startLabel] "Done" and the players' game [totals].
@@ -400,6 +489,9 @@ fun SeatingScreen(
     starting: Boolean = false,
     startLabel: String = stringResource(R.string.seats_start),
     totals: Map<Long, Int> = emptyMap(),
+    title: String = stringResource(R.string.seats_title),
+    subtitle: String? = null,
+    subtitleDescription: String? = null,
 ) {
     val colors = Scan7Theme.colors
     val haptics = LocalHapticFeedback.current
@@ -416,7 +508,7 @@ fun SeatingScreen(
 
         override fun onMoveRow(from: Int, to: Int) = onMoveRow(from, to)
 
-        // Back in arrange mode = back to step 1.
+        // Back in arrange mode = back to the step before.
         override fun onDone() = onBack()
     }
     RoundScreen(
@@ -425,7 +517,9 @@ fun SeatingScreen(
         modifier = modifier,
         header = { headerModifier ->
             ScreenHeader(
-                title = stringResource(R.string.seats_title),
+                title = title,
+                subtitle = subtitle,
+                subtitleDescription = subtitleDescription,
                 onBack = onBack,
                 modifier = headerModifier.padding(horizontal = Scan7Spacing.screenMargin),
             ) {
@@ -467,15 +561,13 @@ fun SeatingScreen(
 
 // ---- Wired flow ----------------------------------------------------------------------------
 
-/** Which step asked to confirm the start (a game is unfinished): none, or Seats (2). */
-private const val CONFIRM_NONE = 0
-
 /**
- * New game flow (3 → 3b) wired to the real [GameRepository]: pick players (+ new player / fix a
- * color in the editor) and the target;
- * Next → seats (table / list arrange, starting from the last game's spots when the same players
- * played before) → Start → `repository.startGame` with those positions → [onGameStarted].
- * With [initialSeating] ("New game with same players") it opens on the seats step, prefilled.
+ * New game flow wired to the real [GameRepository]: 1 pick players (+ new player / fix a color in
+ * the editor) → 2 the game, its options and the target → 3 seats (table / list arrange, starting
+ * from the last game's spots when the same players played before) → Start →
+ * `repository.startGame` with those positions → [onGameStarted]. Opens on [initialStep] ("Same
+ * players, new game": the game step with that game's players and options); Back / ← go one step
+ * back and keep every choice, Back on step 1 leaves ([onBack]).
  */
 @Composable
 fun NewGameRoute(
@@ -483,6 +575,7 @@ fun NewGameRoute(
     onGameStarted: (gameId: Long) -> Unit,
     modifier: Modifier = Modifier,
     initialSeating: List<Long>? = null,
+    initialStep: NewGameStep = if (initialSeating.isNullOrEmpty()) NewGameStep.PLAYERS else NewGameStep.GAME,
     initialTarget: Int = Brand.games.first().rules.defaultTarget,
     initialKind: GameKind = Brand.games.first(),
     initialPenalty: EnderPenalty = EnderPenalty.OFFICIAL,
@@ -493,7 +586,7 @@ fun NewGameRoute(
     val players by repository.players.collectAsStateWithLifecycle(initialValue = null)
     val active by repository.activeGame.collectAsStateWithLifecycle(initialValue = null)
     val preferredView by repository.preferredViewMode.collectAsStateWithLifecycle(initialValue = null)
-    var step by rememberSaveable { mutableIntStateOf(if (initialSeating.isNullOrEmpty()) 1 else 2) }
+    var step by rememberSaveable { mutableStateOf(initialStep) }
     var selected by rememberSaveable(stateSaver = LongListSaver) { mutableStateOf(initialSeating.orEmpty()) }
     var draft by rememberSaveable(stateSaver = DraftSaver) { mutableStateOf<SeatingDraft?>(null) }
     var target by rememberSaveable { mutableIntStateOf(initialTarget) }
@@ -506,7 +599,7 @@ fun NewGameRoute(
     var onTie by rememberSaveable { mutableStateOf(initialTie) }
     // Saved as a key, so an open editor survives rotation / process death.
     var editorKey by rememberSaveable { mutableStateOf<Long?>(null) }
-    var confirmFrom by rememberSaveable { mutableIntStateOf(CONFIRM_NONE) }
+    var confirming by rememberSaveable { mutableStateOf(false) }
     var starting by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
@@ -523,11 +616,15 @@ fun NewGameRoute(
         }
     }
 
-    // Opened on the seats step ("New game with same players"): that game's order and spots.
-    LaunchedEffect(Unit) {
-        if (step == 2 && draft == null) {
-            val order = initialSeating.orEmpty()
-            draft = SeatingDraft.of(order, repository.previousPositions(order))
+    // The seats for [picked]: the current arrangement while the same players stay picked, else
+    // the order and table spots of an earlier game with the same players, else tick order.
+    suspend fun seatsFor(picked: List<Long>, current: SeatingDraft?): SeatingDraft {
+        if (current != null && current.ids.toSet() == picked.toSet()) return current
+        val previous = repository.previousSeating(picked)
+        return if (previous != null) {
+            SeatingDraft.of(previous, repository.previousPositions(picked))
+        } else {
+            SeatingDraft.of(seatingFor(picked, current?.ids.orEmpty()))
         }
     }
 
@@ -536,6 +633,11 @@ fun NewGameRoute(
     // Players deleted meanwhile drop out of the selection and the seats.
     val liveSelected = selected.filter { it in byId }
     val liveDraft = draft?.retain(byId.keys)
+
+    // Opened on the seats step (debug hook): load the seats once.
+    LaunchedEffect(step == NewGameStep.SEATS && draft == null) {
+        if (step == NewGameStep.SEATS && draft == null) draft = seatsFor(liveSelected, null)
+    }
 
     // Start while a game is unfinished asks first (starting ends that game for good).
     val startConfirm = Confirmations.startGame(active?.state?.currentRound?.number)
@@ -554,75 +656,88 @@ fun NewGameRoute(
         }
     }
     fun requestStart() {
-        if (startConfirm == null) start() else confirmFrom = step
+        if (startConfirm == null) start() else confirming = true
     }
-    if (confirmFrom == step && startConfirm != null) {
+    if (confirming && step == NewGameStep.SEATS && startConfirm != null) {
         Scan7ConfirmDialog(
             startConfirm,
             onConfirm = {
-                confirmFrom = CONFIRM_NONE
+                confirming = false
                 start()
             },
-            onCancel = { confirmFrom = CONFIRM_NONE },
+            onCancel = { confirming = false },
         )
     }
 
-    BackHandler(enabled = step == 2) { step = 1 }
+    // One step back (keeps every choice); on step 1: leave New game.
+    fun back() {
+        val previous = step.previous
+        if (previous == null) {
+            onBack()
+        } else {
+            error = null
+            step = previous
+        }
+    }
+    BackHandler(enabled = step.previous != null) { back() }
+    val subtitle = newGameSubtitle(step, liveSelected.size).resolve()
+    val subtitleSpoken = newGameSubtitle(step, liveSelected.size, spoken = true).resolve()
     when (step) {
-        1 -> PickPlayersScreen(
+        NewGameStep.PLAYERS -> PickPlayersScreen(
             players = list,
             selected = liveSelected,
-            target = target,
             onToggle = { selected = toggleSelection(liveSelected, it) },
             onNewPlayer = { editorKey = EditorTarget.New.key },
-            onTargetChange = { target = it },
-            minPlayers = kind.rules.minPlayers,
-            gameOptions = if (games.size > 1 || kind.rules.hasRoundEnder || kind.rules.hasTieRule || kind == GameKind.VENGEANCE) {
-                {
-                    GameOptions(
-                        games = games,
-                        kind = kind,
-                        penalty = penalty,
-                        // Each game starts on its own default target (Flip 7 200, Skyjo 100).
-                        onKind = {
-                            kind = it
-                            target = it.rules.defaultTarget
-                        },
-                        onPenalty = { penalty = it },
-                        brutal = brutal,
-                        onBrutal = { brutal = it },
-                        onTie = onTie,
-                        onTieChange = { onTie = it },
-                    )
-                }
-            } else {
-                null
-            },
+            // The game comes next: the smallest minimum of the offered games (step 2 checks the chosen one).
+            minPlayers = pickMinPlayers(games),
+            soloTarget = target.takeIf { kind.rules.minPlayers <= 1 },
             onNext = {
-                val picked = liveSelected
-                scope.launch {
-                    val current = liveDraft
-                    draft = if (current != null && current.ids.toSet() == picked.toSet()) {
-                        current
-                    } else {
-                        // Same players as a previous game: start from that game's order and table spots.
-                        val previous = repository.previousSeating(picked)
-                        if (previous != null) {
-                            SeatingDraft.of(previous, repository.previousPositions(picked))
-                        } else {
-                            SeatingDraft.of(seatingFor(picked, current?.ids.orEmpty()))
-                        }
-                    }
-                    error = null
-                    step = 2
-                }
+                error = null
+                step = NewGameStep.GAME
             },
             onBack = onBack,
             error = error,
             starting = starting,
+            subtitle = subtitle,
+            subtitleDescription = subtitleSpoken,
             modifier = modifier,
         )
-        else -> {
+        NewGameStep.GAME -> GameStepScreen(
+            games = games,
+            kind = kind,
+            penalty = penalty,
+            brutal = brutal,
+            onTie = onTie,
+            target = target,
+            hint = gameStepHint(liveSelected.size, kind, target)?.resolve(),
+            canGo = canContinue(liveSelected.size, kind.rules.minPlayers) && !starting,
+            // Each game starts on its own default target (Flip 7 200, Skyjo 100).
+            onKind = {
+                if (it != kind) {
+                    kind = it
+                    target = it.rules.defaultTarget
+                }
+            },
+            onPenalty = { penalty = it },
+            onBrutal = { brutal = it },
+            onTieChange = { onTie = it },
+            onTargetChange = { target = it },
+            onNext = {
+                val picked = liveSelected
+                val current = liveDraft
+                scope.launch {
+                    draft = seatsFor(picked, current)
+                    error = null
+                    step = NewGameStep.SEATS
+                }
+            },
+            onBack = { back() },
+            subtitle = subtitle,
+            subtitleDescription = subtitleSpoken,
+            modifier = modifier,
+        )
+        NewGameStep.SEATS -> {
+            val twoLineSeatsHeader = LocalDensity.current.fontScale <= SEATS_HEADER_MAX_FONT_SCALE
             val seats = liveDraft
             if (seats == null) {
                 // Loading the previous game's spots (one frame).
@@ -637,9 +752,14 @@ fun NewGameRoute(
                     onMoveCard = { id, position -> draft = seats.moveCard(id, position) },
                     onMoveRow = { from, to -> draft = seats.swapRows(from, to) },
                     onStart = { if (!starting) requestStart() },
-                    onBack = { step = 1 },
+                    onBack = { back() },
                     error = error,
                     starting = starting,
+                    // "Seats" + "3/3" (the toggle leaves no room for "New game"). The round screen's
+                    // header row has a fixed height: at large font scales a second line would run
+                    // into the table, so there it is "Seats" alone.
+                    subtitle = subtitle.takeIf { twoLineSeatsHeader },
+                    subtitleDescription = subtitleSpoken.takeIf { twoLineSeatsHeader },
                     modifier = modifier,
                 )
             }
@@ -658,6 +778,9 @@ fun NewGameRoute(
     }
 }
 
+/** Up to this font scale the seats step shows "Seats" + "3/3"; above it only "Seats". */
+private const val SEATS_HEADER_MAX_FONT_SCALE = 1.3f
+
 private val BrutalSaver = Saver<BrutalOptions, BooleanArray>(
     save = { booleanArrayOf(it.negativePoints, it.bustMinus, it.stealBonus) },
     restore = { BrutalOptions(it[0], it[1], it[2]) },
@@ -674,24 +797,31 @@ private val DraftSaver = Saver<SeatingDraft?, LongArray>(
 @Composable
 private fun PickPlayersPreview() {
     Scan7Theme {
-        PickPlayersScreen(SampleStoredPlayers, listOf(2, 3, 6), 200, {}, {}, {}, {}, {})
+        PickPlayersScreen(SampleStoredPlayers, listOf(2, 3, 6), {}, {}, {}, {})
     }
 }
 
-@Preview(widthDp = 390)
+@Preview(widthDp = 390, heightDp = 844)
 @Composable
-private fun VengeanceOptionsPreview() {
+private fun VengeanceGameStepPreview() {
     Scan7Theme {
-        Column(Modifier.background(Scan7Theme.colors.ground).padding(Scan7Spacing.screenMargin)) {
-            GameOptions(
-                games = listOf(GameKind.FLIP7, GameKind.VENGEANCE),
-                kind = GameKind.VENGEANCE,
-                penalty = EnderPenalty.OFFICIAL,
-                onKind = {},
-                onPenalty = {},
-                brutal = BrutalOptions.ALL.copy(bustMinus = false),
-            )
-        }
+        GameStepScreen(
+            games = listOf(GameKind.FLIP7, GameKind.VENGEANCE),
+            kind = GameKind.VENGEANCE,
+            penalty = EnderPenalty.OFFICIAL,
+            brutal = BrutalOptions.ALL.copy(bustMinus = false),
+            onTie = TieRule.ONE_MORE_ROUND,
+            target = 200,
+            hint = null,
+            canGo = true,
+            onKind = {},
+            onPenalty = {},
+            onBrutal = {},
+            onTieChange = {},
+            onTargetChange = {},
+            onNext = {},
+            onBack = {},
+        )
     }
 }
 

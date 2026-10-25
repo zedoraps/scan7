@@ -8,6 +8,7 @@ import net.moesli.scan7.game.EnderPenalty
 import net.moesli.scan7.game.GameKind
 import net.moesli.scan7.game.GameState
 import net.moesli.scan7.game.TieRule
+import net.moesli.scan7.ui.newgame.NewGameStep
 import net.moesli.scan7.ui.round.scanNextAfter
 
 /** How a scan route opens [net.moesli.scan7.ui.scan.ScanFlow]. */
@@ -44,8 +45,9 @@ sealed interface Route : NavKey {
     data object Players : Route
 
     /**
-     * New game; with [seating] ("New game with same players") it opens prefilled on the seating step,
-     * with that game's [kind], [target] and [enderPenalty].
+     * New game; with [seating] ("New game with same players") those players are picked and it opens
+     * on the game step with that game's [kind], [target], [enderPenalty], [brutal] and [onTie]
+     * preselected. [step] = the step it opens on (the `debug_open seating` hook: [NewGameStep.SEATS]).
      */
     @Serializable
     data class NewGame(
@@ -55,6 +57,7 @@ sealed interface Route : NavKey {
         val enderPenalty: EnderPenalty = EnderPenalty.OFFICIAL,
         val brutal: BrutalOptions = BrutalOptions.OFF,
         val onTie: TieRule = TieRule.ONE_MORE_ROUND,
+        val step: NewGameStep = if (seating.isNullOrEmpty()) NewGameStep.PLAYERS else NewGameStep.GAME,
     ) : Route {
         companion object {
             /** "Same players, new game" after [state]. */

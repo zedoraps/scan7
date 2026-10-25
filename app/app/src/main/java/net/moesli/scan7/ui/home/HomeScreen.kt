@@ -528,7 +528,7 @@ private fun Modifier.gameLongPress(onClick: () -> Unit, clickLabel: String, onLo
  * Long-press menu of a Home game: an M3 [DropdownMenu] anchored at the row, restyled like the
  * scan split-button menu (`surface`, line border, radius 12, no shadow) with round-menu rows
  * (text 15, >= 56 dp, leading icons): [openLabel] (Open scoreboard / Resume), for a past game
- * "Same players" ([onSamePlayers]: New game on the Seats step, like Game over's button) and
+ * "Same players" ([onSamePlayers]: New game on the game step, like Game over's button) and
  * "Delete game" in the warning style (→ [onDelete], the confirmation). All close the menu first.
  */
 @Composable

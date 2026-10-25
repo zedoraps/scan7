@@ -142,12 +142,10 @@ fun GamePlayersRoute(
         1 -> PickPlayersScreen(
             players = players,
             selected = liveSelected,
-            target = state.target,
             onToggle = { id ->
                 if (id in liveSelected && id in state.playerIds) confirmRemove = id else selected = toggleSelection(liveSelected, id)
             },
             onNewPlayer = { editorKey = EditorTarget.New.key },
-            onTargetChange = null,
             minPlayers = state.rules.minPlayers,
             onNext = {
                 val lineup = pickedLineup(state, liveSelected)

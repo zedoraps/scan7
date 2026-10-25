@@ -1,17 +1,27 @@
 package net.moesli.scan7.ui.flow
 
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isOn
+import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
+import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.flow.first
 import net.moesli.scan7.R
+import net.moesli.scan7.game.BrutalOptions
+import net.moesli.scan7.game.GameKind
 import net.moesli.scan7.game.ResultStatus
 import net.moesli.scan7.scoring.Card
 import net.moesli.scan7.ui.nav.AfterScan
@@ -42,11 +52,13 @@ class GameFlowTest : FlowTest() {
             // A new player is ticked right away.
             waitFor(playerRow(name))
         }
-        waitForText(str(R.string.newgame_subtitle, 3, 10))
+        waitForText(stepTitle(1, str(R.string.newgame_subtitle, 3, 10)))
+        clickLabel(str(R.string.action_next))
+        waitForText(stepTitle(2, str(R.string.newgame_game)))
         rule.onNode(hasContentDescription(str(R.string.newgame_target_description)))
             .performSemanticsAction(SemanticsActions.SetProgress) { it(150f) }
         clickLabel(str(R.string.action_next))
-        waitForText(str(R.string.seats_title))
+        waitForText(str(R.string.newgame_step_number, 3, 3))
         clickLabel(str(R.string.seats_start))
 
         listOf("Anna", "Ben", "Cleo").forEach { waitFor(openCard(it)) }
@@ -54,6 +66,64 @@ class GameFlowTest : FlowTest() {
         val game = io { activeGame.first() }!!
         assertEquals(150, game.state.target)
         assertEquals(listOf("Anna", "Ben", "Cleo"), game.seatedPlayers.map { it.name })
+    }
+
+    /** The New game header subtitle of [step]: "2/3 · Game". */
+    private fun stepTitle(step: Int, name: String) = str(R.string.newgame_step, step, 3, name)
+
+    private fun targetIs(target: Int) =
+        SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, plural(R.plurals.points, target, target))
+
+    @Test
+    fun newGameSteps_backKeepsTheChoices_andTheGameChecksItsMinimum() {
+        io {
+            addPlayer("Anna")
+            addPlayer("Ben")
+            setSkyjoPreview(true)
+        }
+        launch()
+        clickLabel(str(R.string.action_new_game))
+        // Step 1: only the players. One is enough to go on (Flip 7 can be played solo).
+        click(playerRow("Anna"))
+        waitForText(str(R.string.newgame_solo_hint, 200))
+        rule.onNode(labeled(str(R.string.action_next))).assertIsEnabled()
+        clickLabel(str(R.string.action_next))
+
+        // Step 2: Skyjo needs two, so Next waits until the game fits.
+        waitForText(stepTitle(2, str(R.string.newgame_game)))
+        click(hasContentDescription(str(R.string.game_skyjo)))
+        waitForText(str(R.string.newgame_game_min_players, str(R.string.game_skyjo), 2))
+        rule.onNode(labeled(str(R.string.action_next))).assertIsNotEnabled()
+        // With a Vengeance, Brutal mode on, target 150.
+        click(hasContentDescription(str(R.string.game_vengeance)))
+        waitForText(str(R.string.newgame_solo_hint, 200))
+        click(hasText(str(R.string.brutal_mode).uppercase()) and isToggleable())
+        rule.onNode(hasContentDescription(str(R.string.newgame_target_description)))
+            .performSemanticsAction(SemanticsActions.SetProgress) { it(150f) }
+        clickLabel(str(R.string.action_next))
+        waitForText(str(R.string.newgame_step_number, 3, 3))
+
+        // Back twice (← and system back) keeps every choice.
+        click(hasContentDescription(str(R.string.action_back)))
+        waitForText(stepTitle(2, str(R.string.newgame_game)))
+        waitFor(hasContentDescription(str(R.string.game_vengeance)) and isSelected())
+        waitFor(hasText(str(R.string.brutal_mode).uppercase()) and isToggleable() and isOn())
+        waitFor(targetIs(150))
+        Espresso.pressBack()
+        waitForText(stepTitle(1, str(R.string.newgame_subtitle, 1, 10)))
+        rule.onNode(playerRow("Anna")).assertIsOn()
+        click(playerRow("Ben"))
+        clickLabel(str(R.string.action_next))
+        waitFor(targetIs(150))
+        clickLabel(str(R.string.action_next))
+        waitForText(str(R.string.newgame_step_number, 3, 3))
+        clickLabel(str(R.string.seats_start))
+
+        listOf("Anna", "Ben").forEach { waitFor(openCard(it)) }
+        val game = io { activeGame.first() }!!
+        assertEquals(GameKind.VENGEANCE, game.state.kind)
+        assertEquals(150, game.state.target)
+        assertEquals(BrutalOptions.ALL, game.state.brutal)
     }
 
     @Test
@@ -170,7 +240,11 @@ class GameFlowTest : FlowTest() {
         assertTrue(snapshot(gameId).state.isOver)
         click(hasContentDescription(str(R.string.gameover_same_players_description)))
 
-        waitForText(str(R.string.seats_title))
+        // Same players: the game step with that game's options, then the seats in that game's order.
+        waitForText(stepTitle(2, str(R.string.newgame_game)))
+        waitFor(targetIs(60))
+        clickLabel(str(R.string.action_next))
+        waitForText(str(R.string.newgame_step_number, 3, 3))
         listOf("Anna", "Ben", "Cleo").forEach { waitFor(hasContentDescription("$it, ", substring = true)) }
         clickLabel(str(R.string.seats_start))
         listOf("Anna", "Ben", "Cleo").forEach { waitFor(openCard(it)) }

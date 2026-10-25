@@ -14,6 +14,8 @@ This is the screen inventory. [APP_FLOW.md](APP_FLOW.md) specifies the behaviour
           ▼                               │
    3 New game: pick players               │
           ▼                               │
+   3a Game (game, options, target)        │
+          ▼                               │
    3b Seats (table / list arrange)        │
           ▼                               ▼
    ┌──────────────────────────────────────────┐
@@ -73,15 +75,20 @@ States: empty list ("Add your first player").
 Note: player colors must stay distinguishable from accent cyan and bust magenta.
 
 ## 3 New game, pick players
-- All stored players with checkboxes (avatar and name).
+- Header "New game", subtitle "1/3 · Who's playing? · 3 of 10".
+- All stored players with checkboxes (avatar and name), using the whole screen.
 - **+ New player** inline. It opens 2a, and the new player is selected automatically.
-- **Game**: segmented Flip 7 | With a Vengeance (default Flip 7), above the target.
-- A compact **target** row (default **200**, − / + in steps of 10), pinned above the buttons.
-- **Next** (primary, full width), enabled with 2–10 players. Arranging seats on the next step is optional.
+- The hint (pick players / solo challenge / maximum) above **Next** (primary, full width), enabled with the smallest minimum of the offered games (Scan7 1, Scanjo 2) up to 10.
+
+### 3a Game
+- Header "New game", subtitle "2/3 · Game".
+- **Game**: segmented Flip 7 | With a Vengeance (default Flip 7; only with more than one game), **On a tie**, **Round ender** (Skyjo), **Brutal mode** (With a Vengeance), then the **target** row (default **200**, − / + in steps of 10). Scrolls when it doesn't fit.
+- **Next** (primary, full width); disabled with the hint "Skyjo needs at least 2 players. Go back and pick more." when the chosen game needs more players. Arranging seats on the next step is optional.
+- "Same players, new game" opens here, preselected.
 
 ### 3b Seats
 - The round screen's table or list (same cards and rows) in arrange mode, with seat number badges 1…n.
-- The header is ← · "Seats" · Table | List toggle. In the table, drag cards to where people sit. In the list, drop a row on another to swap the two.
+- The header is ← · "Seats" (subtitle "3/3" in New game) · Table | List toggle. In the table, drag cards to where people sit. In the list, drop a row on another to swap the two.
 - The bottom has a drag hint and **Start game** (primary). The positions carry over into the game's table view.
 
 ## 4 Round screen (main screen)
@@ -157,7 +164,7 @@ Design note: the grid is the most used input. Its cards could echo the card colo
 ## 10 Game over
 - The winner or winners big (avatar, name, total); a shared win if tied.
 - Final standings.
-- **New game** (same players, same order, with 3b prefilled) / **Home**.
+- **New game** (same players: opens 3a with that game's options, then 3b in the same order) / **Home**.
 - Link to the scoreboard (11).
 
 ## 11 Scoreboard / history

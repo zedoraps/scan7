@@ -211,7 +211,7 @@ private fun Screen(route: Route, nav: EntryNav, debug: DebugLaunch, modelInfo: S
             onPastGame = { if (it == shareRuntime.state.value.guest?.localGameId) nav.push(Route.Round(it)) else nav.push(Route.Scoreboard(it)) },
             // Multiplayer: with a radio (play flavor), or the in-process demo in debug builds.
             onJoin = if (shareRuntime.radioAvailable || BuildConfig.DEBUG) ({ nav.push(Route.Join()) }) else null,
-            // Like Game over's "Same players": New game opens on Seats with that game's order and target.
+            // Like Game over's "Same players": New game opens on the game step with that game's players and options.
             onSamePlayers = { g -> nav.push(Route.NewGame(g.lineup, g.target, g.kind, g.enderPenalty, g.brutal, Route.NewGame.tieChoice(g.kind, g.onTie))) },
         )
         Route.Players -> PlayersRoute(onBack = back)
@@ -223,6 +223,7 @@ private fun Screen(route: Route, nav: EntryNav, debug: DebugLaunch, modelInfo: S
                 shareRuntime.hostMovedTo(it)
             },
             initialSeating = route.seating,
+            initialStep = route.step,
             initialTarget = route.target,
             initialKind = route.kind,
             initialPenalty = route.enderPenalty,

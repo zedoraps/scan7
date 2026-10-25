@@ -2,6 +2,7 @@ package net.moesli.scan7.ui.newgame
 
 import kotlin.math.roundToInt
 import net.moesli.scan7.R
+import net.moesli.scan7.game.GameKind
 import net.moesli.scan7.game.GameState
 import net.moesli.scan7.game.MAX_PLAYERS
 import net.moesli.scan7.game.MIN_PLAYERS
@@ -10,6 +11,7 @@ import net.moesli.scan7.game.RoundState
 import net.moesli.scan7.game.Seat
 import net.moesli.scan7.game.TablePosition
 import net.moesli.scan7.ui.text.UiText
+import net.moesli.scan7.ui.text.title
 import net.moesli.scan7.ui.text.uiText
 
 /** Target stepper: step and bounds. */
@@ -68,6 +70,58 @@ fun pickPlayersHint(selectedCount: Int, hasPlayers: Boolean, minPlayers: Int, so
     selectedCount < minPlayers -> if (minPlayers <= 1) uiText(R.string.newgame_pick_players) else uiText(R.string.newgame_min_players, minPlayers)
     selectedCount >= MAX_PLAYERS -> uiText(R.string.newgame_max_players, MAX_PLAYERS)
     selectedCount == 1 && soloTarget != null -> uiText(R.string.newgame_solo_hint, soloTarget)
+    else -> null
+}
+
+/**
+ * The New game steps, in order: who plays, the game and its options (+ target), the seats. Saved
+ * in the screen state and named by [net.moesli.scan7.ui.nav.Route.NewGame.step] (the step it opens on).
+ */
+enum class NewGameStep {
+    PLAYERS,
+    GAME,
+    SEATS,
+    ;
+
+    /** 1-based, for "2/3". */
+    val number: Int get() = ordinal + 1
+
+    /** The step before this one (`null` on the first: Back leaves New game). */
+    val previous: NewGameStep? get() = entries.getOrNull(ordinal - 1)
+
+    companion object {
+        val COUNT: Int get() = entries.size
+    }
+}
+
+/**
+ * The New game header subtitle for [step]: "1/3 · Who's playing? · 3 of 10", "2/3 · Game"; on the
+ * seats step (its title is "Seats") just "3/3". [spoken] gives the TalkBack form ("Step 2 of 3:
+ * Game"; "2/3" would be read as a fraction).
+ */
+fun newGameSubtitle(step: NewGameStep, selectedCount: Int, spoken: Boolean = false): UiText {
+    val name = when (step) {
+        NewGameStep.PLAYERS -> uiText(R.string.newgame_subtitle, selectedCount, MAX_PLAYERS)
+        NewGameStep.GAME -> uiText(R.string.newgame_game)
+        NewGameStep.SEATS -> return uiText(if (spoken) R.string.newgame_step_number_spoken else R.string.newgame_step_number, step.number, NewGameStep.COUNT)
+    }
+    return uiText(if (spoken) R.string.newgame_step_spoken else R.string.newgame_step, step.number, NewGameStep.COUNT, name)
+}
+
+/**
+ * Step 1's minimum: the smallest [net.moesli.scan7.game.GameRules.minPlayers] of the offered
+ * [games] (the game is chosen on step 2, which checks that game's own minimum, see [gameStepHint]).
+ */
+fun pickMinPlayers(games: List<GameKind>): Int = games.minOfOrNull { it.rules.minPlayers } ?: MIN_PLAYERS
+
+/**
+ * The hint over the game step's Next: too few players for [kind] ("Skyjo needs at least 2 players.
+ * Go back and pick more."; Next is then disabled, see [canContinue]), the solo challenge with one
+ * player and the chosen [target], else `null`.
+ */
+fun gameStepHint(selectedCount: Int, kind: GameKind, target: Int): UiText? = when {
+    selectedCount < kind.rules.minPlayers -> uiText(R.string.newgame_game_min_players, kind.title(), kind.rules.minPlayers)
+    selectedCount == 1 -> uiText(R.string.newgame_solo_hint, target)
     else -> null
 }
 

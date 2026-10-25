@@ -1,6 +1,11 @@
 package net.moesli.scan7.ui.nav
 
 import kotlinx.serialization.json.Json
+import net.moesli.scan7.game.BrutalOptions
+import net.moesli.scan7.game.GameKind
+import net.moesli.scan7.game.GameState
+import net.moesli.scan7.game.Player
+import net.moesli.scan7.ui.newgame.NewGameStep
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -15,6 +20,7 @@ class RoutesTest {
         Route.NewGame(),
         Route.NewGame(listOf(3, 1, 2), 250),
         Route.NewGame(emptyList()),
+        Route.NewGame(listOf(3, 1, 2), 250, step = NewGameStep.SEATS),
         Route.Round(12),
         Route.GamePlayers(12),
         Route.Scan(12, 3, ScanStart.CAMERA),
@@ -34,6 +40,23 @@ class RoutesTest {
     @Test
     fun serializeRoundTrip() {
         all.forEach { assertEquals(it, Json.decodeFromString(Route.serializer(), Json.encodeToString(Route.serializer(), it))) }
+    }
+
+    /** New game opens on the players; "Same players" (a lineup) on the game step with that game's options. */
+    @Test
+    fun newGameOpensOnPlayers_samePlayersOnTheGameStep() {
+        assertEquals(NewGameStep.PLAYERS, Route.NewGame().step)
+        assertEquals(NewGameStep.PLAYERS, Route.NewGame(emptyList()).step)
+        assertEquals(NewGameStep.GAME, Route.NewGame(listOf(1, 2)).step)
+        val state = GameState.newGame(listOf(Player(1, "Anna"), Player(2, "Ben")), target = 150, kind = GameKind.VENGEANCE, brutal = BrutalOptions.ALL)
+        val same = Route.NewGame.samePlayers(state)
+        assertEquals(NewGameStep.GAME, same.step)
+        assertEquals(listOf(1L, 2L), same.seating)
+        assertEquals(150, same.target)
+        assertEquals(GameKind.VENGEANCE, same.kind)
+        assertEquals(BrutalOptions.ALL, same.brutal)
+        // Restored from a saved stack without the field: still the step its lineup implies.
+        assertEquals(NewGameStep.GAME, Json.decodeFromString(Route.serializer(), """{"type":"net.moesli.scan7.ui.nav.Route.NewGame","seating":[1,2]}""").let { (it as Route.NewGame).step })
     }
 
     @Test

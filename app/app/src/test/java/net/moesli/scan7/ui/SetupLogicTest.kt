@@ -22,6 +22,13 @@ import net.moesli.scan7.ui.history.text
 import net.moesli.scan7.ui.newgame.MAX_TARGET
 import net.moesli.scan7.ui.newgame.MIN_TARGET
 import net.moesli.scan7.ui.newgame.canContinue
+import net.moesli.scan7.ui.newgame.NewGameStep
+import net.moesli.scan7.ui.newgame.gameStepHint
+import net.moesli.scan7.ui.newgame.newGameSubtitle
+import net.moesli.scan7.ui.newgame.pickMinPlayers
+import net.moesli.scan7.game.GameKind
+import net.moesli.scan7.game.MIN_PLAYERS
+import org.junit.Assert.assertNull
 import net.moesli.scan7.ui.newgame.seatingFor
 import net.moesli.scan7.ui.newgame.steppedTarget
 import net.moesli.scan7.ui.newgame.toggleSelection
@@ -114,6 +121,46 @@ class SetupLogicTest {
         assertFalse(canContinue(0, minPlayers = 1))
         assertTrue(canContinue(1, minPlayers = 1))
         assertFalse(canContinue(11, minPlayers = 1))
+    }
+
+    @Test
+    fun newGameSteps_playersThenGameThenSeats() {
+        assertEquals(listOf(NewGameStep.PLAYERS, NewGameStep.GAME, NewGameStep.SEATS), NewGameStep.entries)
+        assertEquals(3, NewGameStep.COUNT)
+        assertEquals(2, NewGameStep.GAME.number)
+        assertNull(NewGameStep.PLAYERS.previous)
+        assertEquals(NewGameStep.PLAYERS, NewGameStep.GAME.previous)
+        assertEquals(NewGameStep.GAME, NewGameStep.SEATS.previous)
+        assertEquals("1/3 · Who's playing? · 3 of 10", newGameSubtitle(NewGameStep.PLAYERS, 3).en)
+        assertEquals("2/3 · Game", newGameSubtitle(NewGameStep.GAME, 3).en)
+        assertEquals("3/3", newGameSubtitle(NewGameStep.SEATS, 3).en)
+        assertEquals("Step 3 of 3", newGameSubtitle(NewGameStep.SEATS, 3, spoken = true).en)
+        assertEquals("1/3 · Wer spielt mit? · 3 von 10", newGameSubtitle(NewGameStep.PLAYERS, 3).de)
+        assertEquals("Schritt 3 von 3", newGameSubtitle(NewGameStep.SEATS, 3, spoken = true).de)
+        assertEquals("Step 2 of 3: Game", newGameSubtitle(NewGameStep.GAME, 3, spoken = true).en)
+        assertEquals("Schritt 2 von 3: Spiel", newGameSubtitle(NewGameStep.GAME, 3, spoken = true).de)
+    }
+
+    @Test
+    fun pickMinPlayers_isTheSmallestOfTheOfferedGames() {
+        // Scan7: Flip 7 / With a Vengeance can be played solo.
+        assertEquals(1, pickMinPlayers(listOf(GameKind.FLIP7, GameKind.VENGEANCE)))
+        // Scan7 debug with the Skyjo preview: still solo (the game step checks Skyjo's two).
+        assertEquals(1, pickMinPlayers(listOf(GameKind.FLIP7, GameKind.VENGEANCE, GameKind.SKYJO)))
+        // Scanjo: Skyjo only, two.
+        assertEquals(2, pickMinPlayers(listOf(GameKind.SKYJO)))
+        assertEquals(MIN_PLAYERS, pickMinPlayers(emptyList()))
+    }
+
+    @Test
+    fun gameStepHint_tooFewForTheGame_orTheSoloChallenge() {
+        assertEquals("Skyjo needs at least 2 players. Go back and pick more.", gameStepHint(1, GameKind.SKYJO, 100)!!.en)
+        assertEquals("Skyjo braucht mindestens 2 Spieler. Geh zurück und wähl mehr aus.", gameStepHint(1, GameKind.SKYJO, 100)!!.de)
+        assertFalse(canContinue(1, GameKind.SKYJO.rules.minPlayers))
+        assertEquals("Solo challenge: how many rounds do you need to reach 150?", gameStepHint(1, GameKind.VENGEANCE, 150)!!.en)
+        assertTrue(canContinue(1, GameKind.VENGEANCE.rules.minPlayers))
+        assertNull(gameStepHint(2, GameKind.SKYJO, 100))
+        assertNull(gameStepHint(4, GameKind.FLIP7, 200))
     }
 
     // ---- texts -----------------------------------------------------------------------------
