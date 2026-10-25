@@ -1,7 +1,6 @@
 package net.moesli.scan7.ui.home
 
 import android.app.Application
-import android.provider.Settings
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.isDialog
@@ -49,13 +48,11 @@ class HomeMenuUiTest {
 
     @Test
     @Config(sdk = [34])
-    fun language_opensTheSystemPerAppLanguageScreen() {
+    fun language_opensTheAppsOwnDialog_alsoOn33Plus() {
         openMenu()
         compose.onNodeWithText("Language").performClick()
-        val started = shadowOf(app).nextStartedActivity
-        assertEquals(Settings.ACTION_APP_LOCALE_SETTINGS, started.action)
-        assertEquals("package:${app.packageName}", started.dataString)
-        compose.onNode(isDialog()).assertDoesNotExist()
+        assertNull(shadowOf(app).nextStartedActivity)
+        compose.onNode(isDialog()).assertExists()
     }
 
     @Test

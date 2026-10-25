@@ -1,11 +1,5 @@
 package net.moesli.scan7.ui.home
 
-import android.content.ActivityNotFoundException
-import android.content.Context
-import android.content.Intent
-import android.net.Uri
-import android.os.Build
-import android.provider.Settings
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -74,9 +68,9 @@ import net.moesli.scan7.ui.theme.Scan7Type
  * **My profile** ([onProfile], builds with multiplayer), **Theme** (opens [ThemeSheet]),
  * **Language**, a divider, **About & licenses** ([onAbout], which also shows the version).
  *
- * Language on API 33+ opens Android's own per-app language screen (the same setting [AppLocales]
- * writes through LocaleManager; the system recreates the activity in the new language). Below 33,
- * or if a device has no such screen, it opens [LanguageDialog].
+ * Language opens the app's own [LanguageDialog] on every API level (decided 2026-10-25: no region
+ * step). On API 33+ [AppLocales] stores the choice through LocaleManager, the same per-app setting
+ * as Android's Settings > Apps > Scan7 > Language, so both stay in sync.
  */
 @Composable
 fun HomeMenuButton(
@@ -127,7 +121,7 @@ fun HomeMenuButton(
             }
             MenuItem(stringResource(R.string.language_title), { GlobeIcon(colors.text) }) {
                 expanded = false
-                if (!openSystemLanguageSettings(context)) showLanguage = true
+                showLanguage = true
             }
             HorizontalDivider(color = colors.lineSubtle, modifier = Modifier.padding(vertical = Scan7Spacing.xs))
             MenuItem(stringResource(R.string.about_title), { InfoIcon(colors.text) }) {
@@ -135,21 +129,6 @@ fun HomeMenuButton(
                 onAbout()
             }
         }
-    }
-}
-
-/**
- * API 33+: Android's per-app language screen for this app (Settings > Apps > Scan7 > Language).
- * `false` below 33 or when the device has no such screen (then the app shows its own dialog).
- */
-private fun openSystemLanguageSettings(context: Context): Boolean {
-    if (Build.VERSION.SDK_INT < 33) return false
-    val intent = Intent(Settings.ACTION_APP_LOCALE_SETTINGS, Uri.fromParts("package", context.packageName, null))
-    return try {
-        context.startActivity(intent)
-        true
-    } catch (_: ActivityNotFoundException) {
-        false
     }
 }
 
