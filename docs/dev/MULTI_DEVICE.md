@@ -375,6 +375,7 @@ Unit tests: NTT `nearbyNamingAGrantedPermission_stopsWithoutRetrying`, `location
 - **`ui/round/RoundShare.kt`**: the round-screen mapping, banner and waiting line. Small hooks went into the round screen, header, menu, player sheet, cards / rows (`ShareMark` / `ShareBadge`), Home, history, scoreboard, game over and navigation (`Route.Join`, `DebugScreen.MULTIPLAYER`).
 - **`data/`**: action path and routers, DB v6, joined copies, share sessions, device id.
 - **`debug/MultiplayerDemoScreen.kt`**: the in-process demo.
+- **`src/mptest/`** (play debug builds only): the TCP test radio and the harness's remote control; **`src/mptestTest/`**: the two-device scenarios and the TCP JVM tests (§11).
 
 **Builds checked (before the default flip; re-check `-Pscan7.foss=true` too):**
 - the flavorless `assembleDebug testDebugUnitTest lintDebug`;
@@ -474,3 +475,65 @@ Test abbreviations: **MST** is `multiplayer/MultiplayerSessionTest` (sessions on
 | Two games on one phone (host one, open another) | Sharing follows the game it was started for; sharing another stops the first | Manual | manual |
 
 **Two-phone checklist (manual only):** camera restore after process death (guest and host; e.g. `adb shell am kill` with the camera open); permission revoked mid-session; the 20 s warning and Join again (host app force-stopped, then started); the Resume card on the guest; declined permissions, then the settings, then back; a language switch mid-game; a role switch between host and guest over the radio; stop sharing, then check that the guest stays out; remove a phone, then rejoin by scanning.
+
+---
+
+## 11. Test radio over TCP and the multiplayer release suite (debug builds only)
+
+Nearby doesn't run between emulators, so debug builds of the Play flavor carry a **test radio over
+TCP** that plugs in under the same `HostTransport` / `ClientTransport` interfaces. Everything above
+the transport (ShareRuntime, sessions, the UI: Share → QR / link → Join → claim → play) runs
+unchanged on top. Release builds and the foss build don't contain it (`src/mptest`, added by
+`app/build.gradle.kts` to play debug variants only; checked with a release build: no `mptest`
+classes in the dex, no INTERNET permission in the merged manifest).
+
+**Pieces** (`app/app/src/mptest/java/net/moesli/scan7/mptest/`):
+- `TcpTransport.kt`: `TcpHostTransport` (listens on `bind:port`, one acceptor thread, per-link
+  reader thread + writer executor, callbacks posted to the session thread) and
+  `TcpClientTransport` (keeps its link like the Nearby client: drop → `onDisconnected`, retry with
+  backoff 0.5/1/2/4 s, `onConnected` again; `NotFound` after 20 s; a rejected proof stops at
+  `Failed(REJECTED)`). Wire: guest sends `S7T1` + the `JoinAuth` request name (token proof, as on
+  Nearby), host answers 1 (accepted) / 0 (rejected) or closes without an answer (unreachable);
+  then length-prefixed frames carrying the unchanged protocol frames. The guest says "connected"
+  only after the host's byte (an adb forward accepts sockets even when nothing listens behind it).
+- `TcpFaults`: per process (`TcpFaults.app`) or per JVM test phone: `delayMs` (latency per frame,
+  order kept), `refuse` (host: attempts dropped unanswered; guest: every try fails), `loseIncoming`
+  (drop the next N frames: the session resyncs), `dropAll()` (break every link now).
+- `MpTestRadio` (in front of the Play `Radio` via `AppGraph.radioOverride`, installed by the
+  `MpTestInit` content provider, so main code never references it): TCP when switched on, else
+  Nearby. No permissions or settings needed for TCP; frames are logged like Nearby's (`Scan7Frames`,
+  `files/logs/nearby_log.txt`).
+- `MpTestReceiver`: the harness's remote control, protected by `android.permission.DUMP` (adb only):
+  `adb shell am broadcast -f 0x20 -n <pkg>/net.moesli.scan7.mptest.MpTestReceiver --es op <op> [--es k v]`,
+  answers JSON in `data="…"`. Ops: `tcp` (on, port, host, bind), `fault` (delay, refuse, lose, drop,
+  reset), `profile`, `newgame`, `movenew`, `host`, `retryhost`, `stophost`, `join`, `retryjoin`,
+  `claim`, `addme`, `hostclaim`, `leave`, `removeguest`, `clearrefusal`, `clearclaim`, `score`,
+  `bust`, `undobust`, `reset`, `close`, `next`, `closenext`, `reopen`, `endgame`, `adjust`, `swap`,
+  `addplayer`, `removeplayer`, `playagain`, `avatar`, `savedplayers`, `state` (what the phone shows:
+  host roster, guest status / me / scans / refusal / claim rejection / formerMe, both games' rounds,
+  results, totals, avatars). They call the same repository / ShareRuntime methods as the screens.
+
+**Networking** (two emulators, also through the mini SSH tunnels): the host phone listens on
+`0.0.0.0:47070`; `adb -s HOST forward tcp:47071 tcp:47070` makes it reachable on the Mac;
+`adb -s GUEST reverse tcp:47070 tcp:47071` gives the guest `127.0.0.1:47070`. Emulator + a real phone
+on the same Wi-Fi: set the guest's `host` to the host phone's IP instead (`--es op tcp --es host …`;
+Android 17 then also needs the local-network permission).
+
+**Harness** (`app/app/src/mptestTest/java/net/moesli/scan7/mptest/`, compiled into the debug unit
+tests): `device/MpRig.kt` (`MpDeviceTest`: fresh phones per scenario with `pm clear` + permissions +
+test radio on + My profile, a host game opened on its round screen and shared, the guest joined by
+the deep link; `Phone` = control receiver + UI Automator dumps / taps by text or content
+description; `FakeGuest` = a real `ClientSession` + `TcpClientTransport` on the JVM, through the
+same forward, for 3–11 phones and exact timing), `device/*DeviceTest.kt` (the scenarios),
+`TcpTransportTest` (the transport on JVM sockets). Device tests are skipped unless
+`SCAN7_MP_HOST` / `SCAN7_MP_GUEST` are set. On a failure both phones' connection log, state JSON,
+screen texts, screenshot and logcat go to `app/app/build/mptest/<Test>/<method>/`.
+
+**Run:** `scripts/mp-tests.sh --install` (build + install `.tcp` on emu-1 + emu-2, run all),
+`scripts/mp-tests.sh JoinDeviceTest` (one class), `scripts/mp-tests.sh --uninstall` (clean up).
+The JVM parts (`TcpTransportTest`, `multiplayer/MultiplayerReleaseTest`: deterministic races on
+`FakeNetwork`) run with `./gradlew testDebugUnitTest`.
+
+**Known bugs** stay as tests marked `@KnownBug("MP-n")` (`testing/KnownBug.kt`): reported as
+skipped while the bug reproduces, failing once it is fixed (remove the mark with the fix). The list
+with steps and logs: [TEST_FINDINGS.md](TEST_FINDINGS.md) § Multiplayer.

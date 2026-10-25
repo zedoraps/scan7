@@ -6,7 +6,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import net.moesli.scan7.BuildConfig
 import net.moesli.scan7.share.Radio
+import net.moesli.scan7.share.RadioSupport
 import net.moesli.scan7.share.ShareRuntime
 
 /**
@@ -39,10 +41,18 @@ object AppGraph {
     @Volatile
     private var share: ShareRuntime? = null
 
+    /**
+     * Debug builds only: the multiplayer test radio (src/mptest, play debug builds: TCP instead of
+     * Nearby when switched on, docs/dev/MULTI_DEVICE.md §11) sets this from its init provider, before
+     * the first [share] call. Release and foss builds never set it.
+     */
+    @Volatile
+    var radioOverride: RadioSupport? = null
+
     /** Multiplayer sessions of this phone (docs/dev/MULTI_DEVICE.md; radio = the flavor's [Radio]). */
     fun share(context: Context): ShareRuntime =
         share ?: synchronized(this) {
-            share ?: ShareRuntime(context, repository(context), Radio).also { share = it }
+            share ?: ShareRuntime(context, repository(context), radioOverride.takeIf { BuildConfig.DEBUG } ?: Radio).also { share = it }
         }
     /**
      * Instrumented UI tests only: every later [repository] / [database] call returns these (e.g. a

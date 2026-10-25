@@ -317,6 +317,14 @@ androidComponents {
             variant.sources.kotlin?.addStaticSourceDirectory(if (scan7Foss) "src/foss/java" else "src/play/java")
             if (!scan7Foss) variant.sources.manifests.addStaticManifestFile("src/play/AndroidManifest.xml")
         }
+        // Multiplayer test radio (TCP) + harness remote control: play debug builds only, never
+        // release or foss (docs/dev/MULTI_DEVICE.md §11); its JVM tests in src/mptestTest.
+        val playBuild = if (scan7Flavors) variant.flavorName == "play" else !scan7Foss
+        if (variant.buildType == "debug" && playBuild) {
+            variant.sources.kotlin?.addStaticSourceDirectory("src/mptest/java")
+            variant.sources.manifests.addStaticManifestFile("src/mptest/AndroidManifest.xml")
+            (variant as? com.android.build.api.variant.HasUnitTest)?.unitTest?.sources?.kotlin?.addStaticSourceDirectory("src/mptestTest/java")
+        }
     }
 }
 

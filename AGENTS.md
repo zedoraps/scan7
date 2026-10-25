@@ -50,6 +50,7 @@ app/                   Android Gradle root; module app/, package net.moesli.scan
     share/             ShareRuntime: the phone's sessions on one thread, host store = GameRepository.applyLocal, guest = read-only joined copy; RadioSupport (src/play: Nearby + ShareService, the default build; src/foss: none, -Pscan7.foss=true)
     ui/share/          share sheet (QR), claim sheet, Join screen (QR reader), permission request, save players
   app/src/play/        (default build; src/foss/ = no radio) GmsConnectionsApi, Radio + ShareService, Nearby permissions + scan7:// / scanjo://join manifest
+  app/src/mptest/      (play DEBUG builds only, never release / foss) multiplayer test radio over TCP + the harness's remote control (MpTestReceiver); tests in src/mptestTest (device scenarios + TCP JVM tests)
   app/src/scan7/, app/src/scanjo/   brand pieces (Brand object: games, join scheme, theme mode; ui/theme/BrandTheme.kt: colors, M3 scheme, display font, AppIcon; scanjo/res overrides icon, name, window theme, app-naming strings)
   app/schemas/         exported Room schemas (committed; bump the DB version + add a migration on change)
 ```
@@ -118,6 +119,13 @@ ANDROID_SERIAL=emulator-5554 ./gradlew -Pscan7.idSuffix=.b installDebug   # para
 adb logcat -s Scan7Nearby Scan7Frames   # multiplayer field test: every Nearby call/callback + every game message as JSON
 adb shell run-as net.moesli.scan7 cat files/logs/nearby_log.txt   # debug builds: the same lines with timestamps kept in a file (2 MB + 1 old; Debug menu → Connection log: view/share/clear)
 ./gradlew --stop                   # stops ALL Gradle daemons of this version on the Mac, incl. other agents' running builds: only when no other agent is building
+```
+**Multiplayer release suite** (docs/dev/MULTI_DEVICE.md §11, findings in docs/dev/TEST_FINDINGS.md): two emulators play real shared games over the debug build's **TCP test radio** (host listens on 47070; `adb forward`/`adb reverse` connect them, also through the mini tunnels), driven from the JVM (control receiver + UI Automator; extra phones are JVM `ClientSession`s over TCP). Only emu-1 + emu-2, `.tcp` install:
+```sh
+scripts/mp-tests.sh --install            # build + install on localhost:5561 (host) + 5563 (guest), run all device scenarios (~60–75 min)
+scripts/mp-tests.sh JoinDeviceTest       # one class (or 'ClaimDeviceTest.two*'); evidence of failures: app/app/build/mptest/<Test>/<method>/
+scripts/mp-tests.sh --uninstall          # remove the .tcp app and the adb forward/reverse again
+adb shell am broadcast -f 0x20 -n net.moesli.scan7.tcp/net.moesli.scan7.mptest.MpTestReceiver --es op state   # what a phone sees (JSON); ops: MULTI_DEVICE §11
 ```
 The test phone (Pixel 10 Pro) is connected over **wireless debugging** (adb-tls-connect via
 mDNS); `adb devices` should list `adb-…._adb-tls-connect._tcp`. If it is missing, re-enable
