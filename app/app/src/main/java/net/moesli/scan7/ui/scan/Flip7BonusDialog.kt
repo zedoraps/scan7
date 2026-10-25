@@ -15,11 +15,16 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -37,6 +42,7 @@ import net.moesli.scan7.R
 import net.moesli.scan7.ui.components.DialogPanel
 import net.moesli.scan7.ui.components.PlayerAvatar
 import net.moesli.scan7.ui.components.PlayerUi
+import net.moesli.scan7.ui.components.PrimaryButton
 import net.moesli.scan7.ui.components.Scan7Dialog
 import net.moesli.scan7.ui.components.SecondaryButton
 import net.moesli.scan7.ui.components.avatarSizeForHeight
@@ -51,10 +57,10 @@ private val RowAvatar = avatarSizeForHeight(30.dp)
 
 /**
  * Brutal mode, saving a Flip 7 ([net.moesli.scan7.game.BrutalOptions.stealBonus]): "+15 for me"
- * (first, cyan outline: the default) or "−15 for …" one of the [others] of the round (avatar +
- * name). [current] marks the stored choice when editing (player id, `null` = +15 for me). A tap
- * saves ([onPick] with the target's id, `null` for me); Cancel / Back / the scrim return to the
- * review without saving.
+ * (first, preselected) or "−15 for …" one of the [others] of the round (avatar, name and current
+ * total, highest total first). A tap only selects (radio); Save confirms ([onPick] with the
+ * target's id, `null` for me). [current] preselects the stored choice when editing. Cancel / Back
+ * / the scrim return to the review without saving.
  */
 @Composable
 fun Flip7BonusDialog(
@@ -82,6 +88,9 @@ private fun Flip7BonusContent(
     requestFocus: Boolean = false,
 ) {
     val colors = Scan7Theme.colors
+    var selected by rememberSaveable { mutableStateOf(current) }
+    // The likely target first: the leader.
+    val sorted = remember(others) { others.sortedByDescending { it.total } }
     val focus = remember { FocusRequester() }
     if (requestFocus) LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     Text(
@@ -100,36 +109,46 @@ private fun Flip7BonusContent(
             .heightIn(max = 400.dp)
             .verticalScroll(rememberScrollState()),
     ) {
-        ChoiceRow(player, stringResource(R.string.flip7_choice_me), mine = true, selected = current == null) { onPick(null) }
-        others.forEach { p ->
-            ChoiceRow(p, stringResource(R.string.flip7_choice_other, p.name), mine = false, selected = current == p.id) { onPick(p.id) }
+        ChoiceRow(player, stringResource(R.string.flip7_choice_me), selected = selected == null) { selected = null }
+        sorted.forEach { p ->
+            ChoiceRow(p, stringResource(R.string.flip7_choice_other, p.name), selected = selected == p.id) { selected = p.id }
         }
     }
-    SecondaryButton(
-        stringResource(R.string.action_cancel),
-        onCancel,
-        Modifier.fillMaxWidth(),
-        height = 56.dp,
-        textStyle = Scan7Type.button.copy(fontSize = 14.sp),
-    )
+    Row(horizontalArrangement = Arrangement.spacedBy(Scan7Spacing.s), modifier = Modifier.fillMaxWidth()) {
+        SecondaryButton(
+            stringResource(R.string.action_cancel),
+            onCancel,
+            Modifier.weight(1f),
+            height = 56.dp,
+            textStyle = Scan7Type.button.copy(fontSize = 14.sp),
+        )
+        PrimaryButton(
+            stringResource(R.string.action_save),
+            { onPick(selected) },
+            Modifier.weight(1f),
+            height = 56.dp,
+            textStyle = Scan7Type.button.copy(fontSize = 14.sp),
+        )
+    }
 }
 
 @Composable
-private fun ChoiceRow(player: PlayerUi, label: String, mine: Boolean, selected: Boolean, onClick: () -> Unit) {
+private fun ChoiceRow(player: PlayerUi, label: String, selected: Boolean, onClick: () -> Unit) {
     val colors = Scan7Theme.colors
     val shape = RoundedCornerShape(Scan7Radii.tagRow)
+    val pointsSpoken = pluralStringResource(R.plurals.points, player.total, player.total)
     Row(
         horizontalArrangement = Arrangement.spacedBy(Scan7Spacing.m),
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 52.dp)
-            .background(if (mine) colors.accentTint else colors.ground, shape)
-            .border(1.5.dp, if (mine || selected) colors.accent else colors.line, shape)
+            .background(if (selected) colors.accentTint else colors.ground, shape)
+            .border(1.5.dp, if (selected) colors.accent else colors.line, shape)
             .scan7Clickable(onClick)
             .clearAndSetSemantics {
-                contentDescription = label
-                role = Role.Button
+                contentDescription = "$label, $pointsSpoken"
+                role = Role.RadioButton
                 this.selected = selected
             }
             .padding(horizontal = Scan7Spacing.m),
@@ -137,12 +156,13 @@ private fun ChoiceRow(player: PlayerUi, label: String, mine: Boolean, selected: 
         PlayerAvatar(player.avatar, RowAvatar)
         Text(
             label,
-            color = if (mine) colors.accentText else colors.text,
+            color = if (selected) colors.accentText else colors.text,
             style = Scan7Type.text14,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
+        Text(player.total.toString(), color = colors.textMuted, style = Scan7Type.text14)
     }
 }
 
