@@ -13,6 +13,7 @@ import androidx.annotation.RequiresApi
 import androidx.annotation.StyleRes
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.graphics.drawable.toDrawable
+import androidx.core.view.WindowCompat
 import net.moesli.scan7.R
 
 /**
@@ -38,6 +39,12 @@ object WindowTheme {
         val ground = choice.palette.colors(dark).ground.toArgb()
         val bars = if (dark) SystemBarStyle.dark(Color.TRANSPARENT) else SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
         activity.enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
+        // Set the icons directly too: on a switch at runtime the window still carried the start
+        // theme's windowLightStatusBar, and enableEdgeToEdge alone left the old icons on some devices.
+        WindowCompat.getInsetsController(activity.window, activity.window.decorView).apply {
+            isAppearanceLightStatusBars = !dark
+            isAppearanceLightNavigationBars = !dark
+        }
         activity.window.setBackgroundDrawable(ground.toDrawable())
         // Platform popups created from now on (text selection toolbar) take the new mode.
         activity.theme.applyStyle(windowStyle(dark), true)
