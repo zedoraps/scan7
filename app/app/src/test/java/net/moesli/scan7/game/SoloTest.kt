@@ -4,7 +4,6 @@ import net.moesli.scan7.data.GameSnapshot
 import net.moesli.scan7.ui.gameover.toGameOverUi
 import net.moesli.scan7.ui.home.toPastGameUi
 import net.moesli.scan7.ui.newgame.pickPlayersHint
-import net.moesli.scan7.ui.round.scanNextAfter
 import net.moesli.scan7.ui.round.toRoundUiState
 import net.moesli.scan7.ui.text.bestLine
 import net.moesli.scan7.ui.text.de
@@ -51,7 +50,7 @@ class SoloTest {
         assertEquals(1L, g.nextOpenPlayer())
         g = g.scorePoints(1, 60, now = 1)
         assertNull(g.nextOpenPlayer())
-        assertNull(g.scanNextAfter(1))
+        assertNull(g.nextOpenPlayer(after = 1))
         assertTrue(g.isRoundComplete)
         assertFalse(g.closingEndsGame())
         g = g.closeAndStartNext(2)

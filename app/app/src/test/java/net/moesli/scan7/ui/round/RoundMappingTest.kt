@@ -7,7 +7,6 @@ import net.moesli.scan7.game.ConfirmedCard
 import net.moesli.scan7.game.GameState
 import net.moesli.scan7.game.Player
 import net.moesli.scan7.game.ResultSource
-import net.moesli.scan7.game.ScanDirection
 import net.moesli.scan7.game.TablePosition
 import net.moesli.scan7.game.ViewMode
 import net.moesli.scan7.game.defaultPositions
@@ -101,19 +100,12 @@ class RoundMappingTest {
     }
 
     @Test
-    fun scanNext_counterClockwise_buttonAndChain() {
-        val ccw = start.copy(scanDirection = ScanDirection.COUNTER_CLOCKWISE)
-        // Nobody done → first seat; after Anna, the chain goes backwards: Dan, Cleo, Ben.
-        assertEquals("1", snap(ccw).toRoundUiState().nextOpen?.id)
-        val s = ccw.score(1, 5, now = 1)
-        assertEquals("4", snap(s).toRoundUiState().nextOpen?.id)
-        assertEquals(4L, s.scanNextAfter(1))
-        assertEquals(3L, s.score(4, 5, 2).scanNextAfter(4))
-        // List / seating order is unchanged.
-        assertEquals(listOf("1", "2", "3", "4"), snap(s).toRoundUiState().players.map { it.id })
-        assertEquals("↻ clockwise", ScanDirection.CLOCKWISE.label().en)
-        assertEquals("↺ counter-clockwise", ScanDirection.COUNTER_CLOCKWISE.label().en)
-        assertEquals("Gegen den Uhrzeigersinn scannen", ScanDirection.COUNTER_CLOCKWISE.spoken().de)
+    fun scanNext_buttonFollowsTheSeatingOrder() {
+        // Nobody done → first seat; after Anna: Ben (the next seat), then after Ben: Cleo.
+        assertEquals("1", snap(start).toRoundUiState().nextOpen?.id)
+        val s = start.score(1, 5, now = 1)
+        assertEquals("2", snap(s).toRoundUiState().nextOpen?.id)
+        assertEquals("3", snap(s.score(2, 5, now = 2)).toRoundUiState().nextOpen?.id)
     }
 
     @Test
@@ -165,7 +157,7 @@ class RoundMappingTest {
         while (current != null) {
             visited += current
             s = s.score(current, 5, now++)
-            current = s.scanNextAfter(current)
+            current = s.nextOpenPlayer(after = current)
         }
         assertEquals(listOf(3L, 4L, 1L), visited)
         assertTrue(s.isRoundComplete)
@@ -174,15 +166,15 @@ class RoundMappingTest {
     @Test
     fun scanNext_wrapsAndSkipsDonePlayers() {
         val s = start.score(4, 1, 1).score(1, 1, 2)
-        assertEquals(2L, s.scanNextAfter(1))
-        assertEquals(2L, s.scanNextAfter(4))
+        assertEquals(2L, s.nextOpenPlayer(after = 1))
+        assertEquals(2L, s.nextOpenPlayer(after = 4))
     }
 
     @Test
     fun scanNext_noneWhenClosedOrAllDone() {
         val done = start.score(1, 1, 1).score(2, 1, 2).score(3, 1, 3).score(4, 1, 4)
-        assertNull(done.scanNextAfter(4))
-        assertNull(start.closeRound(5).scanNextAfter(1))
+        assertNull(done.nextOpenPlayer(after = 4))
+        assertNull(start.closeRound(5).nextOpenPlayer(after = 1))
     }
 
     // ---- Outcome → stored cards ----

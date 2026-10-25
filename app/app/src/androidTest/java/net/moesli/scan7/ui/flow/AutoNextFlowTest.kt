@@ -16,10 +16,11 @@ import org.junit.runner.RunWith
 class AutoNextFlowTest : FlowTest() {
     private val countingDown get() = hasContentDescription(str(R.string.round_auto_next), substring = true)
 
-    private fun seedCompleteRound(target: Int = 200): Long {
+    /** A round everyone is done with; the setting is left unset (on by default) unless [autoNext] is given. */
+    private fun seedCompleteRound(target: Int = 200, autoNext: Boolean? = null): Long {
         val (gameId, ids) = seedGame(target = target)
         io {
-            putSetting(AUTO_NEXT_SETTING_KEY, autoNextSettingValue(true))
+            autoNext?.let { putSetting(AUTO_NEXT_SETTING_KEY, autoNextSettingValue(it)) }
             ids.forEachIndexed { i, id -> scorePoints(gameId, id, 10 + i) }
         }
         return gameId
@@ -46,6 +47,16 @@ class AutoNextFlowTest : FlowTest() {
         assertEquals(1, snapshot(gameId).state.currentRound.number)
         click(hasText(str(R.string.round_next)))
         waitForGame(gameId) { it.state.currentRound.number == 2 }
+    }
+
+    @Test
+    fun switchedOff_noCountdown() {
+        val gameId = seedCompleteRound(autoNext = false)
+        launchRound()
+        waitFor(hasText(str(R.string.round_next)))
+        rule.waitForIdle()
+        assertEquals(0, rule.onAllNodes(countingDown).fetchSemanticsNodes().size)
+        assertEquals(1, snapshot(gameId).state.currentRound.number)
     }
 
     @Test

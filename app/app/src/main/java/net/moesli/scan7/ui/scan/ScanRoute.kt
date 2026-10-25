@@ -38,11 +38,7 @@ import net.moesli.scan7.game.deck
 import net.moesli.scan7.scoring.Deck
 import net.moesli.scan7.game.flip7Cards
 import net.moesli.scan7.ui.components.PlayerStatus
-import net.moesli.scan7.ui.nav.AfterScan
-import net.moesli.scan7.ui.nav.EntryMode
-import net.moesli.scan7.ui.nav.Route
 import net.moesli.scan7.ui.nav.ScanStart
-import net.moesli.scan7.ui.nav.nextPlayer
 import net.moesli.scan7.ui.players.playerUis
 import net.moesli.scan7.ui.round.BustToastState
 import net.moesli.scan7.ui.share.ResumeSavedSession
@@ -53,22 +49,17 @@ private const val TAG = "ScanRoute"
 /** How long the camera's full-screen bust overlay stays before the flow moves on. */
 private const val BUST_OVERLAY_MS = 1_000L
 
-/** Stand-in for "setting not loaded yet" (the stored value is never this). */
-private const val LOADING = "\u0000"
-
 /**
  * [ScanFlowContent] for one player of a stored game. The confirmed outcome is saved as the player's
  * result (cards incl. action cards, source SCAN / MANUAL; duplicates → bust with its cards).
  *
  * @param round the round to score; `null` = the running round (editing a closed round recomputes
  *   totals and game over).
- * @param onSaved called after saving with the saved state, the "after scan" choice of the
- *   split OK button (also after the camera's Bust tap) and the entry mode; the caller continues with
- *   [net.moesli.scan7.ui.nav.afterSave].
+ * @param onSaved called after saving (also after the camera's Bust tap): back to the table.
  * @param onLeave cancel / ← back to the table.
  * @param debugCapture DEBUG: start camera scans in Review on this capture (photo file hook).
- * @param bustToast shared bust undo toast: the camera's Bust tap shows it (on the next player's
- *   camera, or on the round screen after returning) and its Undo reopens the busted player.
+ * @param bustToast shared bust undo toast: Back during the camera's bust overlay shows it on the
+ *   round screen, and its Undo reopens the busted player.
  */
 @Composable
 fun ScanRoute(
@@ -76,7 +67,7 @@ fun ScanRoute(
     playerId: Long,
     start: ScanStart,
     round: Int?,
-    onSaved: (GameState, AfterScan, EntryMode) -> Unit,
+    onSaved: () -> Unit,
     onLeave: () -> Unit,
     modifier: Modifier = Modifier,
     repository: GameRepository = AppGraph.repository(LocalContext.current),
@@ -84,8 +75,6 @@ fun ScanRoute(
     bustToast: BustToastState? = null,
 ) {
     val snapshot by remember(gameId) { repository.observeGame(gameId) }.collectAsStateWithLifecycle(initialValue = null)
-    val stored by remember { repository.setting(AfterScan.SETTING_KEY) }.collectAsStateWithLifecycle(initialValue = LOADING)
-    val storedEntry by remember { repository.setting(EntryMode.SETTING_KEY) }.collectAsStateWithLifecycle(initialValue = LOADING)
     val scope = rememberCoroutineScope()
     var saving by remember { mutableStateOf(false) }
     // Full-screen bust overlay on the camera (player id while shown) and its Undo signal.
@@ -103,39 +92,28 @@ fun ScanRoute(
         val kind = state?.kind
         if (camera && debugCapture != null && kind != null) value = debugCapture(context, kind.detectorModel)
     }
-    if (snap == null || state == null || index < 0 || stored == LOADING || storedEntry == LOADING || (camera && debugCapture != null && capture == null)) {
+    if (snap == null || state == null || index < 0 || (camera && debugCapture != null && capture == null)) {
         Box(modifier.fillMaxSize().background(Scan7Theme.colors.ground))
         return
     }
     ResumeSavedSession(gameId, snap.isJoined, state.isOver, repository)
-    // The ▾ menu only selects (stores the setting); OK is a separate tap, so `choice` is current then.
-    val choice = AfterScan.fromSetting(stored)
-    val entry = EntryMode.fromSetting(storedEntry)
     // The round the screen opened in, kept: on a shared game the host may close it meanwhile, and
     // the confirmed scan must then be refused for that round, not land in the next one.
     val roundNumber = round ?: remember(gameId, playerId, start) { state.currentRound.number }
     val players = state.playerUis(snap.players, roundNumber, state.everyoneIds)
     val player = players[index]
-    val nextName = Route.Scan(gameId, playerId, start, round).nextPlayer(state)
-        ?.let { state.everyoneIds.indexOf(it) }
-        ?.let { players.getOrNull(it)?.name }
-    val afterScan = AfterScanUi(choice, nextName) { c ->
-        scope.launch {
-            runCatching { repository.putSetting(AfterScan.SETTING_KEY, c.name) }.onFailure { Log.w(TAG, "saving the choice failed", it) }
-        }
-    }
     val initialCards = when (start) {
         ScanStart.MANUAL -> emptyList()
         ScanStart.EDIT -> state.result(playerId, roundNumber).cards.flip7Cards()
         ScanStart.CAMERA, ScanStart.NEXT -> null
     }
-    val save = { what: String, block: suspend GameRepository.() -> GameState, then: (GameState) -> Unit ->
+    val save = { what: String, block: suspend GameRepository.() -> GameState ->
         if (!saving) {
             saving = true
             scope.launch {
                 // outlivingUi: leaving the screen must not roll the write back; a cancelled wait
                 // (the route is gone) must not call onLeave, which would pop a second time.
-                runCatching { outlivingUi { repository.block() } }.onSuccess(then).onFailure {
+                runCatching { outlivingUi { repository.block() } }.onSuccess { onSaved() }.onFailure {
                     if (it is CancellationException) throw it
                     Log.w(TAG, "$what failed", it)
                     onLeave()
@@ -160,17 +138,13 @@ fun ScanRoute(
                 roundNumber = roundNumber,
                 initialCapture = capture,
                 onSave = { entered, source ->
-                    save("saving the cards", { scoreCards(gameId, playerId, entered.toConfirmedCards(), source, roundNumber) }) {
-                        onSaved(it, choice, entry)
-                    }
+                    save("saving the cards") { scoreCards(gameId, playerId, entered.toConfirmedCards(), source, roundNumber) }
                 },
                 onSaveTotal = { points ->
-                    save("saving the total", { scorePoints(gameId, playerId, points, roundNumber) }) { onSaved(it, choice, entry) }
+                    save("saving the total") { scorePoints(gameId, playerId, points, roundNumber) }
                 },
                 onCancel = onLeave,
-                onBackToTable = onLeave,
                 modifier = modifier,
-                afterScan = afterScan,
             )
         }
         return
@@ -178,9 +152,7 @@ fun ScanRoute(
     // Bust tap on the camera: only for an open player of the running round (its undo resets to open).
     val canBust = camera && round == null && (player.status == PlayerStatus.Open || bustShown == playerId)
     val saveOutcome = { outcome: ScanOutcome, bonusTarget: Long? ->
-        save("saving the result", { scoreCards(gameId, playerId, outcome.toConfirmedCards(), outcome.resultSource, roundNumber, bonusTarget) }) {
-            onSaved(it, choice, entry)
-        }
+        save("saving the result") { scoreCards(gameId, playerId, outcome.toConfirmedCards(), outcome.resultSource, roundNumber, bonusTarget) }
     }
     // Brutal mode: a Flip 7 first asks "+15 for me" or "−15 for …" (Cancel stays on the review / manual screen).
     pendingFlip7?.let { outcome ->
@@ -209,12 +181,11 @@ fun ScanRoute(
             mode = if (start == ScanStart.NEXT) ScanMode.ScanNext else ScanMode.Normal,
             initialCards = initialCards,
             roundNumber = roundNumber,
-            onBackToTable = onLeave,
             initialCapture = capture,
             deck = state.kind.deck ?: Deck.FLIP7,
             // Same bust / undo as the round screen (GameRepository.bust → BUST_TAP; undoBust), with
-            // the full-screen overlay first: ~1 s with Undo, then on as after a save (no toast: the
-            // overlay was the confirmation; only Back during it shows the toast, see bustWithOverlay).
+            // the full-screen overlay first: ~1 s with Undo, then back to the table as after a save (no
+            // toast: the overlay was the confirmation; only Back during it shows the toast, see bustWithOverlay).
             onBust = if (canBust) {
                 {
                     if (!saving && bustShown == null) {
@@ -244,7 +215,7 @@ fun ScanRoute(
                                 return@launch
                             }
                             // The full overlay (with its Undo) already confirmed the bust: no toast on top.
-                            if (saved != null) onSaved(saved, choice, entry)
+                            if (saved != null) onSaved()
                             bustShown = null
                             bustUndo = null
                             saving = false
@@ -260,7 +231,6 @@ fun ScanRoute(
                     runCatching { outlivingUi { repository.undoBust(gameId, id.toLong()) } }.onFailure { Log.w(TAG, "undo bust failed", it) }
                 }
             },
-            afterScan = afterScan,
             bustOverlay = player.name.takeIf { bustShown == playerId },
             onUndoBustOverlay = { bustUndo?.complete(Unit) },
         )

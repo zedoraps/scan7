@@ -3,7 +3,6 @@ package net.moesli.scan7.multiplayer
 import kotlinx.serialization.Serializable
 import net.moesli.scan7.game.GameState
 import net.moesli.scan7.game.Player
-import net.moesli.scan7.game.ScanDirection
 
 /** The host's own device id in the roster and as an entry's author. */
 const val HOST_DEVICE = "host"
@@ -109,13 +108,12 @@ object ScanOrder {
         roster.firstOrNull { it.deviceId == device }?.scans.orEmpty().toSet()
     }
 
-    /** Like [GameState.nextOpenPlayer], restricted to [device]'s players; `null` when none of them is open. */
+    /** Like [GameState.nextOpenPlayer] (seating order), restricted to [device]'s players; `null` when none of them is open. */
     fun next(
         state: GameState,
         roster: List<DeviceInfo>,
         device: String,
         after: Long? = null,
-        direction: ScanDirection = state.scanDirection,
     ): Long? {
         if (state.currentRound.isClosed) return null
         val mine = playersOf(state, roster, device)
@@ -123,9 +121,8 @@ object ScanOrder {
         if (open.isEmpty()) return null
         val ids = state.playerIds
         val n = ids.size
-        val step = if (direction == ScanDirection.CLOCKWISE) 1 else -1
         val (start, offsets) = if (after == null || after !in ids) 0 to (0 until n) else ids.indexOf(after) to (1..n)
-        return offsets.map { ids[(start + step * it).mod(n)] }.first { it in open }
+        return offsets.map { ids[(start + it).mod(n)] }.first { it in open }
     }
 }
 

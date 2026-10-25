@@ -23,7 +23,6 @@ import net.moesli.scan7.game.ViewMode
  * Full game state on the wire (Welcome / resync). Own DTOs instead of annotating the domain classes,
  * so a refactor of [GameState] can't silently change the protocol. Player ids are the **host's** ids;
  * a client keeps them only inside the session (it never writes them to its own player table).
- * The app-wide scan direction is a per-device setting and not part of it.
  */
 @Serializable
 data class GameSnapshot(

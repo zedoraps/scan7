@@ -42,7 +42,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import net.moesli.scan7.R
-import net.moesli.scan7.game.ScanDirection
 import net.moesli.scan7.ui.components.ArrangeIcon
 import net.moesli.scan7.ui.components.LeaveIcon
 import net.moesli.scan7.ui.components.PhoneIcon
@@ -55,7 +54,6 @@ import net.moesli.scan7.ui.components.SectionLabel
 import net.moesli.scan7.ui.components.SegmentedChoice
 import net.moesli.scan7.ui.components.WarningIcon
 import net.moesli.scan7.ui.components.scan7Clickable
-import net.moesli.scan7.ui.nav.AfterScan
 import net.moesli.scan7.ui.newgame.TargetButtons
 import net.moesli.scan7.ui.newgame.targetAdjustable
 import net.moesli.scan7.ui.text.UiText
@@ -69,16 +67,13 @@ import net.moesli.scan7.ui.theme.Scan7Type
 
 /**
  * What the round menu's settings show: the game's [target] (`null` = not changeable, the game is
- * over), the app-wide scan [direction], what a save does next ([afterScan], same setting as the
- * review's split OK ▾), the [entry] mode (Scan | Type; `null` = not offered: a game without a
+ * over), the [entry] mode (Scan | Type; `null` = not offered: a game without a
  * detector is always typed in) and [autoNext] ("Start next round automatically", app-wide;
  * `null` = not offered: a guest never starts rounds).
  */
 @Immutable
 data class RoundMenuSettings(
     val target: Int?,
-    val direction: ScanDirection,
-    val afterScan: AfterScan,
     val entry: EntryMode?,
     /** With a Vengeance: the Brutal mode rules this game plays (set on New game), `null` = none. */
     val brutal: UiText? = null,
@@ -90,8 +85,7 @@ data class RoundMenuSettings(
  * leading icons, ≥ 56 dp touch rows with the Scan7 press dim): Scoreboard, Rearrange seats /
  * order, Home (room for more actions here), a divider and End game (warning style; [onEndGame] opens the confirmation, `null`
  * once the game is over). Then "SETTINGS": Target points (− value +, steps of 10 like New game),
- * and three M3 `SingleChoiceSegmentedButtonRow`s: Scan direction (↻ Clockwise | ↺ Counter), After
- * a score (Next player | Back to table) and Entry (Scan | Type), and the "Start next round
+ * an M3 `SingleChoiceSegmentedButtonRow` for Entry (Scan | Type) and the "Start next round
  * automatically" switch. Settings keep the sheet open; the
  * caller slides it down for items that leave it. Scrolls when it doesn't fit (small screens,
  * large fonts).
@@ -105,8 +99,6 @@ fun RoundMenuContent(
     onHome: () -> Unit,
     onEndGame: (() -> Unit)?,
     onTarget: (Int) -> Unit,
-    onDirection: (ScanDirection) -> Unit,
-    onAfterScan: (AfterScan) -> Unit,
     onEntry: (EntryMode) -> Unit,
     /** "Players": add / remove players mid-game; `null` hides it (game over). */
     onPlayers: (() -> Unit)? = null,
@@ -159,21 +151,6 @@ fun RoundMenuContent(
                 modifier = Modifier.targetAdjustable(target, description, onTarget),
             )
         }
-        SettingToggle(
-            title = stringResource(R.string.menu_direction),
-            options = ScanDirection.entries,
-            selected = settings.direction,
-            label = { it.shortLabel() },
-            spoken = { it.spoken() },
-            onSelect = onDirection,
-        )
-        SettingToggle(
-            title = stringResource(R.string.menu_after_score),
-            options = AfterScan.entries,
-            selected = settings.afterScan,
-            label = { it.segmentLabel() },
-            onSelect = onAfterScan,
-        )
         if (settings.entry != null) {
             SettingToggle(
                 title = stringResource(R.string.menu_entry),
@@ -280,18 +257,6 @@ private fun <T> SettingToggle(
     )
 }
 
-/** Segment label: "↻ Clockwise" / "↺ Counter". */
-internal fun ScanDirection.shortLabel(): UiText = when (this) {
-    ScanDirection.CLOCKWISE -> uiText(R.string.direction_cw_short)
-    ScanDirection.COUNTER_CLOCKWISE -> uiText(R.string.direction_ccw_short)
-}
-
-/** Segment label: "Next player" / "Back to table". */
-internal fun AfterScan.segmentLabel(): UiText = when (this) {
-    AfterScan.NEXT -> uiText(R.string.after_score_next)
-    AfterScan.TABLE -> uiText(R.string.after_score_table)
-}
-
 /** Segment label: "Scan" / "Type". */
 internal fun EntryMode.segmentLabel(): UiText = when (this) {
     EntryMode.SCAN -> uiText(R.string.entry_scan)
@@ -308,7 +273,7 @@ internal fun EntryMode.spokenLabel(): UiText = when (this) {
 @Composable
 private fun RoundMenuPreview() {
     Scan7Theme {
-        var settings by remember { mutableStateOf(RoundMenuSettings(200, ScanDirection.CLOCKWISE, AfterScan.NEXT, EntryMode.SCAN, autoNext = false)) }
+        var settings by remember { mutableStateOf(RoundMenuSettings(200, EntryMode.SCAN, autoNext = true)) }
         Column(Modifier.background(Scan7Theme.colors.ground).padding(top = Scan7Spacing.xl)) {
             BottomSheetPanel {
                 RoundMenuContent(
@@ -318,8 +283,6 @@ private fun RoundMenuPreview() {
                     onHome = {},
                     onEndGame = {},
                     onTarget = { settings = settings.copy(target = it) },
-                    onDirection = { settings = settings.copy(direction = it) },
-                    onAfterScan = { settings = settings.copy(afterScan = it) },
                     onEntry = { settings = settings.copy(entry = it) },
                     onAutoNext = { settings = settings.copy(autoNext = it) },
                 )

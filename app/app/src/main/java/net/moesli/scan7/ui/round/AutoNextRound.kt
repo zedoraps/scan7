@@ -4,21 +4,21 @@ import kotlin.math.ceil
 import net.moesli.scan7.game.GameState
 
 /*
- * "Start next round automatically" (round menu setting, app-wide, default off): once everyone of
+ * "Start next round automatically" (round menu setting, app-wide, default on): once everyone of
  * the running round is done, a ring around the round number counts down [AUTO_NEXT_MS], then the
  * next round starts as if "Next round" was tapped. Tapping the ring cancels it for that round.
  * The decisions and the countdown arithmetic live here (plain Kotlin, JVM unit tested); the round
  * route drives the clock and the screen only draws the ring.
  */
 
-/** App setting key (settings table): "true" = on; anything else (or missing) = off. */
+/** App setting key (settings table): "false" = off; anything else (or missing: never set) = on. */
 const val AUTO_NEXT_SETTING_KEY = "auto_next_round"
 
 /** Countdown length before the next round starts by itself. */
 const val AUTO_NEXT_MS = 8_000L
 
-/** The stored setting value as on / off (default off). */
-fun autoNextFromSetting(value: String?): Boolean = value == true.toString()
+/** The stored setting value as on / off (default on: only an explicit "off" turns it off). */
+fun autoNextFromSetting(value: String?): Boolean = value != false.toString()
 
 /** The value [AUTO_NEXT_SETTING_KEY] stores for [on]. */
 fun autoNextSettingValue(on: Boolean): String = on.toString()

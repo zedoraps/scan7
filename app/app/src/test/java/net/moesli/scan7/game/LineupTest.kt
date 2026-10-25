@@ -116,11 +116,10 @@ class LineupTest {
     }
 
     @Test
-    fun removePlayer_scanNextSkipsTheSeatInBothDirections() {
+    fun removePlayer_scanNextSkipsTheSeat() {
         val four = GameState.newGame(listOf(anna, ben, cleo, Player(4, "Dan"))).removePlayer(2, now = 1)
         assertEquals(3L, four.nextOpenPlayer(after = 1))
         assertEquals(1L, four.nextOpenPlayer(after = 4))
-        assertEquals(4L, four.nextOpenPlayer(after = 1, direction = ScanDirection.COUNTER_CLOCKWISE))
     }
 
     @Test

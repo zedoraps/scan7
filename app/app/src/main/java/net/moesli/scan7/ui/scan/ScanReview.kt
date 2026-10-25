@@ -151,7 +151,6 @@ internal fun ScanReviewStep(
     modifier: Modifier = Modifier,
     excluded: Set<Int> = emptySet(),
     onToggleExclude: (Int) -> Unit = {},
-    afterScan: AfterScanUi? = null,
 ) {
     val colors = Scan7Theme.colors
     val detected = capture.detectedCards
@@ -171,7 +170,7 @@ internal fun ScanReviewStep(
         panel = {
             when (variant) {
                 ReviewVariant.Scored, ReviewVariant.Bust ->
-                    ResultPanel(player, included, chips, roundNumber, bust, overLimit, onRetake, onFix, confirm, onToggleExclude, afterScan)
+                    ResultPanel(player, included, chips, roundNumber, bust, overLimit, onRetake, onFix, confirm, onToggleExclude)
                 ReviewVariant.Empty -> EmptyPanel(player, capture.error, onRetake, onEnterManually)
             }
         },
@@ -320,7 +319,6 @@ private fun ResultPanel(
     onFix: () -> Unit,
     onConfirm: () -> Unit,
     onToggleExclude: (Int) -> Unit,
-    afterScan: AfterScanUi?,
 ) {
     val colors = Scan7Theme.colors
     StatusSlot(player, cards, roundNumber, bust, overLimit)
@@ -330,13 +328,11 @@ private fun ResultPanel(
         Row(horizontalArrangement = Arrangement.spacedBy(Scan7Spacing.s), modifier = Modifier.fillMaxWidth()) {
             if (bust) {
                 SecondaryButton(stringResource(R.string.review_fix), onFix, Modifier.width(120.dp))
-                ConfirmSplitButton(
-                    stringResource(R.string.review_confirm_bust), onConfirm, afterScan, Modifier.weight(1f), enabled = !overLimit, color = colors.bust, stacked = true,
-                )
+                ConfirmButton(stringResource(R.string.review_confirm_bust), onConfirm, Modifier.weight(1f), enabled = !overLimit, color = colors.bust)
             } else {
                 RetakeButton(onRetake)
                 SecondaryButton(stringResource(R.string.review_fix), onFix, Modifier.width(80.dp))
-                ConfirmSplitButton(stringResource(R.string.review_ok), onConfirm, afterScan, Modifier.weight(1f), enabled = !overLimit, stacked = true)
+                ConfirmButton(stringResource(R.string.review_ok), onConfirm, Modifier.weight(1f), enabled = !overLimit)
             }
         }
     }

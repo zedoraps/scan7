@@ -34,7 +34,7 @@ data class RoundPlayer(
  * @param players all players in **seating order** (= list order = clockwise table order).
  * @param view Table or List; the caller picks the default (table ≤ 6 players, list 7+).
  * @param arranging arrange mode (seat drag, wiggle, actions hidden).
- * @param nextOpenId the player "Scan next" goes to (in the chosen scan direction); defaults to the
+ * @param nextOpenId the player "Scan next" goes to (in seating order); defaults to the
  *   first open player in seating order.
  * @param seating the new game's seating step: seat number badges (1 = first in seating order) on
  *   the cards / rows, and no round info (no "ROUND n", totals, status tags or score rings), so a

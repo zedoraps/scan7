@@ -3,12 +3,8 @@ package net.moesli.scan7.ui.components
 import net.moesli.scan7.ui.text.de
 import net.moesli.scan7.ui.text.en
 import androidx.compose.ui.graphics.Color
-import net.moesli.scan7.game.ScanDirection
-import net.moesli.scan7.ui.nav.AfterScan
 import net.moesli.scan7.ui.nav.EntryMode
 import net.moesli.scan7.ui.round.segmentLabel
-import net.moesli.scan7.ui.round.shortLabel
-import net.moesli.scan7.ui.round.spoken
 import net.moesli.scan7.ui.round.spokenLabel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -111,17 +107,7 @@ class ConfirmationsTest {
     }
 
     @Test
-    fun scanDirectionSegmentLabels() {
-        assertEquals("↻ Clockwise", ScanDirection.CLOCKWISE.shortLabel().en)
-        assertEquals("↺ Counter", ScanDirection.COUNTER_CLOCKWISE.shortLabel().en)
-        assertEquals("↻ Uhrzeigersinn", ScanDirection.CLOCKWISE.shortLabel().de)
-        assertEquals("Scan clockwise", ScanDirection.CLOCKWISE.spoken().en)
-    }
-
-    @Test
     fun roundMenuSettingLabels() {
-        assertEquals(listOf("Next player", "Back to table"), AfterScan.entries.map { it.segmentLabel().en })
-        assertEquals(listOf("Nächster Spieler", "Zum Tisch"), AfterScan.entries.map { it.segmentLabel().de })
         assertEquals(listOf("Scan", "Type"), EntryMode.entries.map { it.segmentLabel().en })
         assertEquals(listOf("Scannen", "Eingeben"), EntryMode.entries.map { it.segmentLabel().de })
         assertEquals("Enter results by typing", EntryMode.TYPE.spokenLabel().en)

@@ -16,6 +16,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
@@ -259,9 +262,17 @@ fun Scan7BottomSheet(
         // The sheet's own window: bar icons after the theme, not after the scrim.
         properties = ModalBottomSheetProperties(isAppearanceLightStatusBars = !dark, isAppearanceLightNavigationBars = !dark),
         dragHandle = { SheetGrabHandle() },
+        // No top inset inside the sheet: M3 pads the content by the top inset minus the sheet's
+        // offset (consumeWindowInsets(top = offset)), so a sheet taller than the screen changed its
+        // own height while it moved, which moved its Expanded anchor again: the content jumped up
+        // and down and the last row ended up below the screen. The sheet keeps below the status
+        // bar instead (top inset on the outer modifier, see below), so its height never depends on
+        // its position; the content keeps the navigation bar padding.
+        contentWindowInsets = { WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom) },
         // No border: ModalBottomSheet applies `modifier` to its full-height layout, so a border
-        // would draw a frame up the screen; surface colour + scrim set the sheet apart.
-        modifier = modifier,
+        // would draw a frame up the screen; surface colour + scrim set the sheet apart. The top
+        // inset here lowers that layout (and the sheet's anchors) below the status bar / cutout.
+        modifier = modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)),
     ) {
         Column(
             modifier = Modifier

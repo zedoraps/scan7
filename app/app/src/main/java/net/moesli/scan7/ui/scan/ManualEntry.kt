@@ -99,7 +99,6 @@ internal fun ManualEntryStep(
     onSave: (ScanOutcome) -> Unit,
     onCancel: () -> Unit,
     modifier: Modifier = Modifier,
-    afterScan: AfterScanUi? = null,
     deck: Deck = Deck.FLIP7,
 ) {
     val colors = Scan7Theme.colors
@@ -270,9 +269,9 @@ internal fun ManualEntryStep(
                 }
                 val save = { onSave(manualOutcome(selected, ignored)) }
                 if (score.bust) {
-                    ConfirmSplitButton(stringResource(R.string.review_confirm_bust), save, afterScan, Modifier.fillMaxWidth(), enabled = !overLimit, color = colors.bust)
+                    ConfirmButton(stringResource(R.string.review_confirm_bust), save, Modifier.fillMaxWidth(), enabled = !overLimit, color = colors.bust)
                 } else {
-                    ConfirmSplitButton(stringResource(R.string.action_save), save, afterScan, Modifier.fillMaxWidth(), enabled = !overLimit)
+                    ConfirmButton(stringResource(R.string.action_save), save, Modifier.fillMaxWidth(), enabled = !overLimit)
                 }
             }
         }

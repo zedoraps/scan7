@@ -24,7 +24,6 @@ import net.moesli.scan7.game.BrutalOptions
 import net.moesli.scan7.game.GameKind
 import net.moesli.scan7.game.ResultStatus
 import net.moesli.scan7.scoring.Card
-import net.moesli.scan7.ui.nav.AfterScan
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -38,6 +37,9 @@ class GameFlowTest : FlowTest() {
 
     private fun scoredCard(name: String, total: Int, points: Int) =
         hasContentDescription("$name, ${plural(R.plurals.points, total)}, ${plural(R.plurals.a11y_player_scored, points)}", substring = true)
+
+    /** The review's OK / the manual entry's Save (a plain button: saving always returns to the table). */
+    private fun okButton(label: String = str(R.string.review_ok)) = labeled(label) and hasClickActionMatcher()
 
     @Test
     fun addPlayers_newGame_seats_start_showsThreeOpenPlayers() {
@@ -127,7 +129,7 @@ class GameFlowTest : FlowTest() {
     }
 
     @Test
-    fun manualEntry_chainsToNextPlayer_thenBackToTable() {
+    fun manualEntry_backToTable_thenScanNext_okBackToTable() {
         val (gameId, ids) = seedGame()
         captureCards = listOf(Card.N5, Card.N9, Card.PLUS_2)
         launchRound()
@@ -135,17 +137,15 @@ class GameFlowTest : FlowTest() {
         click(openCard("Anna"))
         clickLabel(str(R.string.action_enter_manually))
         listOf("3", "7", "12", str(R.string.card_plus_spoken, 4)).forEach { click(hasContentDescription(it) and isToggleable()) }
-        // After a score = Back to table (default); ▾ → Next: Save continues with Ben.
-        click(hasContentDescription(str(R.string.after_scan_choose, str(R.string.action_save))))
-        click(hasText(str(R.string.after_scan_next, "Ben")))
-        click(hasContentDescription(str(R.string.after_scan_description_next, str(R.string.action_save), "Ben")))
+        // A save always goes back to the table.
+        click(okButton(str(R.string.action_save)))
+        waitFor(scoredCard("Anna", 26, 26))
 
+        // "Scan next" opens Ben's camera; OK goes back to the table again (no chain to Cleo).
+        click(hasContentDescription(str(R.string.action_scan_next_player, "Ben")))
         waitFor(hasContentDescription(str(R.string.review_photo, "Ben")))
         waitFor(hasContentDescription(plural(R.plurals.points, 16)))
-        // ▾: back to the table after Ben instead of going on to Cleo.
-        click(hasContentDescription(str(R.string.after_scan_choose, str(R.string.review_ok))))
-        click(hasText(str(R.string.after_scan_table)))
-        click(hasContentDescription(str(R.string.after_scan_description_table, str(R.string.review_ok))))
+        click(okButton())
 
         waitFor(scoredCard("Anna", 26, 26))
         waitFor(scoredCard("Ben", 16, 16))
@@ -153,7 +153,6 @@ class GameFlowTest : FlowTest() {
         waitFor(hasContentDescription(plural(R.plurals.progress_scored, 2, 2, 3, 200)))
         val s = snapshot(gameId).state
         assertEquals(listOf(26, 16, 0), ids.map { s.total(it) })
-        assertEquals(AfterScan.TABLE.name, io { setting(AfterScan.SETTING_KEY).first() })
     }
 
     @Test
@@ -168,7 +167,7 @@ class GameFlowTest : FlowTest() {
         rule.onAllNodes(hasContentDescription("10") and hasClickActionMatcher()).onFirst().performClick()
         waitFor(hasContentDescription(plural(R.plurals.points, 22)))
         waitFor(hasContentDescription(str(R.string.chip_excluded, "10")))
-        click(hasContentDescription(str(R.string.after_scan_description_table, str(R.string.review_ok))))
+        click(okButton())
 
         waitFor(scoredCard("Anna", 22, 22))
         val result = snapshot(gameId).state.result(ids[0])
@@ -179,7 +178,6 @@ class GameFlowTest : FlowTest() {
     @Test
     fun review_neighbourCardAtTheEdgeStartsLeftOut_tapBringsItBack() {
         val (gameId, ids) = seedGame()
-        io { putSetting(AfterScan.SETTING_KEY, AfterScan.TABLE.name) }
         captureCards = listOf(Card.N3, Card.N7, Card.N12, Card.N10)
         captureNeighbour = Card.N5
         launchRound()
@@ -191,7 +189,7 @@ class GameFlowTest : FlowTest() {
         waitFor(hasContentDescription(str(R.string.chip_excluded, "5")))
         rule.onAllNodes(hasContentDescription(str(R.string.chip_excluded, "5")) and hasClickActionMatcher()).onFirst().performClick()
         waitFor(hasContentDescription(plural(R.plurals.points, 37)))
-        click(hasContentDescription(str(R.string.after_scan_description_table, str(R.string.review_ok))))
+        click(okButton())
 
         waitFor(scoredCard("Anna", 37, 37))
         assertEquals(37, snapshot(gameId).state.total(ids[0]))

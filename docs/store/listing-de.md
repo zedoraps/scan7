@@ -20,7 +20,7 @@ Scan7 zählt die Punkte beim Kartenspiel Flip 7. Halte das Handy über die Karte
 
 SCHNELL AM TISCH
 • Ein Scan pro Spieler. Dein Handy erkennt die Karten selbst, in Sekundenbruchteilen.
-• "Nächsten scannen" springt gleich zur Kamera des nächsten Spielers. So ist eine ganze Runde in einer Minute gezählt.
+• "Nächsten scannen" öffnet mit einem Tipp die Kamera für den nächsten Spieler. So ist eine ganze Runde in einer Minute gezählt.
 • RAUS mit einem Tipp (mit Rückgängig) oder Karten von Hand eingeben, wenn das Licht schlecht ist.
 
 DAS GANZE SPIEL

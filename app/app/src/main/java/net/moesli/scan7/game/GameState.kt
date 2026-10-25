@@ -48,11 +48,6 @@ data class GameState(
      */
     val adjustments: List<ScoreAdjustment> = emptyList(),
     /**
-     * "Scan next" order: an app-wide setting, not part of the stored game (the repository fills it
-     * in from the settings table). Default for [nextOpenPlayer].
-     */
-    val scanDirection: ScanDirection = ScanDirection.CLOCKWISE,
-    /**
      * Players who joined after round 1 ("Players" in the round menu): player id → the round they
      * joined in. Missing = played from round 1. Only for players in [seats].
      */
@@ -65,8 +60,8 @@ data class GameState(
     val departed: List<DepartedPlayer> = emptyList(),
     /**
      * Multiplayer: the players this phone's "Scan next" walks (a guest: the ones it scans; the host:
-     * everyone no guest scans), `null` = everyone. Not stored; the repository fills it in like
-     * [scanDirection] (docs/dev/MULTI_DEVICE.md rule 16).
+     * everyone no guest scans), `null` = everyone. Not stored; the repository fills it in
+     * (docs/dev/MULTI_DEVICE.md rule 16).
      */
     val scanOnly: Set<Long>? = null,
     /** With a Vengeance: the Brutal mode rules this game plays (chosen on New game); off for the other games. */
@@ -235,21 +230,20 @@ data class GameState(
     val isRoundComplete: Boolean get() = openPlayers().isEmpty()
 
     /**
-     * Next open player of the running round for "Scan next", walking the seats in [direction]
-     * (clockwise = seating order): the first open player after [after] (wrapping around), or, if
+     * Next open player of the running round for "Scan next", walking the seats in seating order
+     * (= clockwise around the table): the first open player after [after] (wrapping around), or, if
      * [after] is `null`, the first open player starting at the first seat. [after] itself is
      * returned only if it is the sole open player. `null` when nobody is open or the round is
      * closed.
      */
-    fun nextOpenPlayer(after: Long? = null, direction: ScanDirection = scanDirection): Long? {
+    fun nextOpenPlayer(after: Long? = null): Long? {
         if (currentRound.isClosed) return null
         val open = openPlayers().filter { scanOnly == null || it in scanOnly }.toSet()
         if (open.isEmpty()) return null
         val n = seats.size
-        val step = if (direction == ScanDirection.CLOCKWISE) 1 else -1
         // Without [after]: start at the first seat itself (offset 0), else at the seat after it.
         val (start, offsets) = if (after == null) 0 to (0 until n) else seatIndex(after) to (1..n)
-        return offsets.map { playerIds[(start + step * it).mod(n)] }.first { it in open }
+        return offsets.map { playerIds[(start + it).mod(n)] }.first { it in open }
     }
 
     /**

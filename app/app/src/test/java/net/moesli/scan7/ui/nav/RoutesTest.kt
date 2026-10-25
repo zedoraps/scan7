@@ -60,9 +60,10 @@ class RoutesTest {
     }
 
     @Test
-    fun stateKeysAreUniqueExceptTheScanNextChain() {
+    fun stateKeysAreUnique() {
         assertEquals(all.size, all.map { it.stateKey }.toSet().size)
-        assertEquals(Route.Scan(1, 2, ScanStart.NEXT).stateKey, Route.Scan(1, 3, ScanStart.NEXT).stateKey)
+        // No "Scan next" chain sharing one key: every player's camera is its own entry.
+        assertNotEquals(Route.Scan(1, 2, ScanStart.NEXT).stateKey, Route.Scan(1, 3, ScanStart.NEXT).stateKey)
         assertNotEquals(Route.Scan(1, 2, ScanStart.CAMERA).stateKey, Route.Scan(1, 3, ScanStart.CAMERA).stateKey)
         assertNotEquals(Route.Scan(1, 2, ScanStart.NEXT).stateKey, Route.Scan(2, 2, ScanStart.NEXT).stateKey)
     }
@@ -84,7 +85,6 @@ class RoutesTest {
         assertEquals(listOf(Route.Home, Route.Round(1)), round)
         assertEquals(round, Stack.push(round, Route.Round(1))) // no duplicate on double tap
         val scan = Stack.push(round, Route.Scan(1, 2, ScanStart.NEXT))
-        assertEquals(listOf(Route.Home, Route.Round(1), Route.Scan(1, 3, ScanStart.NEXT)), Stack.replaceTop(scan, Route.Scan(1, 3, ScanStart.NEXT)))
         assertEquals(round, Stack.pop(scan))
         assertEquals(listOf(Route.Home, Route.Round(5)), Stack.replaceTop(listOf(Route.Home, Route.NewGame()), Route.Round(5)))
         assertEquals(listOf(Route.Home, Route.Round(5)), Stack.normalize(listOf(Route.Round(5))))

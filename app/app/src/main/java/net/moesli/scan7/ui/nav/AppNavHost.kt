@@ -240,7 +240,7 @@ private fun Screen(route: Route, nav: EntryNav, debug: DebugLaunch, modelInfo: S
             playerId = route.playerId,
             start = route.start,
             round = route.round,
-            onSaved = { state, choice, entry -> route.afterSave(state, choice, entry)?.let(nav::replaceTop) ?: nav.pop() },
+            onSaved = nav::pop,
             onLeave = back,
             bustToast = bustToast,
             debugCapture = debug.gamePhotoCapture,

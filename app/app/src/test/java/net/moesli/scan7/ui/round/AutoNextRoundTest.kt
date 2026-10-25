@@ -20,10 +20,10 @@ class AutoNextRoundTest {
     ) = autoNextRuns(enabled, mayStartNext, state, busy, cancelledRound)
 
     @Test
-    fun setting_defaultsOff() {
-        assertFalse(autoNextFromSetting(null))
+    fun setting_defaultsOn_onlyAnExplicitOffTurnsItOff() {
+        assertTrue(autoNextFromSetting(null))
         assertFalse(autoNextFromSetting("false"))
-        assertFalse(autoNextFromSetting("yes"))
+        assertTrue(autoNextFromSetting("yes"))
         assertTrue(autoNextFromSetting(autoNextSettingValue(true)))
         assertFalse(autoNextFromSetting(autoNextSettingValue(false)))
     }

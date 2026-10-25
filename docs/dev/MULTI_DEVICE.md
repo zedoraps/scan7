@@ -104,7 +104,7 @@ Everything new uses existing components: `Scan7ConfirmDialog`, the M3 bottom she
 - Close round: if a guest still has an open player, the existing confirmation adds "Anna's phone is still scanning Ben."
 
 **Round screen: guest** (the same composables, fewer actions)
-- Header: logo · Table|List · ⋮. The guest's ⋮ holds Scoreboard, Scan direction, **Who do you scan?** and **Leave game** (with a confirmation). Rearrange seats and End game are left out.
+- Header: logo · Table|List · ⋮. The guest's ⋮ holds Scoreboard, **Who do you scan?** and **Leave game** (with a confirmation). Rearrange seats and End game are left out.
 - Own players are highlighted (P7). Others' players have badges.
 - The bottom shows **Scan next · <my next open player>** (P6). Close round is left out. When all my players are done, **Scan next** gives way to "Waiting for Philip to close the round" (muted text), or to "All your players are done" while others are still open.
 - Player sheet: an open player has Scan · Enter manually · Bust. My own done entry has Edit · Rescan · Reset to open. Someone else's entry shows the result and "Scored by Ben's phone", read-only. Adjust total is left out.
@@ -153,7 +153,7 @@ One pure function enforces this on both sides: `GuestRules.refusal(action, state
   - **Host:** `HostSession.perform`. The session's `store` is `applyLocal`, so the host's own taps and the guests' intents take the same path. The event then carries the ids the host's database assigned (`withAssignedIds`).
   - **Guest:** the action is mapped to host ids and sent as an intent (§4.5). The copy changes only when the event arrives. The caller gets an optimistic state, so "Scan next" can move on.
 - The host numbers every applied action with a gap-free **`seq`** and broadcasts `Event{seq, at, action, intentId, by}`. **Guests mirror** it by running the same `GameAction.apply(state, at, seq)`. A seq gap or an apply failure makes the guest send a `ResyncRequest`, and the host answers with a `Snapshot`. Every join and rejoin gets a `Welcome` with the full snapshot, which is about 7 KB gzipped for 10 players and 30 rounds.
-- `GameState.scanOnly` (not stored, filled in by the repository like `scanDirection`) restricts "Scan next" per phone. A guest walks its own players, and the host walks everyone no guest scans.
+- `GameState.scanOnly` (not stored, filled in by the repository) restricts "Scan next" per phone. A guest walks its own players, and the host walks everyone no guest scans.
 
 ### 4.2 Conflict handling (in order, per intent)
 1. A **duplicate** `intentId` (a retry after a reconnect) gets the original outcome (`IntentAck` or the same refusal). It is never applied twice.

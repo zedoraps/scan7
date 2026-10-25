@@ -62,7 +62,7 @@ A circle around the token shows progress to the target (total / 200). The track 
 `Scan7ConfirmDialog` is the dialog card (surface, line border, radius 18, padding 24, max 360), centred over a dim scrim. It has a title (Unbounded 600 17), an optional one-line body (14, "BUST" magenta), then a fixed **[Cancel] [Action]** row, 56 high, weights 1 : 1.4. The action is the cyan primary or, for destructive actions, the **warning button**: transparent, 1.5 px `warning` outline, ⚠ icon and label in `warning`. Confirm is armed 400 ms after opening, as a double-tap guard. The dialog is never inline in a sheet. The list of confirmations is in docs/dev/APP_FLOW.md "Confirmations".
 
 ### Menu sheet
-A bottom sheet with a list (M3 `ListItem`, no outlines, 20 px line icons, ≥ 56 px rows, dimmed on press). Settings inside are M3 controls (scan direction uses segmented buttons, with the selected one in accent). Items that leave the sheet slide it down first. Destructive items use the warning style.
+A bottom sheet with a list (M3 `ListItem`, no outlines, 20 px line icons, ≥ 56 px rows, dimmed on press). Settings inside are M3 controls (Entry uses segmented buttons, with the selected one in accent). A sheet taller than the screen stops below the status bar and scrolls. Items that leave the sheet slide it down first. Destructive items use the warning style.
 
 ### Leader badge
 A 24 px white circle with a dark crown icon. It overlaps the card's top-right corner (table) or follows the name (list).
@@ -117,7 +117,7 @@ On the left, one skewed segment per player in seating order (scored in the playe
 - A card's **Scan** opens the camera for that player. **Bust** marks the player bust immediately, with undo via a snackbar-style toast "Anna marked bust · Undo".
 - Tapping an open card body opens the player sheet (scan / manual / bust). Tapping a done card shows its result (edit / rescan / reset).
 - **Long-press (≈450 ms) on any card enters arrange mode** (like rearranging app icons), and the drag continues immediately. The Arrange button does the same.
-- **Scan next.** After OK on the Review, the app goes straight to the camera for the next open player ("Next: Ben"), with a "Back to table" option. It ends on the Round screen when nobody is open.
+- **Scan next.** Opens the camera for the next open player ("Next: Ben"). After OK on the Review the app always returns to the Round screen (user decision 2026-10-25: no chain into the next camera; AGENTS.md decisions log).
 - Cards animate to new positions over ~220 ms ease-out.
 
 ## 5. Other screens

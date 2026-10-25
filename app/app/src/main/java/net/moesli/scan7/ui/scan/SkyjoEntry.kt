@@ -106,7 +106,6 @@ internal fun SkyjoEntryStep(
     onSaveTotal: (Int) -> Unit,
     onCancel: () -> Unit,
     modifier: Modifier = Modifier,
-    afterScan: AfterScanUi? = null,
 ) {
     val colors = Scan7Theme.colors
     var cards by rememberSaveable(start, stateSaver = CardsSaver) { mutableStateOf(start) }
@@ -216,7 +215,7 @@ internal fun SkyjoEntryStep(
                         },
                     )
                 }
-                ConfirmSplitButton(stringResource(R.string.action_save), { onSave(cards) }, afterScan, Modifier.fillMaxWidth(), enabled = cards.isNotEmpty())
+                ConfirmButton(stringResource(R.string.action_save), { onSave(cards) }, Modifier.fillMaxWidth(), enabled = cards.isNotEmpty())
             }
         }
     }

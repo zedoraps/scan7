@@ -37,7 +37,6 @@ import net.moesli.scan7.data.GameRepository
 import net.moesli.scan7.data.GameSnapshot
 import net.moesli.scan7.data.outlivingUi
 import net.moesli.scan7.game.EnderPenalty
-import net.moesli.scan7.game.ScanDirection
 import net.moesli.scan7.game.TablePosition
 import net.moesli.scan7.ui.components.LocalBustAllowed
 import net.moesli.scan7.ui.components.LocalTypeEntry
@@ -45,7 +44,6 @@ import net.moesli.scan7.ui.components.RoundView
 import net.moesli.scan7.ui.components.Scan7BottomSheet
 import net.moesli.scan7.ui.components.Confirmations
 import net.moesli.scan7.ui.components.Scan7ConfirmDialog
-import net.moesli.scan7.ui.nav.AfterScan
 import net.moesli.scan7.ui.nav.EntryMode
 import net.moesli.scan7.ui.nav.ScanStart
 import net.moesli.scan7.ui.players.AvatarChangeSheet
@@ -369,17 +367,8 @@ class RoundController(
         JoinedTableTurns[gameId] = flags.tableTurns
     }
 
-    /** Round menu: what a save does next (same setting as the review's split OK ▾). */
-    fun onAfterScan(choice: AfterScan) = run("after scan") { putSetting(AfterScan.SETTING_KEY, choice.name) }
-
     /** Round menu: Scan | Type (app setting). */
     fun onEntryMode(mode: EntryMode) = run("entry mode") { putSetting(EntryMode.SETTING_KEY, mode.name) }
-
-    /** Round menu: the "Scan next" direction (app setting). */
-    fun onScanDirection(direction: ScanDirection) {
-        if (snapshot?.state?.scanDirection == direction) return
-        run("scan direction") { setScanDirection(direction) }
-    }
 
     override fun onMenu() {
         flags.menu = true
@@ -462,7 +451,6 @@ fun RoundRoute(
     toast: BustToastState = rememberBustToastState(),
 ) {
     val snapshot by remember(gameId) { repository.observeGame(gameId) }.collectAsStateWithLifecycle(initialValue = null)
-    val afterScan by remember { repository.setting(AfterScan.SETTING_KEY) }.collectAsStateWithLifecycle(initialValue = null)
     val entrySetting by remember { repository.setting(EntryMode.SETTING_KEY) }.collectAsStateWithLifecycle(initialValue = null)
     // Games without a detector (Skyjo), or whose model this build lacks, always type their cards in.
     val context = LocalContext.current
@@ -474,7 +462,9 @@ fun RoundRoute(
     var avatarPlayer by rememberSaveable { mutableStateOf<Long?>(null) }
     // A joined game: "Save players to my list" from the round menu.
     var savingPlayers by rememberSaveable { mutableStateOf(false) }
-    val autoNextSetting by remember { repository.setting(AUTO_NEXT_SETTING_KEY) }.collectAsStateWithLifecycle(initialValue = null)
+    // Off while loading: the default (never set) is on, but a stored "off" must not flash a countdown.
+    val autoNextSetting by remember { repository.setting(AUTO_NEXT_SETTING_KEY) }
+        .collectAsStateWithLifecycle(initialValue = autoNextSettingValue(false))
     val scope = rememberCoroutineScope()
     val controller = remember(gameId, navigator) { RoundController(repository, gameId, scope, navigator, flags, toast) }
     val haptics = LocalHapticFeedback.current
@@ -665,8 +655,6 @@ fun RoundRoute(
                     // A finished game (end-of-round view) keeps its target: changing it would reopen / end it.
                     // Guests don't change game settings.
                     target = snap.state.target.takeUnless { snap.state.isOver || readOnly },
-                    direction = snap.state.scanDirection,
-                    afterScan = AfterScan.fromSetting(afterScan),
                     entry = entry.takeIf { canScan },
                     brutal = snap.state.brutal.summary(),
                     // Guests never start rounds.
@@ -677,8 +665,6 @@ fun RoundRoute(
                 onHome = { sheet.hideThen(navigator::home) },
                 onEndGame = if (snap.state.isOver || readOnly) null else ({ sheet.hideThen(controller::onEndGame) }),
                 onTarget = controller::onTarget,
-                onDirection = controller::onScanDirection,
-                onAfterScan = controller::onAfterScan,
                 onEntry = controller::onEntryMode,
                 onPlayers = if (snap.state.canChangePlayers && !readOnly) ({ sheet.hideThen(controller::onManagePlayers) }) else null,
                 onShare = if (guest == null && !snap.isJoined && canShare) ({ sheet.hideThen(controller::onShare) }) else null,

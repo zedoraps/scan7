@@ -134,7 +134,6 @@ fun ScanFlowDemoScreen(onBack: () -> Unit, modifier: Modifier = Modifier, launch
         mode = if (demo == ScanDemo.NEXT) ScanMode.ScanNext else ScanMode.Normal,
         initialCards = if (demo == ScanDemo.EDIT) listOf(Card.N7, Card.N12, Card.N3, Card.TIMES_2, Card.PLUS_4, Card.FREEZE) else null,
         roundNumber = 4,
-        onBackToTable = { finish("Back to table") },
         initialCapture = (capture as? DemoCapture.Ready)?.capture,
     )
 }

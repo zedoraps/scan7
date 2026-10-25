@@ -19,7 +19,6 @@ import net.moesli.scan7.game.GameState
 import net.moesli.scan7.game.MAX_NAME_LENGTH
 import net.moesli.scan7.game.Player
 import net.moesli.scan7.game.ResultSource
-import net.moesli.scan7.game.ScanDirection
 import net.moesli.scan7.game.ScoreAdjustment
 import net.moesli.scan7.game.Seat
 import net.moesli.scan7.game.TablePosition
@@ -143,14 +142,7 @@ class GameRepository(
 
     suspend fun setSkyjoPreview(on: Boolean) = settingsDao.put(SettingEntity(KEY_SKYJO_PREVIEW, on.toString()))
 
-    /** "Scan next" direction (round menu), app-wide; clockwise until changed. */
-    val scanDirection: Flow<ScanDirection> = settingsDao.observe(KEY_SCAN_DIRECTION)
-        .map(::parseScanDirection)
-        .distinctUntilChanged()
-
-    suspend fun setScanDirection(direction: ScanDirection) = settingsDao.put(SettingEntity(KEY_SCAN_DIRECTION, direction.name))
-
-    /** A remembered plain setting value by [key] (`null` if never set), e.g. the review's "after scan" choice. */
+    /** A remembered plain setting value by [key] (`null` if never set), e.g. the round menu's entry mode. */
     fun setting(key: String): Flow<String?> = settingsDao.observe(key).distinctUntilChanged()
 
     suspend fun putSetting(key: String, value: String) = settingsDao.put(SettingEntity(key, value))
@@ -180,9 +172,9 @@ class GameRepository(
     fun observeGame(gameId: Long): Flow<GameSnapshot?> = snapshots(gameDao.observe(gameId))
 
     private fun snapshots(source: Flow<GameWithDetails?>): Flow<GameSnapshot?> =
-        combine(source, allPlayers, preferredViewMode, scanDirection, scanFilters) { details, players, pref, direction, filters ->
+        combine(source, allPlayers, preferredViewMode, scanFilters) { details, players, pref, filters ->
             details?.let {
-                val state = it.toState().copy(scanDirection = direction, scanOnly = filters[it.game.id])
+                val state = it.toState().copy(scanOnly = filters[it.game.id])
                 GameSnapshot(state, players, pref, it.game.joinedFrom)
             }
         }.distinctUntilChanged()
@@ -429,7 +421,7 @@ class GameRepository(
     }
 
     suspend fun loadGame(gameId: Long): GameState? =
-        gameDao.load(gameId)?.toState()?.copy(scanDirection = parseScanDirection(settingsDao.get(KEY_SCAN_DIRECTION)))?.filtered()
+        gameDao.load(gameId)?.toState()?.filtered()
 
     // ---- Action path (docs/dev/MULTI_DEVICE.md §4.1) -----------------------------------------
 
@@ -461,11 +453,10 @@ class GameRepository(
     suspend fun applyLocal(gameId: Long, build: (GameState) -> GameAction, now: Long = clock()): GameState = db.withTransaction {
         val details = checkNotNull(gameDao.load(gameId)) { "No game $gameId" }
         check(details.game.joinedFrom == null) { "Joined game $gameId is read-only" }
-        val direction = parseScanDirection(settingsDao.get(KEY_SCAN_DIRECTION))
-        val old = details.toState().copy(scanDirection = direction)
+        val old = details.toState()
         val new = build(old).apply(old, now, seq = 0)
         persist(details, old, new)
-        val stored = if (new.adjustments.any { it.id == 0L }) checkNotNull(gameDao.load(gameId)).toState().copy(scanDirection = direction) else new
+        val stored = if (new.adjustments.any { it.id == 0L }) checkNotNull(gameDao.load(gameId)).toState() else new
         stored.filtered()
     }
 
@@ -620,9 +611,7 @@ class GameRepository(
 
     private suspend fun mutate(gameId: Long, op: (GameState, Long) -> GameState): GameState = db.withTransaction {
         val details = checkNotNull(gameDao.load(gameId)) { "No game $gameId" }
-        // The scan direction is an app setting carried on the state (Scan next after saving).
-        val direction = parseScanDirection(settingsDao.get(KEY_SCAN_DIRECTION))
-        val old = details.toState().copy(scanDirection = direction)
+        val old = details.toState()
         val new = op(old, clock())
         persist(details, old, new)
         new
@@ -695,11 +684,7 @@ class GameRepository(
         const val KEY_VIEW_MODE = "view_mode"
         const val KEY_SAVE_SCANS = "save_scans_for_training"
         const val KEY_SKYJO_PREVIEW = "debug_skyjo_preview"
-        const val KEY_SCAN_DIRECTION = "scan_direction"
         const val KEY_DEVICE_ID = "multiplayer_device_id"
         const val KEY_MY_PROFILE = "my_profile"
-
-        fun parseScanDirection(value: String?): ScanDirection =
-            value?.let { v -> ScanDirection.entries.firstOrNull { it.name == v } } ?: ScanDirection.CLOCKWISE
     }
 }

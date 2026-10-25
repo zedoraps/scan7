@@ -9,7 +9,6 @@ import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.flow.first
 import net.moesli.scan7.R
-import net.moesli.scan7.game.ScanDirection
 import net.moesli.scan7.ui.nav.EntryMode
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -24,11 +23,11 @@ class RoundMenuFlowTest : FlowTest() {
     }
 
     @Test
-    fun menu_lowerTargetConfirms_scanDirection_entryTypeOpensManualEntry() {
+    fun menu_lowerTargetConfirms_entryTypeOpensManualEntry() {
         val (gameId, ids) = seedGame()
         io { scorePoints(gameId, ids[0], 50) }
         launchRound()
-        // Clockwise: after Anna comes Ben.
+        // Seating order: after Anna comes Ben.
         waitFor(hasContentDescription(str(R.string.action_scan_next_player, "Ben")))
 
         openMenu()
@@ -38,22 +37,20 @@ class RoundMenuFlowTest : FlowTest() {
         confirmDialog(str(R.string.action_lower_target))
         waitForGame(gameId) { it.state.target == 50 }
 
-        click(hasContentDescription(str(R.string.direction_ccw_spoken)))
-        waitForGame(gameId) { it.state.scanDirection == ScanDirection.COUNTER_CLOCKWISE }
         click(hasContentDescription(str(R.string.entry_type_spoken)))
         rule.waitUntil(TIMEOUT_MS) { io { setting(EntryMode.SETTING_KEY).first() } == EntryMode.TYPE.name }
         Espresso.pressBack()
         waitGone(hasText(str(R.string.scoreboard_title)))
 
-        // Counter-clockwise from Anna: Cleo; Type entry: the scan buttons enter manually.
+        // Type entry: the scan buttons enter manually ("Enter next" = Ben, the next seat after Anna).
         waitFor(hasContentDescription(plural(R.plurals.progress_scored, 1, 1, 3, 50)))
-        waitFor(hasContentDescription(str(R.string.action_enter_player, "Ben")))
-        click(hasContentDescription(str(R.string.action_enter_next_player, "Cleo")))
-        waitFor(hasContentDescription(str(R.string.player_heading, str(R.string.manual_cards_for), "Cleo")))
-        clickLabel(str(R.string.action_cancel))
-        waitFor(hasContentDescription(str(R.string.action_enter_player, "Ben")))
-        clickLabel(str(R.string.action_enter_player, "Ben"))
+        waitFor(hasContentDescription(str(R.string.action_enter_player, "Cleo")))
+        click(hasContentDescription(str(R.string.action_enter_next_player, "Ben")))
         waitFor(hasContentDescription(str(R.string.player_heading, str(R.string.manual_cards_for), "Ben")))
+        clickLabel(str(R.string.action_cancel))
+        waitFor(hasContentDescription(str(R.string.action_enter_player, "Cleo")))
+        clickLabel(str(R.string.action_enter_player, "Cleo"))
+        waitFor(hasContentDescription(str(R.string.player_heading, str(R.string.manual_cards_for), "Cleo")))
     }
 
     @Test

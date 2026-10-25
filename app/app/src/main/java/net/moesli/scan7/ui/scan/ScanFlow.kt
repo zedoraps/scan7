@@ -38,10 +38,7 @@ sealed interface ScanMode {
     /** From a card's Scan button / the player sheet: banner "SCANNING · Mia". */
     data object Normal : ScanMode
 
-    /**
-     * Chained via "Scan next" or after a save with "OK · Next": banner "NEXT · Ben". After OK the
-     * caller opens the flow again for the next open player (or returns to the table).
-     */
+    /** From the round screen's "Scan next": banner "NEXT · Ben". After OK the caller returns to the table. */
     data object ScanNext : ScanMode
 }
 
@@ -63,13 +60,11 @@ private sealed interface Step {
  * @param initialCards non-null opens the manual screen prefilled with these cards (Fix/Edit of an
  *   existing result; action cards / backs in it are shown as ignored). Cancel then calls [onCancel].
  * @param roundNumber shown in the review panel ("Round 4 · 96 → 198") when known.
- * @param onBackToTable [ScanMode.ScanNext] only: stop chaining and return to the round screen.
  * @param onCancel the player was not scored (← on the camera, system back).
  * @param onBust non-null shows **Bust** next to the shutter: the caller marks the player busted
  *   (no cards, like the in-card Bust) and moves on. Not a scan result: no training outcome is saved.
- * @param bustToast the shared "<name> marked bust · Undo" toast, shown on the camera when set
- *   (Scan next: the previous player's bust); [onUndoBust] reopens that player (its player id).
- * @param afterScan the split OK / Save button: remembered "next player" / "back to table" choice.
+ * @param bustToast the shared "<name> marked bust · Undo" toast, shown on the camera when set;
+ *   [onUndoBust] reopens that player (its player id).
  * @param bustOverlay the busted player's name while the camera shows the full-screen bust overlay
  *   (after a Bust tap, ~1 s); its Undo calls [onUndoBustOverlay].
  * @param initialCapture non-null starts in Review on this capture (debug: review a photo file).
@@ -84,12 +79,10 @@ internal fun ScanFlowContent(
     mode: ScanMode,
     initialCards: List<Card>?,
     roundNumber: Int?,
-    onBackToTable: () -> Unit,
     initialCapture: ScanCapture?,
     onBust: (() -> Unit)? = null,
     bustToast: BustToastState? = null,
     onUndoBust: (String) -> Unit = {},
-    afterScan: AfterScanUi? = null,
     bustOverlay: String? = null,
     onUndoBustOverlay: () -> Unit = {},
     deck: Deck = Deck.FLIP7,
@@ -113,7 +106,7 @@ internal fun ScanFlowContent(
     var excluded by rememberSaveable(player.id, stateSaver = IntSetSaver) {
         mutableStateOf(initialCapture?.autoExcluded ?: emptySet())
     }
-    val leave = if (mode == ScanMode.ScanNext) onBackToTable else onCancel
+    val leave = onCancel
 
     // "Save scans for training" (on by default): every shutter photo is saved (outcome null) as
     // its review opens, also if it ends in Retake / Cancel; a confirm then adds the outcome.
@@ -187,7 +180,6 @@ internal fun ScanFlowContent(
                 modifier = modifier,
                 excluded = excluded,
                 onToggleExclude = { i -> excluded = toggleExcluded(excluded, i) },
-                afterScan = afterScan,
             )
         }
         is Step.Manual -> {
@@ -203,7 +195,6 @@ internal fun ScanFlowContent(
                 },
                 onCancel = cancel,
                 modifier = modifier,
-                afterScan = afterScan,
                 deck = deck,
             )
         }

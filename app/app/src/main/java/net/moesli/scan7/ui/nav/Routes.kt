@@ -9,14 +9,13 @@ import net.moesli.scan7.game.GameKind
 import net.moesli.scan7.game.GameState
 import net.moesli.scan7.game.TieRule
 import net.moesli.scan7.ui.newgame.NewGameStep
-import net.moesli.scan7.ui.round.scanNextAfter
 
 /** How a scan route opens [net.moesli.scan7.ui.scan.ScanFlow]. */
 enum class ScanStart {
     /** Camera for one player (card Scan, sheet Scan / Rescan). */
     CAMERA,
 
-    /** Camera opened by "Scan next" or by continuing after a save ([afterSave]): header "Next: Ben". */
+    /** Camera opened by the round screen's "Scan next": header "Next: Ben". */
     NEXT,
 
     /** Manual screen, empty (sheet "Enter manually"). */
@@ -99,25 +98,6 @@ sealed interface Route : NavKey {
 }
 
 /**
- * What the review's OK (and Confirm bust, manual Save, the camera's Bust tap) does after saving:
- * continue with the next open player's camera, or go back to the table. Chosen with the ▾ of the
- * split OK button or in the round menu ("After a score"), one remembered setting for both
- * (settings key [AfterScan.SETTING_KEY]); default [TABLE].
- */
-enum class AfterScan {
-    NEXT,
-    TABLE,
-    ;
-
-    companion object {
-        const val SETTING_KEY = "after_scan"
-
-        /** The stored value, [TABLE] if never chosen (or unreadable). */
-        fun fromSetting(value: String?): AfterScan = entries.firstOrNull { it.name == value } ?: TABLE
-    }
-}
-
-/**
  * How results are entered (round menu "Entry", app-wide, settings key [EntryMode.SETTING_KEY]):
  * [SCAN] with the camera (default), or [TYPE]: every Scan entry point (in-card Scan, Scan next,
  * sheet Scan / Rescan, double-tap) opens the manual entry instead, without the camera.
@@ -140,33 +120,12 @@ enum class EntryMode {
 }
 
 /**
- * The player a save on this scan route could continue with: the next open player of the running
- * round after this one (in the game's scan direction, see scanNextAfter), whatever started the
- * scan (card Scan, Scan next, manual entry). `null` when nobody else is open, and for edits (Edit,
- * scoreboard cell, closed rounds): those always go back.
- */
-fun Route.Scan.nextPlayer(state: GameState): Long? =
-    if (start == ScanStart.EDIT || round != null) null else state.scanNextAfter(playerId)
-
-/**
- * Where a scan route goes once its player's result is saved (scan, manual entry or the camera's
- * Bust tap), on the state after the save: with [AfterScan.NEXT] the next open player's camera (a
- * "Scan next" chain; with [EntryMode.TYPE] their manual entry), otherwise (or when nobody is open
- * any more) `null` = back to the round screen.
- */
-fun Route.Scan.afterSave(state: GameState, choice: AfterScan, entry: EntryMode = EntryMode.SCAN): Route.Scan? =
-    if (choice == AfterScan.TABLE) null else nextPlayer(state)?.let { Route.Scan(gameId, it, entry.startFor(ScanStart.NEXT)) }
-
-/**
  * Key for the screen's saved UI state: the Navigation 3 entry's content key (also its scene key,
- * so equal keys swap the screen in place, without a transition). A "Scan next" chain keeps one key
- * for all players, so the camera stays bound while it moves on to the next player.
+ * so equal keys swap the screen in place, without a transition). Every route has its own: a save
+ * always returns to the round screen, there is no chain of cameras sharing one.
  */
 val Route.stateKey: String
-    get() = when (this) {
-        is Route.Scan -> if (start == ScanStart.NEXT) "Scan(gameId=$gameId, next)" else toString()
-        else -> toString()
-    }
+    get() = toString()
 
 /** Screens with a camera: no transition between two of them (two live previews would fight over the camera). */
 val Route.hasCamera: Boolean
@@ -190,7 +149,7 @@ object Stack {
         return normalize(if (existing >= 0) stack.take(existing) + route else stack + route)
     }
 
-    /** Replaces the top entry (e.g. New game → Round, Scan next → next player). */
+    /** Replaces the top entry (e.g. New game → Round, Join → Round). */
     fun replaceTop(stack: List<Route>, route: Route): List<Route> = push(stack.dropLast(1), route)
 
     /** Ensures Home at the bottom (restored or hand-made stacks) and no repeated [stateKey]. */

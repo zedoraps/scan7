@@ -21,7 +21,7 @@ Scan7 keeps score for the card game Flip 7. Point your phone at a player's row o
 
 FAST AT THE TABLE
 • One scan per player. Your phone recognises the cards itself, in a fraction of a second.
-• "Scan next" goes straight to the next player's camera, so a whole round is scored in a minute.
+• "Scan next" opens the next player's camera with one tap, so a whole round is scored in a minute.
 • Bust with one tap (with Undo), or enter cards by hand when the light is bad.
 
 THE WHOLE GAME

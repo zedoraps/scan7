@@ -103,9 +103,7 @@ internal fun SkyjoScanFlow(
     onSave: (List<SkyjoCard>, ResultSource) -> Unit,
     onSaveTotal: (Int) -> Unit,
     onCancel: () -> Unit,
-    onBackToTable: () -> Unit,
     modifier: Modifier = Modifier,
-    afterScan: AfterScanUi? = null,
 ) {
     val context = LocalContext.current
     val analyzer = remember { DetectionAnalyzer(context, DetectorModel.SKYJO) }
@@ -123,7 +121,7 @@ internal fun SkyjoScanFlow(
     var excluded by rememberSaveable(player.id, stateSaver = SkyjoIntSetSaver) {
         mutableStateOf(initialCapture?.autoExcluded ?: emptySet())
     }
-    val leave = if (mode == ScanMode.ScanNext) onBackToTable else onCancel
+    val leave = onCancel
 
     // "Save scans for training": as in ScanFlowContent, every shutter photo is saved when its
     // review opens; a confirm adds the outcome.
@@ -194,7 +192,6 @@ internal fun SkyjoScanFlow(
                 // Fix / enter manually: the counted cards, left-out ones not prefilled.
                 onFix = { step = SkyjoStep.Entry(skyjoIncluded(detected, excluded), back = s) },
                 onConfirm = { confirm(skyjoIncluded(detected, excluded), s.capture, true) },
-                afterScan = afterScan,
                 modifier = modifier,
             )
         }
@@ -208,7 +205,6 @@ internal fun SkyjoScanFlow(
                 onSaveTotal = onSaveTotal,
                 onCancel = cancel,
                 modifier = modifier,
-                afterScan = afterScan,
             )
         }
     }
@@ -231,7 +227,6 @@ private fun SkyjoReviewStep(
     onRetake: () -> Unit,
     onFix: () -> Unit,
     onConfirm: () -> Unit,
-    afterScan: AfterScanUi?,
     modifier: Modifier = Modifier,
 ) {
     val boxes = remember(capture, excluded) {
@@ -254,9 +249,9 @@ private fun SkyjoReviewStep(
                     Row(horizontalArrangement = Arrangement.spacedBy(Scan7Spacing.s), modifier = Modifier.fillMaxWidth()) {
                         RetakeButton(onRetake)
                         SecondaryButton(stringResource(R.string.review_fix), onFix, Modifier.width(80.dp))
-                        ConfirmSplitButton(
-                            stringResource(R.string.review_ok), { if (!overLimit) onConfirm() }, afterScan, Modifier.weight(1f),
-                            enabled = !overLimit && cards.isNotEmpty(), stacked = true,
+                        ConfirmButton(
+                            stringResource(R.string.review_ok), { if (!overLimit) onConfirm() }, Modifier.weight(1f),
+                            enabled = !overLimit && cards.isNotEmpty(),
                         )
                     }
                 }
