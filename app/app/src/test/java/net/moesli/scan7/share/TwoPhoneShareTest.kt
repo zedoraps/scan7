@@ -388,4 +388,70 @@ class TwoPhoneShareTest {
     private companion object {
         const val SERVICE = "net.moesli.scan7.test.mp"
     }
+
+    // ---- My profile: auto-claim and "Add me to the game" (docs/dev/MULTI_DEVICE.md §4.4) ----
+
+    @Test
+    fun profileWithAMatchingName_isClaimedAtOnce_andRecognisedByItsAliasNextTime() {
+        val hostPhone = phone()
+        val guestPhone = phone()
+        val r = hostPhone.repo
+        val ids = runBlocking { listOf(r.addPlayer("Anna"), r.addPlayer("Ben")) }
+        val hostProfile = runBlocking { r.saveMyProfile("Ben", AvatarCatalog.examples[0].second) }
+        val game = runBlocking { r.startGame(ids) }
+        hostPhone.runtime.host(game, LinkMode.RADIO)
+        await("hosting") { hostPhone.host != null }
+        val profile = runBlocking { guestPhone.repo.saveMyProfile("anna ", AvatarCatalog.examples[2].second) }
+        guestPhone.runtime.join(hostPhone.host!!.link, LinkMode.RADIO)
+        // No "Who are you?" step: the host matched the name.
+        await("claimed by name") { hostPhone.host?.guests?.singleOrNull()?.me == ids[0] }
+        await("guest knows") { guestPhone.guest?.myPlayer != null && guestPhone.guest?.localGameId != null }
+        assertEquals("Anna", guestPhone.guest!!.players.getValue(guestPhone.guest!!.myPlayer!!).name)
+        assertEquals(setOf(ids[0]), runBlocking { r.aliases(profile.id) })
+        // Who hosted / who this phone was: recorded on both sides for later statistics.
+        val copy = runBlocking { guestPhone.db.gameDao().load(guestPhone.guest!!.localGameId!!) }!!.game
+        await("copy records profiles") {
+            runBlocking { guestPhone.db.gameDao().load(guestPhone.guest!!.localGameId!!) }!!.game.hostProfileId == hostProfile.id
+        }
+        assertEquals(profile.id, copy.guestProfileId)
+        assertEquals(hostProfile.id, runBlocking { hostPhone.db.gameDao().load(game) }!!.game.hostProfileId)
+
+        // Renamed on the host ("Anna" → "Annie"): the alias still finds her in the next game.
+        runBlocking { r.updatePlayer(ids[0], "Annie", AvatarCatalog.examples[3].second) }
+        guestPhone.runtime.leave()
+        await("left") { guestPhone.guest == null && hostPhone.host?.guests?.isEmpty() == true }
+        guestPhone.runtime.join(hostPhone.host!!.link, LinkMode.RADIO)
+        await("claimed by alias") { hostPhone.host?.guests?.singleOrNull()?.me == ids[0] }
+    }
+
+    @Test
+    fun addMe_putsTheGuestIntoTheRunningGame_andTheHostsPlayerList() {
+        val hostPhone = phone()
+        val guestPhone = phone()
+        val r = hostPhone.repo
+        val ids = runBlocking { listOf(r.addPlayer("Anna"), r.addPlayer("Ben")) }
+        val game = runBlocking { r.startGame(ids) }
+        hostPhone.runtime.host(game, LinkMode.RADIO)
+        await("hosting") { hostPhone.host != null }
+        val dora = AvatarCatalog.examples[4].second
+        val profile = runBlocking { guestPhone.repo.saveMyProfile("Dora", dora) }
+        guestPhone.runtime.join(hostPhone.host!!.link, LinkMode.RADIO)
+        await("joined") { guestPhone.guest?.status == ClientStatus.JOINED && guestPhone.guest?.localGameId != null }
+        // No match: the claim screen offers "Add me to the game".
+        assertNull(guestPhone.guest!!.myPlayer)
+        assertEquals(profile, guestPhone.guest!!.profile)
+        guestPhone.runtime.addMe(emptyList())
+        await("seated on the host") { runBlocking { hostPhone.repo.loadGame(game)!!.playerIds.size } == 3 }
+        val stored = runBlocking { hostPhone.repo.players.first() }.single { it.name == "Dora" }
+        assertEquals(dora.normalized(), stored.avatar)
+        val state = runBlocking { hostPhone.repo.loadGame(game)!! }
+        assertTrue(state.result(stored.id, 1).isOpen)
+        assertEquals(PlayerAdded("Dora", 1), hostPhone.host!!.added)
+        await("guest is Dora") { guestPhone.guest?.myPlayer?.let { guestPhone.guest!!.players[it]?.name } == "Dora" }
+        assertEquals(setOf(stored.id), runBlocking { r.aliases(profile.id) })
+        // Dora scans her own row on her phone.
+        val local = guestPhone.guest!!.localGameId!!
+        runBlocking { guestPhone.repo.scorePoints(local, guestPhone.guest!!.myPlayer!!, 21) }
+        await("host stored Dora's score") { runBlocking { hostPhone.repo.loadGame(game)!!.total(stored.id) } == 21 }
+    }
 }

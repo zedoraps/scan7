@@ -103,6 +103,9 @@ data class RoundShareUi(
     val hostName: String = "",
     /** Guest: linked to the host right now (header icon cyan, else warning). */
     val connected: Boolean = false,
+    /** Host: a short note ("Anna joined the game"), shown once per [noticeKey]. */
+    val notice: UiText? = null,
+    val noticeKey: Int = 0,
 )
 
 /**

@@ -65,6 +65,14 @@ data class GameEntity(
      * the shared win they were started with (new games default to the rule book's one more round).
      */
     @ColumnInfo(defaultValue = "SHARED_WIN") val onTie: TieRule = TieRule.SHARED_WIN,
+    /**
+     * Multiplayer: "My profile" id of the phone that hosted the game (this phone's own when it shared
+     * the game, the host's on a joined copy; `null` = not shared / no profile). For cross-game
+     * statistics later. Added in DB version 10.
+     */
+    val hostProfileId: String? = null,
+    /** A joined copy: the profile this phone joined with (`null` = none / this phone's game). Added in DB version 10. */
+    val guestProfileId: String? = null,
 )
 
 @Entity(
@@ -195,6 +203,26 @@ data class ShareSessionEntity(
     val token: String,
     val stateJson: String,
     val updatedAt: Long,
+)
+
+/**
+ * Multiplayer host: guest [profileId] ("My profile" of another phone) is this phone's [playerId],
+ * remembered when the guest said "I'm one of these", was matched by name or was added with "Add me
+ * to the game"; the next join claims that player at once. A profile may have several players (two
+ * stored players for one person). Added in DB version 10.
+ */
+@Entity(
+    tableName = "player_aliases",
+    primaryKeys = ["profileId", "playerId"],
+    foreignKeys = [
+        ForeignKey(entity = PlayerEntity::class, parentColumns = ["id"], childColumns = ["playerId"], onDelete = ForeignKey.CASCADE),
+    ],
+    indices = [Index("playerId")],
+)
+data class PlayerAliasEntity(
+    val profileId: String,
+    val playerId: Long,
+    val createdAt: Long,
 )
 
 /** App-level key/value settings (e.g. the preferred view mode). */

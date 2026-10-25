@@ -772,4 +772,24 @@
     <string name="save_players_title">Spieler übernehmen</string>
     <string name="save_players_none">Alle Spieler sind schon in deiner Liste.</string>
     <string name="save_players_done">Spieler übernommen</string>
+    <!-- My profile + join matching (docs/dev/MULTI_DEVICE.md §4.4) -->
+    <string name="profile_title">Mein Profil</string>
+    <string name="profile_intro_title">Wer bist du?</string>
+    <string name="profile_intro_body">Wähl einmal deinen Namen und deinen Avatar. Die anderen Handys sehen sie, wenn du beitrittst, und der Host erkennt dich beim nächsten Mal wieder.</string>
+    <string name="profile_set_up">Profil einrichten</string>
+    <string name="profile_hint">Andere Handys sehen diesen Namen und Avatar, wenn du ihrem Spiel beitrittst.</string>
+    <string name="claim_add_me">Mich zum Spiel hinzufügen</string>
+    <string name="claim_add_me_note">Du spielst ab der laufenden Runde neu mit</string>
+    <string name="claim_one_of_these">Oder ich bin …</string>
+    <string name="claim_add_me_failed">Du kannst gerade nicht hinzugefügt werden (der Tisch ist voll oder das Spiel ist vorbei). Wähl stattdessen, wer du bist.</string>
+    <string name="claim_add_me_no_profile">Richte zuerst Mein Profil ein (Startseite ⋮ → Mein Profil) und tritt dann erneut bei.</string>
+    <string name="share_player_added">%1$s spielt jetzt mit</string>
+    <string name="join_mismatch_title">Beitreten nicht möglich</string>
+    <string name="join_mismatch_app">Dieses Spiel wurde aus %1$s geteilt. %2$s kann nicht beitreten: Öffne das Spiel auf beiden Handys in derselben App.</string>
+    <string name="join_mismatch_build">Dieses Spiel wurde aus einer anderen %3$s-Version geteilt (%1$s; dieses Handy hat die %2$s). Installiere auf beiden Handys dieselbe Version.</string>
+    <string name="join_mismatch_update_me">Dieses Spiel wurde aus einer neueren %1$s-Version geteilt. Aktualisiere %1$s auf diesem Handy.</string>
+    <string name="join_mismatch_update_host">Dieses Spiel wurde aus einer älteren %1$s-Version geteilt. Aktualisiere %1$s auf dem Handy des Hosts.</string>
+    <string name="join_mismatch_ids">Geteilt aus %1$s · dieses Handy: %2$s</string>
+    <string name="join_build_test">Testversion</string>
+    <string name="join_build_store">Store-Version</string>
 </resources>

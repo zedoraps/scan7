@@ -93,18 +93,20 @@ class NearbyPartsTest {
 
     @Test
     fun joinLink_roundTripsAndRejectsGarbage() {
-        val link = JoinLink.create(SecureRandom())
+        val link = JoinLink.create(random = SecureRandom())
         assertEquals(10, link.sessionId.length)
         assertEquals(link, JoinLink.parse(link.toUri()))
-        // The brand's scheme (scan7:// / scanjo://): one app never reads the other's codes.
+        // The brand's scheme (scan7:// / scanjo://) is the one this app writes.
         val scheme = Brand.JOIN_SCHEME
         assertTrue(link.toUri().startsWith("$scheme://join?v=1&s="))
         assertNull(JoinLink.parse("https://example.com/join?s=a&t=b&v=1"))
         assertNull(JoinLink.parse("$scheme://join?v=1&s=abc"))
-        assertNull(JoinLink.parse("$scheme://join?s=abc&t=def"))
         assertEquals(JoinLink("abc", "d+f", 2), JoinLink.parse("$scheme://join?v=2&s=abc&t=d%2Bf"))
+        // Older codes without the version / app id: unknown (the join is tried).
+        assertEquals(JoinLink("abc", "def", version = null), JoinLink.parse("$scheme://join?s=abc&t=def"))
+        // The other app family's code is read too (to say "shared from Scanjo"), with its scheme.
         val other = if (scheme == "scan7") "scanjo" else "scan7"
-        assertNull(JoinLink.parse("$other://join?v=1&s=abc&t=def"))
+        assertEquals(other, JoinLink.parse("$other://join?v=1&s=abc&t=def")?.scheme)
     }
 
     @Test

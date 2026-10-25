@@ -4,6 +4,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.material3.SnackbarVisuals
 import androidx.compose.material3.SnackbarResult
@@ -50,7 +51,12 @@ fun RoundUiState.hosted(host: HostInfo?, players: Map<Long, Player>): RoundUiSta
     if (host == null) return copy(share = RoundShareUi(guest = false, phones = 0))
     val marks = host.scannedBy.mapValues { (_, d) -> otherMark(d.label(players)) }
     return copy(
-        share = RoundShareUi(guest = false, phones = host.guests.count { it.connected }),
+        share = RoundShareUi(
+            guest = false,
+            phones = host.guests.count { it.connected },
+            notice = host.added?.let { uiText(R.string.share_player_added, it.name) },
+            noticeKey = host.added?.count ?: 0,
+        ),
         players = this.players.map { p -> p.copy(player = p.player.copy(share = marks[p.id.toLong()])) },
     )
 }
@@ -115,6 +121,30 @@ internal fun ConnectionSnackbarHost(status: ConnectionStatus?, onRejoin: () -> U
     SnackbarHost(hostState = host, modifier = modifier) { snackbar ->
         val visuals = snackbar.visuals as? ConnectionSnackbarVisuals ?: return@SnackbarHost
         ToastPanel(visuals.message, visuals.actionLabel, visuals.actionLabel.orEmpty(), onAction = snackbar::performAction)
+    }
+}
+
+private class NoticeSnackbarVisuals(override val message: String) : SnackbarVisuals {
+    override val actionLabel: String? = null
+    override val withDismissAction: Boolean = false
+    override val duration: SnackbarDuration = SnackbarDuration.Short
+}
+
+/**
+ * The host's short notes while sharing ("Anna joined the game": a guest's "Add me to the game") as a
+ * Material 3 snackbar in the Bust toast's look, once per [key] (saved: not again after the camera).
+ */
+@Composable
+internal fun NoticeSnackbarHost(key: Int, message: String?, modifier: Modifier = Modifier) {
+    val host = remember { SnackbarHostState() }
+    var shownFor by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableIntStateOf(0) }
+    LaunchedEffect(key, message) {
+        if (message == null || key == 0 || shownFor >= key) return@LaunchedEffect
+        shownFor = key
+        host.showSnackbar(NoticeSnackbarVisuals(message))
+    }
+    SnackbarHost(hostState = host, modifier = modifier) { snackbar ->
+        ToastPanel(snackbar.visuals.message, action = null, actionDescription = "", onAction = {})
     }
 }
 

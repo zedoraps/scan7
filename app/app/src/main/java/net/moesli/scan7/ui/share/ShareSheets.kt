@@ -280,6 +280,11 @@ fun ClaimScreen(
     onDismiss: () -> Unit,
     /** Leave the game (the caller confirms first); `null` hides it. */
     onLeave: (() -> Unit)? = null,
+    /**
+     * "Add me to the game" (+ extra players to scan, local ids): offered when this phone joined with a
+     * profile and isn't a player yet (the host found no match); `null` hides it.
+     */
+    onAddMe: ((scans: List<Long>) -> Unit)? = null,
 ) {
     val colors = Scan7Theme.colors
     val players = guest.players.values.sortedBy { it.name.lowercase() }
@@ -289,10 +294,13 @@ fun ClaimScreen(
     var helperName by rememberSaveable { mutableStateOf(guest.me?.helperName.orEmpty()) }
     var scans by rememberSaveable { mutableStateOf(guest.myScans.toList()) }
     var confirm by remember { mutableStateOf(false) }
-    val conflicts = scans.filter { it in guest.scannedBy } + listOfNotNull(me.takeIf { it in othersMe })
-    val ready = (me >= 0 && !helping) || (helping && helperName.isNotBlank())
+    val profile = guest.profile?.takeIf { onAddMe != null && guest.myPlayer == null }
+    var addMe by rememberSaveable { mutableStateOf(false) }
+    val conflicts = if (addMe) emptyList() else scans.filter { it in guest.scannedBy } + listOfNotNull(me.takeIf { it in othersMe })
+    val ready = addMe || (me >= 0 && !helping) || (helping && helperName.isNotBlank())
     val submit = { force: Boolean ->
-        onDone(me.takeIf { !helping && it >= 0 }, scans, helperName.trim().takeIf { helping }, force)
+        // Extra players another phone scans stay with it when adding (the host doesn't take them over).
+        if (addMe && onAddMe != null) onAddMe(scans) else onDone(me.takeIf { !helping && it >= 0 }, scans, helperName.trim().takeIf { helping }, force)
         onDismiss()
     }
     BackHandler(onBack = onDismiss)
@@ -327,10 +335,25 @@ fun ClaimScreen(
                     .padding(top = Scan7Spacing.l, bottom = Scan7Spacing.l + bottomPadding),
             ) {
                 Text(stringResource(R.string.claim_title), color = colors.text, style = Scan7Type.headline16, modifier = Modifier.semantics { heading() })
+                // Joined with a profile the host didn't find at the table: join as a new player, or say who you are.
+                if (profile != null) {
+                    ChoiceRow(Player(-1, profile.name, profile.avatar), selected = addMe, note = stringResource(R.string.claim_add_me_note), label = stringResource(R.string.claim_add_me)) {
+                        addMe = true
+                        helping = false
+                        me = -1L
+                    }
+                    Text(
+                        stringResource(R.string.claim_one_of_these),
+                        color = colors.textMuted,
+                        style = Scan7Type.text13,
+                        modifier = Modifier.padding(top = Scan7Spacing.s),
+                    )
+                }
                 players.forEach { p ->
-                    ChoiceRow(p, selected = !helping && me == p.id, note = if (p.id in othersMe) stringResource(R.string.claim_is, p.name) else null) {
+                    ChoiceRow(p, selected = !addMe && !helping && me == p.id, note = if (p.id in othersMe) stringResource(R.string.claim_is, p.name) else null) {
                         if (!helping && me != p.id && p.id !in scans) scans = scans + p.id
                         helping = false
+                        addMe = false
                         me = p.id
                     }
                 }
@@ -339,7 +362,10 @@ fun ClaimScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 48.dp)
-                        .selectable(selected = helping, role = Role.RadioButton) { helping = true },
+                        .selectable(selected = helping, role = Role.RadioButton) {
+                            helping = true
+                            addMe = false
+                        },
                 ) {
                     RadioButton(selected = helping, onClick = null, colors = RadioButtonDefaults.colors(selectedColor = colors.accent))
                     Text(stringResource(R.string.claim_helping), color = colors.text, style = Scan7Type.text15, modifier = Modifier.padding(start = Scan7Spacing.s))
@@ -390,7 +416,7 @@ fun ClaimScreen(
 }
 
 @Composable
-private fun ChoiceRow(p: Player, selected: Boolean, note: String?, onClick: () -> Unit) {
+private fun ChoiceRow(p: Player, selected: Boolean, note: String?, label: String = p.name, onClick: () -> Unit) {
     val colors = Scan7Theme.colors
     Row(
         horizontalArrangement = Arrangement.spacedBy(Scan7Spacing.s),
@@ -403,7 +429,7 @@ private fun ChoiceRow(p: Player, selected: Boolean, note: String?, onClick: () -
         RadioButton(selected = selected, onClick = null, colors = RadioButtonDefaults.colors(selectedColor = colors.accent))
         PlayerAvatar(p.avatar, 32.dp)
         Column(Modifier.weight(1f)) {
-            Text(p.name, color = colors.text, style = Scan7Type.text15, maxLines = 1)
+            Text(label, color = colors.text, style = Scan7Type.text15, maxLines = 1)
             note?.let { Text(it, color = colors.textMuted, style = Scan7Type.text12, maxLines = 1) }
         }
     }

@@ -30,6 +30,8 @@ data class ClientView(
     val avatarRejection: AvatarRejected? = null,
     /** Set when the host refused the join or removed this phone (status [ClientStatus.REJECTED]). */
     val joinRejection: JoinRejection? = null,
+    /** The host's "My profile" from the [Welcome] (`null` = none / not joined yet). */
+    val hostProfile: PlayerProfile? = null,
 )
 
 enum class ClientStatus { CONNECTING, JOINED, DISCONNECTED, REJECTED, LEFT }
@@ -53,6 +55,8 @@ class ClientSession(
     val deviceId: String,
     private val codec: WireCodec = WireCodec(),
     restored: ClientSessionState? = null,
+    /** This phone's "My profile", sent in every [Hello] (the host recognises the person by it). */
+    val profile: PlayerProfile? = null,
 ) {
     private val _view = MutableStateFlow(ClientView(pending = restored?.pending.orEmpty(), seq = restored?.lastSeq ?: 0))
     val view: StateFlow<ClientView> = _view.asStateFlow()
@@ -86,6 +90,12 @@ class ClientSession(
     fun claim(me: Long?, scans: List<Long>, helperName: String? = null, force: Boolean = false) {
         _view.update { it.copy(claimRejection = null) }
         send(Claim(me, scans, helperName, force))
+    }
+
+    /** "Add me to the game": the host seats this phone's [profile] as a new player and claims them (+ [scans]). */
+    fun addMe(scans: List<Long> = emptyList()) {
+        _view.update { it.copy(claimRejection = null) }
+        send(Claim(me = null, scans = scans, addMe = true))
     }
 
     /**
@@ -125,6 +135,8 @@ class ClientSession(
 
     fun clearAvatarRejection() = _view.update { it.copy(avatarRejection = null) }
 
+    fun clearClaimRejection() = _view.update { it.copy(claimRejection = null) }
+
     /** "Scan next" on this phone: its own open players only. */
     fun scanNext(after: Long? = null): Long? = _view.value.game?.let { ScanOrder.next(it, _view.value.roster, deviceId, after) }
 
@@ -148,7 +160,7 @@ class ClientSession(
         override fun onConnected() {
             if (transport !== link) return
             _view.update { it.copy(status = ClientStatus.CONNECTING) }
-            link.send(codec.encode(Hello(sessionId, token, deviceId, _view.value.game?.let { _view.value.seq })))
+            link.send(codec.encode(Hello(sessionId, token, deviceId, _view.value.game?.let { _view.value.seq }, profile)))
         }
 
         override fun onFrame(frame: ByteArray) {
@@ -159,7 +171,7 @@ class ClientSession(
                     if (msg.sessionId != sessionId) return
                     awaitingResync = false
                     adopt(msg.seq, msg.snapshot, ClientStatus.JOINED)
-                    _view.update { it.copy(roster = msg.roster) }
+                    _view.update { it.copy(roster = msg.roster, hostProfile = msg.hostProfile) }
                     _view.value.pending.forEach(::send)
                 }
                 is Snapshot -> {

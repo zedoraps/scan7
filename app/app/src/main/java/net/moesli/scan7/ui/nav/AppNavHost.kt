@@ -312,13 +312,16 @@ private fun GameOverRoute(gameId: Long, nav: EntryNav) {
     } else {
         null
     }
+    var saving by remember { mutableStateOf(false) }
     GameOverScreen(
         state = snap.toGameOverUi(solo),
         // A joined game: only the host starts the next one (this phone follows it).
         onNewGameSamePlayers = if (snap.isJoined) null else ({ nav.reset(Route.Home, Route.NewGame.samePlayers(snap.state)) }),
         onHome = { nav.reset(Route.Home) },
         onScoreboard = { nav.push(Route.Scoreboard(gameId)) },
+        onSavePlayers = if (snap.isJoined) ({ saving = true }) else null,
     )
+    if (saving) SavePlayersDialog(snap, onDone = { saving = false })
 }
 
 @Composable

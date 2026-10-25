@@ -29,6 +29,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import net.moesli.scan7.ui.share.MyProfileSheet
+import net.moesli.scan7.ui.share.SavePlayersDialogFor
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -196,6 +198,10 @@ fun HomeScreen(
     /** Multiplayer "Join a game"; `null` hides it (no radio in this build). */
     onJoin: (() -> Unit)? = null,
     onSamePlayers: (game: PastGameUi) -> Unit = {},
+    /** Home ⋮ → "My profile"; `null` hides it (no multiplayer in this build). */
+    onProfile: (() -> Unit)? = null,
+    /** A joined game's long-press "Save players to my list". */
+    onSavePlayers: (gameId: Long) -> Unit = {},
 ) {
     val colors = Scan7Theme.colors
     val dates = rememberHomeDateFormat()
@@ -218,7 +224,7 @@ fun HomeScreen(
         ) {
             Scan7Wordmark(fontSize = 32.sp, modifier = if (BuildConfig.DEBUG) Modifier.debugTaps(onDebug) else Modifier)
             Spacer(Modifier.weight(1f))
-            HomeMenuButton(version = state.version, onAbout = onAbout)
+            HomeMenuButton(version = state.version, onAbout = onAbout, onProfile = onProfile)
         }
         ContentWithBottomBar(
             bottomBar = {
@@ -284,6 +290,8 @@ fun HomeScreen(
                             onDelete = { pendingDelete = game.gameId },
                             // Only while enough of its players for that game are still stored (not deleted).
                             onSamePlayers = if (game.lineup.size >= maxOf(MIN_PLAYERS, game.kind.rules.minPlayers)) ({ onSamePlayers(game) }) else null,
+                            // A joined game: its players can go into this phone's list (they're hidden until then).
+                            onSavePlayers = if (game.joinedFrom != null) ({ onSavePlayers(game.gameId) }) else null,
                             modifier = Modifier.animateItem(),
                         )
                     }
@@ -421,9 +429,11 @@ private fun PastGameRow(
     onDelete: () -> Unit,
     modifier: Modifier = Modifier,
     onSamePlayers: (() -> Unit)? = null,
+    onSavePlayers: (() -> Unit)? = null,
 ) {
     val colors = Scan7Theme.colors
     var menu by remember { mutableStateOf(false) }
+    val savePlayersLabel = stringResource(R.string.save_players_action)
     val openLabel = stringResource(R.string.home_game_open_scoreboard)
     val deleteLabel = stringResource(R.string.home_game_delete)
     val samePlayersLabel = stringResource(R.string.home_game_same_players)
@@ -480,6 +490,7 @@ private fun PastGameRow(
                     // A long-press isn't discoverable with TalkBack: offer the menu's actions directly.
                     customActions = listOfNotNull(
                         onSamePlayers?.let { same -> CustomAccessibilityAction(samePlayersLabel) { same(); true } },
+                        onSavePlayers?.let { save -> CustomAccessibilityAction(savePlayersLabel) { save(); true } },
                         CustomAccessibilityAction(deleteLabel) { onDelete(); true },
                     )
                 },
@@ -493,6 +504,7 @@ private fun PastGameRow(
             onDelete = onDelete,
             samePlayersLabel = samePlayersLabel,
             onSamePlayers = onSamePlayers,
+            onSavePlayers = onSavePlayers,
         )
     }
 }
@@ -529,6 +541,7 @@ private fun GameMenu(
     onDelete: () -> Unit,
     samePlayersLabel: String = "",
     onSamePlayers: (() -> Unit)? = null,
+    onSavePlayers: (() -> Unit)? = null,
 ) {
     val colors = Scan7Theme.colors
     DropdownMenu(
@@ -550,6 +563,12 @@ private fun GameMenu(
             GameMenuItem(samePlayersLabel, colors.text, { PlayersIcon(it) }) {
                 onDismiss()
                 onSamePlayers()
+            }
+        }
+        if (onSavePlayers != null) {
+            GameMenuItem(stringResource(R.string.save_players_action), colors.text, { PlayersIcon(it) }) {
+                onDismiss()
+                onSavePlayers()
             }
         }
         GameMenuItem(stringResource(R.string.home_game_delete), colors.warning, { WarningIcon(it, size = 20.dp) }) {
@@ -667,6 +686,12 @@ fun HomeRoute(
     val pastFlow = remember(repository) { repository.pastGames.map { list -> list.map { it.toPastGameUi() } } }
     val past by pastFlow.collectAsStateWithLifecycle(initialValue = emptyList())
     val scope = rememberCoroutineScope()
+    // Home ⋮ → My profile (builds with multiplayer only: the profile is for joining games).
+    var editProfile by rememberSaveable { mutableStateOf(false) }
+    val profile by repository.myProfile.collectAsStateWithLifecycle(initialValue = null)
+    if (editProfile) MyProfileSheet(profile, onDismiss = { editProfile = false }, onSaved = { editProfile = false })
+    var savePlayersOf by rememberSaveable { mutableStateOf<Long?>(null) }
+    savePlayersOf?.let { id -> SavePlayersDialogFor(id, onDone = { savePlayersOf = null }) }
     HomeScreen(
         state = HomeUiState(
             resume = active?.toResumeUi(),
@@ -689,6 +714,8 @@ fun HomeRoute(
         onAbout = onAbout,
         onJoin = onJoin,
         onSamePlayers = onSamePlayers,
+        onProfile = if (onJoin != null) ({ editProfile = true }) else null,
+        onSavePlayers = { savePlayersOf = it },
         onDeleteGame = { id ->
             scope.launch {
                 runCatching {

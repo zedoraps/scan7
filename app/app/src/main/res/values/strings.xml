@@ -804,4 +804,24 @@
     <string name="save_players_title">Save players</string>
     <string name="save_players_none">All players are already in your list.</string>
     <string name="save_players_done">Players saved</string>
+    <!-- My profile + join matching (docs/dev/MULTI_DEVICE.md §4.4) -->
+    <string name="profile_title">My profile</string>
+    <string name="profile_intro_title">Who are you?</string>
+    <string name="profile_intro_body">Pick your name and avatar once. The other phones see them when you join, and the host recognises you next time.</string>
+    <string name="profile_set_up">Set up my profile</string>
+    <string name="profile_hint">Other phones see this name and avatar when you join their game.</string>
+    <string name="claim_add_me">Add me to the game</string>
+    <string name="claim_add_me_note">You join the running round as a new player</string>
+    <string name="claim_one_of_these">Or I\'m one of these</string>
+    <string name="claim_add_me_failed">You can\'t be added to this game right now (the table is full or the game is over). Pick who you are instead.</string>
+    <string name="claim_add_me_no_profile">Set up My profile first (Home ⋮ → My profile), then join again.</string>
+    <string name="share_player_added">%1$s joined the game</string>
+    <string name="join_mismatch_title">Can\'t join this game</string>
+    <string name="join_mismatch_app">This game was shared from %1$s. %2$s can\'t join it: open the game in the same app on both phones.</string>
+    <string name="join_mismatch_build">This game was shared from a different %3$s version (%1$s; this phone has the %2$s). Install the same version on both phones.</string>
+    <string name="join_mismatch_update_me">This game was shared from a newer %1$s. Update %1$s on this phone.</string>
+    <string name="join_mismatch_update_host">This game was shared from an older %1$s. Update %1$s on the host\'s phone.</string>
+    <string name="join_mismatch_ids">Shared from %1$s · this phone: %2$s</string>
+    <string name="join_build_test">test version</string>
+    <string name="join_build_store">store version</string>
 </resources>

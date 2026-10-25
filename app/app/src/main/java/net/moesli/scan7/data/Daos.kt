@@ -23,6 +23,10 @@ interface PlayerDao {
     @Query("SELECT * FROM players WHERE id = :id")
     suspend fun byId(id: Long): PlayerEntity?
 
+    /** The Players list once (not deleted, not a joined game's stand-in). */
+    @Query("SELECT * FROM players WHERE archived = 0 AND joinedOnly = 0 ORDER BY id")
+    suspend fun active(): List<PlayerEntity>
+
     @Query("SELECT avatarColor FROM players WHERE archived = 0 AND joinedOnly = 0")
     suspend fun activeColors(): List<String>
 
@@ -178,4 +182,14 @@ interface ShareDao {
 
     @Query("UPDATE players SET joinedOnly = 0 WHERE id IN (:ids)")
     suspend fun keepPlayers(ids: List<Long>)
+
+    /** Host: this phone's players a guest profile is (see [PlayerAliasEntity]). */
+    @Query("SELECT playerId FROM player_aliases WHERE profileId = :profileId")
+    suspend fun aliases(profileId: String): List<Long>
+
+    @Insert(onConflict = androidx.room.OnConflictStrategy.IGNORE)
+    suspend fun addAlias(alias: PlayerAliasEntity)
+
+    @Query("UPDATE games SET hostProfileId = :profileId WHERE id = :gameId")
+    suspend fun setHostProfile(gameId: Long, profileId: String?)
 }

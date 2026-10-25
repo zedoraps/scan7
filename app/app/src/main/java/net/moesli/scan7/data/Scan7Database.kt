@@ -7,7 +7,7 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 
 /** Room schema version (bump together with a migration; schemas are exported to app/schemas). */
-const val DB_SCHEMA_VERSION = 9
+const val DB_SCHEMA_VERSION = 10
 
 @Database(
     entities = [
@@ -20,6 +20,7 @@ const val DB_SCHEMA_VERSION = 9
         SettingEntity::class,
         ScoreAdjustmentEntity::class,
         ShareSessionEntity::class,
+        PlayerAliasEntity::class,
     ],
     version = DB_SCHEMA_VERSION,
     exportSchema = true,
@@ -40,6 +41,9 @@ const val DB_SCHEMA_VERSION = 9
         AutoMigration(from = 7, to = 8),
         // 9: "On a tie": games.onTie (default SHARED_WIN = how older games played; new games choose).
         AutoMigration(from = 8, to = 9),
+        // 10: multiplayer profiles: table player_aliases (host: guest profile ↔ player), games.hostProfileId
+        // + guestProfileId (null = not shared / unknown).
+        AutoMigration(from = 9, to = 10),
     ],
 )
 abstract class Scan7Database : RoomDatabase() {

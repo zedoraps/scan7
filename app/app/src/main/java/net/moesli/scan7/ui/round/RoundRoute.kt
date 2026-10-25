@@ -70,6 +70,7 @@ import net.moesli.scan7.share.LinkMode
 import net.moesli.scan7.share.ShareText
 import net.moesli.scan7.ui.share.ClaimScreen
 import net.moesli.scan7.ui.share.RefusalDialog
+import net.moesli.scan7.ui.share.SavePlayersDialog
 import net.moesli.scan7.ui.share.ShareSheet
 import net.moesli.scan7.ui.share.rememberRadioPermissionRequest
 import net.moesli.scan7.ui.text.uiText
@@ -471,6 +472,8 @@ fun RoundRoute(
     val flags = rememberSaveable(saver = RoundFlags.Saver) { RoundFlags(tableTurns = JoinedTableTurns[gameId]) }
     // Joined game: the player whose avatar this phone is changing ("Change avatar" in the sheet).
     var avatarPlayer by rememberSaveable { mutableStateOf<Long?>(null) }
+    // A joined game: "Save players to my list" from the round menu.
+    var savingPlayers by rememberSaveable { mutableStateOf(false) }
     val autoNextSetting by remember { repository.setting(AUTO_NEXT_SETTING_KEY) }.collectAsStateWithLifecycle(initialValue = null)
     val scope = rememberCoroutineScope()
     val controller = remember(gameId, navigator) { RoundController(repository, gameId, scope, navigator, flags, toast) }
@@ -681,6 +684,7 @@ fun RoundRoute(
                 onShare = if (guest == null && !snap.isJoined && canShare) ({ sheet.hideThen(controller::onShare) }) else null,
                 onWhoScan = if (guest != null) ({ sheet.hideThen({ flags.claimSheet = true }) }) else null,
                 onLeave = if (guest != null) ({ sheet.hideThen({ flags.confirmLeave = true }) }) else null,
+                onSavePlayers = if (snap.isJoined) ({ sheet.hideThen({ savingPlayers = true }) }) else null,
                 onAutoNext = controller::onAutoNext,
             )
         }
@@ -721,6 +725,7 @@ fun RoundRoute(
         ClaimScreen(
             guest = guest,
             onDone = { me, scans, helper, force -> shareRuntime.claim(me, scans, helper, force) },
+            onAddMe = { scans -> shareRuntime.addMe(scans) },
             onDismiss = { flags.claimSheet = false },
             onLeave = {
                 flags.claimSheet = false
@@ -728,6 +733,21 @@ fun RoundRoute(
             },
         )
     }
+    // "Add me to the game" refused (game over, table full, no profile): say so, then "Who are you?" again.
+    guest?.claimRejection?.problem?.let { problem ->
+        ShareText.claimProblem(problem)?.let { text ->
+            Scan7ConfirmDialog(
+                title = text.resolve(),
+                confirmLabel = stringResource(R.string.refusal_ok),
+                onConfirm = {
+                    shareRuntime.clearClaimRejection()
+                    flags.claimSheet = true
+                },
+                onCancel = { shareRuntime.clearClaimRejection() },
+            )
+        }
+    }
+    if (savingPlayers) SavePlayersDialog(snap, onDone = { savingPlayers = false })
     guest?.refusal?.let { refusal ->
         RefusalDialog(refusal, roundClosed = refusal.roundClosed, onDismiss = { shareRuntime.clearRefusal() })
     }

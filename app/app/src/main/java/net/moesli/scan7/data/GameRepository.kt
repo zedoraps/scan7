@@ -50,6 +50,10 @@ import net.moesli.scan7.multiplayer.SetTarget
 import net.moesli.scan7.multiplayer.SwapSeats
 import net.moesli.scan7.multiplayer.UndoBust
 import net.moesli.scan7.multiplayer.WireCard
+import net.moesli.scan7.multiplayer.HOST_DEVICE
+import net.moesli.scan7.multiplayer.HostSessionState
+import net.moesli.scan7.multiplayer.JoinMatch
+import net.moesli.scan7.multiplayer.PlayerProfile
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.random.Random
 
@@ -482,6 +486,56 @@ class GameRepository(
 
     suspend fun deleteShareSession(gameId: Long) = shareDao.delete(gameId)
 
+    // ---- My profile and aliases (docs/dev/MULTI_DEVICE.md §4.4) ------------------------------
+
+    /** This phone's "My profile" (`null` until set: asked on the first Join, Home ⋮ → My profile). */
+    val myProfile: Flow<PlayerProfile?> = settingsDao.observe(KEY_MY_PROFILE).map(PlayerProfile::fromJson).distinctUntilChanged()
+
+    suspend fun myProfile(): PlayerProfile? = PlayerProfile.fromJson(settingsDao.get(KEY_MY_PROFILE))
+
+    /**
+     * Saves "My profile" with [name] and [avatar]; the random profile id is made on the first save and
+     * then kept (the host recognises the person by it). Returns the stored profile.
+     */
+    suspend fun saveMyProfile(name: String, avatar: Avatar): PlayerProfile = db.withTransaction {
+        val clean = name.trim().take(MAX_NAME_LENGTH).trim()
+        require(clean.isNotEmpty()) { "Name is empty" }
+        val id = PlayerProfile.fromJson(settingsDao.get(KEY_MY_PROFILE))?.id ?: java.util.UUID.randomUUID().toString()
+        PlayerProfile(id, clean, avatar).cleaned().also { settingsDao.put(SettingEntity(KEY_MY_PROFILE, it.toJson())) }
+    }
+
+    /**
+     * What the first-join profile prompt starts with: the player this phone said it is when it last
+     * shared a game (the host's "You are" on the share sheet), if still stored; else `null`.
+     */
+    suspend fun suggestedProfile(): Player? {
+        val me = shareDao.all().filter { it.role == "HOST" }.firstNotNullOfOrNull { row ->
+            runCatching { HostSessionState.fromJson(row.stateJson) }.getOrNull()?.roster?.firstOrNull { it.deviceId == HOST_DEVICE }?.me
+        } ?: return null
+        return playerDao.byId(me)?.takeIf { !it.archived && !it.joinedOnly }?.toPlayer()
+    }
+
+    /** Host: the stored players guest profile [profileId] is (see [PlayerAliasEntity]). */
+    suspend fun aliases(profileId: String): Set<Long> = shareDao.aliases(profileId).toSet()
+
+    suspend fun addAlias(profileId: String, playerId: Long) = shareDao.addAlias(PlayerAliasEntity(profileId, playerId, clock()))
+
+    /**
+     * Host, "Add me to the game": the stored player for guest [profile] (not one of [exclude], the
+     * seated ones): aliased to it, else a stored player with its name (trimmed, ignoring case), else
+     * a new player with the profile's name and avatar (in this phone's Players list).
+     */
+    suspend fun playerForProfile(profile: PlayerProfile, exclude: Set<Long>): Player = db.withTransaction {
+        val usable = { p: PlayerEntity? -> p?.takeIf { !it.archived && !it.joinedOnly && it.id !in exclude } }
+        shareDao.aliases(profile.id).firstNotNullOfOrNull { usable(playerDao.byId(it)) }?.let { return@withTransaction it.toPlayer() }
+        playerDao.active().firstOrNull { usable(it) != null && JoinMatch.sameName(it.name, profile.name) }?.let { return@withTransaction it.toPlayer() }
+        val id = addPlayer(profile.name, profile.avatar)
+        checkNotNull(playerDao.byId(id)).toPlayer()
+    }
+
+    /** Records who hosted [gameId] (this phone's profile while it shares the game). */
+    suspend fun setHostProfile(gameId: Long, profileId: String?) = shareDao.setHostProfile(gameId, profileId)
+
     /** The joined copy of the shared game [uid] on this phone, if any. */
     suspend fun joinedGameId(uid: String): Long? = shareDao.joinedGame(uid)
 
@@ -521,10 +575,20 @@ class GameRepository(
      * first use ([localGameId] `null`), else updated in place. This phone's view choice and
      * adjustment row ids are kept. Returns the local game id.
      */
-    suspend fun saveJoinedGame(localGameId: Long?, uid: String, hostName: String, state: GameState): Long = db.withTransaction {
+    suspend fun saveJoinedGame(
+        localGameId: Long?,
+        uid: String,
+        hostName: String,
+        state: GameState,
+        /** "My profile" ids of the host and of this phone (`null` = unknown), kept for statistics later. */
+        hostProfileId: String? = null,
+        guestProfileId: String? = null,
+    ): Long = db.withTransaction {
         val existing = localGameId?.let { gameDao.load(it) }
         if (existing == null) {
-            val entity = state.toGameEntity().copy(id = 0, viewMode = null, joinedFrom = hostName, gameUid = uid)
+            val entity = state.toGameEntity().copy(
+                id = 0, viewMode = null, joinedFrom = hostName, gameUid = uid, hostProfileId = hostProfileId, guestProfileId = guestProfileId,
+            )
             val id = gameDao.insertGame(entity)
             val inserted = GameWithDetails(entity.copy(id = id), emptyList(), emptyList(), emptyList())
             persist(inserted, null, state.copy(id = id, viewMode = null, adjustments = state.adjustments.map { it.copy(id = 0) }))
@@ -542,7 +606,12 @@ class GameRepository(
                 }
             }
             persist(existing, old, state.copy(id = existing.game.id, viewMode = old.viewMode, adjustments = adjustments))
-            if (existing.game.joinedFrom != hostName) gameDao.updateGame(gameDao.load(existing.game.id)!!.game.copy(joinedFrom = hostName))
+            val stored = existing.game
+            val hostId = hostProfileId ?: stored.hostProfileId
+            val guestId = guestProfileId ?: stored.guestProfileId
+            if (stored.joinedFrom != hostName || stored.hostProfileId != hostId || stored.guestProfileId != guestId) {
+                gameDao.updateGame(gameDao.load(stored.id)!!.game.copy(joinedFrom = hostName, hostProfileId = hostId, guestProfileId = guestId))
+            }
             existing.game.id
         }
     }
@@ -562,7 +631,13 @@ class GameRepository(
     /** Writes what changed between [old] (as loaded in [details]; `null` = nothing stored yet) and [new]. */
     private suspend fun persist(details: GameWithDetails, old: GameState?, new: GameState) {
         val gameId = details.game.id
-        val game = new.toGameEntity().copy(id = gameId, joinedFrom = details.game.joinedFrom, gameUid = details.game.gameUid)
+        val game = new.toGameEntity().copy(
+            id = gameId,
+            joinedFrom = details.game.joinedFrom,
+            gameUid = details.game.gameUid,
+            hostProfileId = details.game.hostProfileId,
+            guestProfileId = details.game.guestProfileId,
+        )
         if (game != details.game) gameDao.updateGame(game)
         if (old == null || old.seats != new.seats || old.departed != new.departed || old.joinedRounds != new.joinedRounds) {
             // Players gone without a trace (joined and left in the same round) lose their row.
@@ -622,6 +697,7 @@ class GameRepository(
         const val KEY_SKYJO_PREVIEW = "debug_skyjo_preview"
         const val KEY_SCAN_DIRECTION = "scan_direction"
         const val KEY_DEVICE_ID = "multiplayer_device_id"
+        const val KEY_MY_PROFILE = "my_profile"
 
         fun parseScanDirection(value: String?): ScanDirection =
             value?.let { v -> ScanDirection.entries.firstOrNull { it.name == v } } ?: ScanDirection.CLOCKWISE

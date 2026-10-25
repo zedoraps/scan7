@@ -115,6 +115,8 @@ fun RoundMenuContent(
     /** Multiplayer guest: "Who do you scan?" and "Leave game"; `null` hides them. */
     onWhoScan: (() -> Unit)? = null,
     onLeave: (() -> Unit)? = null,
+    /** A joined game: "Save players to my list" (the players this phone doesn't have yet); `null` hides it. */
+    onSavePlayers: (() -> Unit)? = null,
     /** "Start next round automatically" switched (shown when [RoundMenuSettings.autoNext] is set). */
     onAutoNext: (Boolean) -> Unit = {},
 ) {
@@ -126,6 +128,7 @@ fun RoundMenuContent(
         if (onShare != null) MenuRow(stringResource(R.string.share_action), onShare, trailing = { BetaTag() }) { ShareIcon(colors.text) }
         if (onWhoScan != null) MenuRow(stringResource(R.string.menu_who_scan), onWhoScan) { PhoneIcon(colors.text, size = 20.dp) }
         MenuRow(stringResource(R.string.action_home), onHome) { HomeIcon(colors.text) }
+        if (onSavePlayers != null) MenuRow(stringResource(R.string.save_players_action), onSavePlayers) { PlayersIcon(colors.text) }
         if (onLeave != null) MenuRow(stringResource(R.string.menu_leave), onLeave) { LeaveIcon(colors.text) }
         if (onEndGame != null) {
             HorizontalDivider(color = colors.line, modifier = Modifier.padding(horizontal = Scan7Spacing.l, vertical = Scan7Spacing.xs))

@@ -4,6 +4,7 @@ import net.moesli.scan7.multiplayer.AvatarProblem
 import net.moesli.scan7.multiplayer.ClientStatus
 import net.moesli.scan7.multiplayer.DeviceInfo
 import net.moesli.scan7.multiplayer.DeviceLabel
+import net.moesli.scan7.multiplayer.nearby.JoinCompat
 import net.moesli.scan7.multiplayer.nearby.JoinLink
 import net.moesli.scan7.multiplayer.JoinRejection
 import net.moesli.scan7.multiplayer.RejectReason
@@ -61,5 +62,30 @@ class ShareTextTest {
         assertEquals("Im Spiel auf Philips Handy", joined.title.de)
         assertEquals(ShareNotice.Action.LEAVE, joined.action)
         assertEquals("Connecting to the game…", ShareText.notice(ShareState(guest = guest.copy(status = ClientStatus.CONNECTING)))!!.text.en)
+    }
+
+    @Test
+    fun joinMismatch_saysWhatDiffers() {
+        val dev = JoinCompat.Mismatch.OtherBuild("net.moesli.scan7.dev", "net.moesli.scan7", hostIsTest = true, ownIsTest = false, app = JoinCompat.AppFamily.SCAN7)
+        assertEquals(
+            "This game was shared from a different Scan7 version (test version; this phone has the store version). Install the same version on both phones.",
+            ShareText.joinMismatch(dev).en,
+        )
+        assertEquals(
+            "Dieses Spiel wurde aus einer anderen Scan7-Version geteilt (Testversion; dieses Handy hat die Store-Version). Installiere auf beiden Handys dieselbe Version.",
+            ShareText.joinMismatch(dev).de,
+        )
+        val scanjo = JoinCompat.Mismatch.OtherApp(JoinCompat.AppFamily.SCANJO, JoinCompat.AppFamily.SCAN7)
+        assertEquals("This game was shared from Scanjo. Scan7 can't join it: open the game in the same app on both phones.", ShareText.joinMismatch(scanjo).en)
+        assertEquals(
+            "This game was shared from a newer Scan7. Update Scan7 on this phone.",
+            ShareText.joinMismatch(JoinCompat.Mismatch.OtherProtocol(2, 1, JoinCompat.AppFamily.SCAN7)).en,
+        )
+        assertEquals(
+            "Dieses Spiel wurde aus einer älteren Scan7-Version geteilt. Aktualisiere Scan7 auf dem Handy des Hosts.",
+            ShareText.joinMismatch(JoinCompat.Mismatch.OtherProtocol(1, 2, JoinCompat.AppFamily.SCAN7)).de,
+        )
+        assertEquals("Anna spielt jetzt mit", net.moesli.scan7.ui.text.uiText(net.moesli.scan7.R.string.share_player_added, "Anna").de)
+        assertEquals(null, ShareText.claimProblem(net.moesli.scan7.multiplayer.ClaimProblem.UNKNOWN_PLAYER))
     }
 }

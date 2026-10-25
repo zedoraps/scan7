@@ -52,13 +52,20 @@ import net.moesli.scan7.ui.theme.Scan7Type
 
 /**
  * ⋮ in the Home header (same 48 dp button as the round screen's menu): an M3 [DropdownMenu]
- * restyled like the after-scan menu with the [version] as a muted first line, **About & licenses**
+ * restyled like the after-scan menu with the [version] as a muted first line, **My profile**
+ * ([onProfile], builds with multiplayer), **About & licenses**
  * ([onAbout]), **Theme** (opens [ThemeSheet]) and **Language** as an inline radio group (System default / English / Deutsch,
  * [AppLocales]; on API 33+ the same setting as Settings > Apps > Scan7 > Language). Inline radios
  * instead of a second menu: three short options, and M3 has no nested menus.
  */
 @Composable
-fun HomeMenuButton(version: String, onAbout: () -> Unit, modifier: Modifier = Modifier) {
+fun HomeMenuButton(
+    version: String,
+    onAbout: () -> Unit,
+    modifier: Modifier = Modifier,
+    /** "My profile" (multiplayer: who uses this phone); `null` hides it (no multiplayer in this build). */
+    onProfile: (() -> Unit)? = null,
+) {
     val colors = Scan7Theme.colors
     val context = LocalContext.current
     val activity = LocalActivity.current
@@ -86,6 +93,12 @@ fun HomeMenuButton(version: String, onAbout: () -> Unit, modifier: Modifier = Mo
                 maxLines = 1,
                 modifier = Modifier.padding(horizontal = Scan7Spacing.l, vertical = Scan7Spacing.s),
             )
+            if (onProfile != null) {
+                MenuLinkRow(stringResource(R.string.profile_title)) {
+                    expanded = false
+                    onProfile()
+                }
+            }
             MenuLinkRow(stringResource(R.string.about_title)) {
                 expanded = false
                 onAbout()

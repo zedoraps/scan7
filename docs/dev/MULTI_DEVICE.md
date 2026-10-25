@@ -35,6 +35,9 @@
 24. **When multiplayer ships, the `play` flavor becomes the default build** (`installPlayDebug`, …). The **`foss` flavor without Play services stays buildable.** This is done: the flavorless default is the Play build, and `-Pscan7.foss=true` (or `-Pscan7.flavors=true` with the `foss` flavor) builds without Play services.
 25. **A guest may bust any open player of the running round, also players it doesn't scan** (even ones another phone scans), decided 2026-10-19 and kept as built. The bust then counts as that phone's entry: only it (or the host) may undo or change it. Scores follow the same rule; the main flow stays "scan your own players" (rule 4).
 26. **A guest may change the avatar of its own player ("me") and of the players it scans** (decided 2026-10-25), from the player sheet ("Change avatar": the avatar editor without the name). Nobody else's, and never a name. A helper without a player changes only its scans. The host stores the new avatar on its player for good (like an edit on the host) and sends everyone a snapshot; the guest's joined copy follows. Avatars are not part of the game state, so this is a `set_avatar` message, not a game action, and it isn't queued while offline. Players the host edits on its own phone while sharing reach the guests the same way.
+27. **My profile** (decided 2026-10-25). Each phone has a profile: name + avatar + a random profile id (UUID, made on the first save, kept like the device id; `GameRepository.myProfile`, settings key `my_profile`). It is asked once before the first Join (prefilled from the player this phone said it was when it last shared a game, if any) and edited in Home ⋮ → **My profile**. It stays local until it is sent in `hello`.
+28. **Join matching and aliases** (decided 2026-10-25). The host matches a joining phone's profile (`JoinMatch`): (a) a seated player aliased to that profile id, else (b) the only seated player with the same name (trimmed, ignoring case; stored as an alias), becomes the phone's `me` at once (no "Who are you?" step; scanned by it unless another phone scans them). A player who already is another phone (or the host) is never matched. (c) Otherwise "This phone" offers **Add me to the game** (the host seats the profile in the running round as a new open player, also in the host's Players list with the guest's avatar, reusing a stored player aliased to it or with its name; the host sees a short snackbar "Dora joined the game") or **I'm one of these** (pick a seated player: claimed and stored as an alias for next time). Aliases live on the host (`player_aliases`, DB v10). Games record who hosted them (`games.hostProfileId`, on both sides) and, on a joined copy, the profile this phone joined with (`games.guestProfileId`), for cross-game statistics later. Extra players to scan (`scans`) work as before.
+29. **Version check on joining** (decided 2026-10-25, field test: Scan7 dev and the Play build never found each other, the guest only said "host not found"). The QR / join link carries the sharing app's id incl. build suffix (`a=`) and the protocol (`v=`); the Join screen checks them (`JoinCompat`) before any radio and says why it can't join: another app (Scan7 vs Scanjo, from the id or the scheme; the in-app scanner reads both schemes), another build of the same app ("store version" vs "test version", with both app ids), or another protocol (who must update). Codes without these fields (older ones) are tried as before.
 
 ### 0.2 Proposals (please confirm or change)
 - **P1. One screen for steps 3 and 4**, "Who are you? · Who do you scan?". "Me" is preselected as scanned. You can add extra players, e.g. a neighbour without a phone. "Just helping" asks for a name instead. A player another device already scans shows that device's badge. Claiming them anyway asks first ("Take over Cleo from Anna's phone?"), and then they move to you. The same goes for "I am Anna" when another phone already is Anna (e.g. a new phone).
@@ -85,7 +88,7 @@ Everything new uses existing components: `Scan7ConfirmDialog`, the M3 bottom she
 - **"Join a game"** goes under the pinned **Players · New game** row (since 2026-10-25 a full-width outlined button of the same height, with the BETA tag). It opens the join flow.
 - The Resume card of a shared game shows "Shared · 3 phones". On a guest it shows "Joined · Philip's phone" while the session lives.
 - In Past games, joined games show the tag **"Joined"**. Tapping one opens the read-only scoreboard, and they can be deleted like any other game.
-- **Save players (U17).** The joined game's scoreboard and its long-press menu get **"Save players to my list"**. A sheet lists the players this phone doesn't have yet (the existing player rows with avatars, all ticked), and **Save** adds them. If none are new, it says "All players are already in your list".
+- **Save players (U17).** "Save players to my list" sits on the joined game's scoreboard (header link), its Home long-press menu, the joined round menu and its Game over screen (2026-10-25: it was too hidden). A sheet lists the players this phone doesn't have yet (the existing player rows with avatars, all ticked), and **Save** adds them. If none are new, it says "All players are already in your list".
 
 **Join flow (guest, new)**
 1. **QR scanner.** It uses the existing camera chrome (back arrow, title "Scan the QR on the host's phone", no shutter). ZXing core (Apache-2.0, pure Java) decodes the CameraX frames. A `scan7://join?...` deep link also works from the system camera.
@@ -173,12 +176,14 @@ There are no merges and no CRDT. The order of arrival at the host decides, and t
 - The limit is 10 guest phones (`MAX_GUEST_DEVICES`) plus the host, 11 in all. Helpers count too. The 11th guest gets `SESSION_FULL`, while a known phone rejoining is always let in.
 
 ### 4.4 Identity
+- **My profile** (rule 27): `PlayerProfile{id, name, avatar}`, sent in `hello.profile` (guest) and `welcome.hostProfile` (host). The host keeps the guests' profiles in memory per device (every hello sends it again) and its aliases in `player_aliases(profileId, playerId)` through `HostDirectory` (`ShareRuntime`: the repository; tests: `InMemoryDirectory`). Matching runs in `onHello` only for a phone without a claim (no helper name, no `me`); `claim{me}` with a profile stores an alias; `claim{addMe}` seats the profile (`ChangeLineup`, dry run first: `CANNOT_ADD` leaves nothing stored) and claims it.
 - **`deviceId`** is a random UUID per install (`GameRepository.deviceId()`, settings table). It recognises a returning phone on a new transport endpoint, and the old link is dropped. It is never shown; phones are named after people (rule 17).
 - **Player ids** in the protocol are the **host's** Room ids, valid inside the session. The snapshot and `ChangeLineup` carry `PlayerDto{id, name, avatar}`. A guest keeps a map from host ids to local ids (`mapPlayerIds` on states and actions).
 - **Shared game id:** `sessionId:hostGameId` (`games.gameUid` on the guest's copy). A rejoin updates the same copy; "Same players, new game" makes a new copy.
 - **Adjustment ids.** The host's database assigns them, and the event carries that id (`AdjustTotal.id`, `RestoreAdjustment.id`), so "remove adjustment" addresses the same adjustment on every phone. The guest's copy keeps its own row ids and matches adjustments by content. No extra column was needed.
 
-### 4.5 Offline-first and persistence (built: DB v6)
+### 4.5 Offline-first and persistence (built: DB v6; profiles DB v10)
+- **DB v10** (AutoMigration 9 to 10, `MigrationTest.v9ToV10_…`): table `player_aliases(profileId, playerId → players ON DELETE CASCADE, createdAt)`, `games.hostProfileId`, `games.guestProfileId` (rule 28). Tests: `ProfileMatchTest` (matching, add me, wire), `ProfileRepositoryTest`, `JoinCompatTest`, TPS `profileWithAMatchingName_…`, `addMe_…`.
 - **DB v6** (AutoMigration 5 to 6, schema `app/schemas/…/6.json`, `MigrationTest.v5ToV6_…` in androidTest) adds:
   - `games.joinedFrom` (the host's name; `null` means this phone's game) and `games.gameUid`;
   - `players.joinedOnly` (hidden guest stand-ins);
@@ -213,10 +218,11 @@ The transport sends one BYTES payload per message: `[format byte][body]`. Format
 ### 5.2 Messages
 ```
 guest → host                                  host → guest
-hello{sessionId, token, deviceId, lastSeq?}   welcome{sessionId, seq, snapshot, roster}
+hello{sessionId, token, deviceId, lastSeq?,    welcome{sessionId, seq, snapshot, roster, hostProfile?}
+      profile?}
                                    [frozen]   hello_rejected{reason, hostProtocol}   [frozen]
 intent{intentId, baseSeq, action}             event{seq, at, action, intentId?, by?}
-claim{me?, scans[], helperName?, force}       intent_ack{intentId, seq}          (duplicate)
+claim{me?, scans[], helperName?, force, addMe} intent_ack{intentId, seq}         (duplicate)
 resync{lastSeq}                               intent_rejected{intentId, reason, detail?, author?}
 leave{}                                       snapshot{seq, snapshot}
 set_avatar{playerId, avatar}                  roster{devices[]}
@@ -224,7 +230,7 @@ set_avatar{playerId, avatar}                  roster{devices[]}
                                               avatar_rejected{playerId, problem}
 snapshot = {game: GameDto, players: [PlayerDto], authors: [{round, playerId, deviceId}]}
 ```
-`reason`: join `VERSION_MISMATCH | BAD_TOKEN | WRONG_SESSION | SESSION_FULL | REMOVED`, intent `STALE | NOT_ALLOWED | INVALID`; claim `problem`: `HELPER_NAME_MISSING | UNKNOWN_PLAYER`; avatar `problem`: `NOT_ALLOWED | UNKNOWN_PLAYER` (also when the host couldn't store it). An accepted `set_avatar` is answered by a `snapshot` to everyone (same seq).
+`reason`: join `VERSION_MISMATCH | BAD_TOKEN | WRONG_SESSION | SESSION_FULL | REMOVED`, intent `STALE | NOT_ALLOWED | INVALID`; claim `problem`: `HELPER_NAME_MISSING | UNKNOWN_PLAYER | NO_PROFILE | CANNOT_ADD` (the last two: "Add me to the game"); avatar `problem`: `NOT_ALLOWED | UNKNOWN_PLAYER` (also when the host couldn't store it). An accepted `set_avatar` is answered by a `snapshot` to everyone (same seq).
 
 ### 5.3 Wire DTOs
 The domain classes (`GameState`, `PlayerResult`, …) are **not** annotated. The protocol has its own DTOs (`GameDto`, `RoundDto`, `ResultDto`, `WireCard{label, ignored}`). Card labels are the stable detector labels (`ml/config/cards.yaml`), so refactoring the domain can't silently change the wire format.
@@ -233,7 +239,9 @@ The domain classes (`GameState`, `PlayerResult`, …) are **not** annotated. The
 - `PROTOCOL_VERSION = 1`. Peers need the **same major version**. Adding an optional field with a default needs no bump, because old peers ignore unknown keys. Anything else bumps the version.
 - The codec reads `v` **before** decoding the message and refuses non-frozen messages of another version (`UnsupportedVersion`).
 - **Frozen forever:** the frame layout, `hello`, `hello_rejected`, and the `JoinRejection` values. An outdated phone can therefore always be told "Update Scan7 on this phone (host uses protocol 2)".
-- The QR carries `v` as well, so the joiner can warn before connecting.
+- The QR carries `v` and the app id `a` as well, so the joiner says at once that it can't join (`JoinCompat`, rule 29).
+
+**Design note: compatibility across app versions once multiplayer ships** (not built yet; until then the protocol changes freely). `hello` and `welcome` carry `protocol` (the newest version the phone speaks) and `minProtocol` (the oldest it still speaks); both phones use the highest version in both ranges, and the session encodes every frame with it. New wire fields are additive with defaults (old peers ignore them, `ignoreUnknownKeys`), so most changes need no bump; a bump comes only with a change an older peer can't read, and the newer side keeps the older encoder until `minProtocol` moves past it. With no common version, `hello_rejected{VERSION_MISMATCH, hostProtocol, hostMinProtocol}` (frozen) tells the guest which phone is too old ("Update Scan7 on this phone" / "on the host's phone"); the QR's `v` does the same before connecting. Build ids (`a`) stay a hard check: different app ids never find each other over Nearby.
 
 ---
 
@@ -255,7 +263,7 @@ The domain classes (`GameState`, `PlayerResult`, …) are **not** annotated. The
 - Disconnects: Nearby's `onDisconnected` becomes the transport's `onPeerDisconnected`. The guest reconnects with exponential backoff (1, 2, 4 … 30 s). The host sends `hello_rejected` and waits about 300 ms before `disconnectFromEndpoint`, so the frame is not lost.
 
 ### 6.2 QR content
-`scan7://join?v=1&s=<sessionId>&t=<token, 128-bit base64url>` (`JoinLink`), shown with ZXing core. The short code on the share sheet is the first 6 characters of the session id. It is a fallback for a broken camera and goes with a "Nearby games" list. Joining by short code asks the host "Let Anna's phone join?" because the token is missing.
+`scan7://join?v=1&a=<applicationId>&s=<sessionId>&t=<token, 128-bit base64url>` (`JoinLink`; `v` and `a` may be missing in older codes: unknown, still tried; a session is `s` + `t`, `JoinLink.sameSession`), shown with ZXing core. The short code on the share sheet is the first 6 characters of the session id. It is a fallback for a broken camera and goes with a "Nearby games" list. Joining by short code asks the host "Let Anna's phone join?" because the token is missing.
 
 ### 6.3 Permissions (requested only on Share or Join, with a one-line rationale)
 | API level | Runtime permissions Nearby needs | Manifest |

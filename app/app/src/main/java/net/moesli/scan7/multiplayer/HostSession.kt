@@ -47,6 +47,13 @@ class HostSession(
      * throws = refused, nothing changes). `null` = in memory only.
      */
     private val playerStore: ((Player) -> Unit)? = null,
+    /**
+     * Who is who across games (aliases, the Players list): matches joining guests by their profile and
+     * finds / stores the player of an "Add me to the game". The app: the host's database.
+     */
+    private val directory: HostDirectory = InMemoryDirectory(players),
+    /** The host's own "My profile" (sent in [Welcome]; `null` = none). */
+    private val hostProfile: PlayerProfile? = null,
 ) : HostTransport.Listener {
     /** The authoritative game. */
     var state: GameState = initial
@@ -81,6 +88,9 @@ class HostSession(
             }
         }
     }
+
+    /** Profile each guest phone sent in its latest [Hello] (by device id; in memory: every hello sends it again). */
+    private val profiles = mutableMapOf<String, PlayerProfile>()
 
     /** Linked transport peers → device id from [Hello]. */
     private val links = mutableMapOf<PeerId, String>()
@@ -267,8 +277,32 @@ class HostSession(
         }
         links[peer] = hello.deviceId
         devices[hello.deviceId] = devices[hello.deviceId]?.copy(connected = true) ?: DeviceInfo(hello.deviceId)
-        send(peer, Welcome(sessionId, seq, snapshot(), roster))
+        val profile = hello.profile?.cleaned()?.takeIf { it.id.isNotBlank() && it.name.isNotEmpty() }
+        if (profile == null) profiles.remove(hello.deviceId) else profiles[hello.deviceId] = profile
+        // A phone that hasn't said who it is yet: its profile may already tell (no "Who are you?" step).
+        val d = devices.getValue(hello.deviceId)
+        if (profile != null && d.me == null && d.helperName == null) autoClaim(hello.deviceId, profile)
+        send(peer, Welcome(sessionId, seq, snapshot(), roster, hostProfile))
         broadcast(Roster(roster), except = peer)
+    }
+
+    /**
+     * [JoinMatch] for a joining phone: a seated player aliased to its profile, else the only one with
+     * its name, becomes its `me` (and is scanned by it unless another phone scans them). A name match
+     * is stored as an alias. Nothing is broadcast here: the Welcome / Roster after it carry the claim.
+     */
+    private fun autoClaim(device: String, profile: PlayerProfile) {
+        val takenAsMe = devices.values.filter { it.deviceId != device }.mapNotNull { it.me }.toSet()
+        val seated = state.playerIds.mapNotNull { players[it] }
+        val result = JoinMatch.match(profile, seated, directory.aliases(profile.id), takenAsMe)
+        val me = result.playerId ?: return
+        val scannedElsewhere = devices.values.any { it.deviceId != device && me in it.scans }
+        if (result is JoinMatch.Result.SameName) rememberAlias(profile.id, me)
+        applyClaim(device, me, if (scannedElsewhere) emptyList() else listOf(me), helperName = null, notify = false)
+    }
+
+    private fun rememberAlias(profileId: String, playerId: Long) {
+        runCatching { directory.addAlias(profileId, playerId) }
     }
 
     private fun reject(peer: PeerId, reason: JoinRejection) {
@@ -278,6 +312,7 @@ class HostSession(
     }
 
     private fun onClaim(peer: PeerId, device: String, claim: Claim) {
+        if (claim.addMe && claim.me == null) return onAddMe(peer, device, claim)
         val ids = state.playerIds.toSet()
         val helperName = claim.helperName?.trim()?.take(MAX_HELPER_NAME)?.takeIf { it.isNotEmpty() }
         val problem = when {
@@ -291,11 +326,41 @@ class HostSession(
         val conflicts = others.filter { claim.me != null && it.me == claim.me }.map { ClaimConflict(claim.me!!, it.deviceId, isMe = true) } +
             scans.mapNotNull { p -> others.firstOrNull { p in it.scans }?.let { ClaimConflict(p, it.deviceId) } }
         if (conflicts.isNotEmpty() && !claim.force) return send(peer, ClaimRejected(conflicts))
+        // "I'm one of these": next time this profile is recognised (aliases live on the host).
+        if (claim.me != null) profiles[device]?.let { rememberAlias(it.id, claim.me) }
         applyClaim(device, claim.me, scans, if (claim.me == null) helperName else null)
     }
 
+    /**
+     * "Add me to the game": the phone's profile joins the running round as a new player (stored in the
+     * host's Players list, or the stored player aliased to it / with its name), as an ordinary
+     * [ChangeLineup] event, and becomes the phone's `me`. [onPlayerAdded] tells the host's UI.
+     */
+    private fun onAddMe(peer: PeerId, device: String, claim: Claim) {
+        val profile = profiles[device] ?: return send(peer, ClaimRejected(problem = ClaimProblem.NO_PROFILE))
+        val now = clock()
+        // Dry run first: a full table or a finished game must not leave a stored player behind.
+        val fits = runCatching { state.addPlayer(Long.MIN_VALUE, now) }.isSuccess
+        val player = if (!fits) null else runCatching { directory.playerFor(profile, exclude = state.playerIds.toSet()) }.getOrNull()
+        val added = player != null && runCatching {
+            players[player.id] = player
+            perform(ChangeLineup.of(state.addPlayer(player.id, now).seats, listOf(player)))
+        }.isSuccess
+        if (player == null || !added) return send(peer, ClaimRejected(problem = ClaimProblem.CANNOT_ADD))
+        rememberAlias(profile.id, player.id)
+        val ids = state.playerIds.toSet()
+        val others = devices.values.filter { it.deviceId != device }
+        // Extra players another phone scans stay with it (no taking over in the same step).
+        val scans = (listOf(player.id) + claim.scans.filter { p -> p in ids && others.none { p in it.scans } }).distinct()
+        applyClaim(device, player.id, scans, helperName = null)
+        onPlayerAdded(player)
+    }
+
+    /** "Add me to the game" seated this [Player] (the host's UI shows a short note). */
+    var onPlayerAdded: (Player) -> Unit = {}
+
     /** Sets [device]'s claim; other phones lose the players it takes (and their `me` if it's the same person). */
-    private fun applyClaim(device: String, me: Long?, scans: List<Long>, helperName: String?) {
+    private fun applyClaim(device: String, me: Long?, scans: List<Long>, helperName: String?, notify: Boolean = true) {
         devices.replaceAll { id, d ->
             if (id == device) {
                 d.copy(me = me, scans = scans, helperName = helperName)
@@ -303,7 +368,7 @@ class HostSession(
                 d.copy(me = d.me.takeIf { it == null || it != me }, scans = d.scans - scans.toSet())
             }
         }
-        broadcast(Roster(roster))
+        if (notify) broadcast(Roster(roster))
     }
 
     /** A guest's "Change avatar" ([GuestRules.avatarRefusal]): stored, then everyone gets a snapshot. */

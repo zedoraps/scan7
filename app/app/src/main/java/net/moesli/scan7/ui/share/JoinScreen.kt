@@ -44,7 +44,12 @@ import com.google.zxing.qrcode.QRCodeReader
 import net.moesli.scan7.R
 import net.moesli.scan7.camera.rememberCameraPermission
 import net.moesli.scan7.data.AppGraph
+import net.moesli.scan7.multiplayer.PlayerProfile
+import net.moesli.scan7.multiplayer.nearby.JoinCompat
 import net.moesli.scan7.multiplayer.nearby.JoinLink
+import kotlinx.coroutines.flow.map
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import net.moesli.scan7.share.RadioRole
 import net.moesli.scan7.share.LinkMode
 import net.moesli.scan7.share.ShareText
@@ -73,12 +78,25 @@ fun JoinRoute(initialLink: String?, onBack: () -> Unit, onJoined: (Long) -> Unit
     var link by rememberSaveable { mutableStateOf(initialLink) }
     var notAGame by remember { mutableStateOf(false) }
     val parsed = link?.let(JoinLink::parse)
-    LaunchedEffect(parsed) {
-        if (parsed == null) return@LaunchedEffect
+    // Another app or build shared it (their radios never find each other): say so before searching.
+    val mismatch = parsed?.let { JoinCompat.check(it, context.packageName) }
+    // "My profile" is asked once, before the first join (the host recognises the person by it).
+    val repository = remember { AppGraph.repository(context) }
+    val profileState by remember { repository.myProfile.map { ProfileLoaded(it) } }.collectAsStateWithLifecycle(initialValue = null)
+    val needsProfile = profileState?.let { it.profile == null } ?: false
+    val ready = profileState?.profile != null && mismatch == null
+    LaunchedEffect(parsed, ready) {
+        if (parsed == null || !ready) return@LaunchedEffect
         if (runtime.radioAvailable) permissions.run(RadioRole.GUEST, onCancel = onBack) { runtime.join(parsed, LinkMode.RADIO) } else runtime.join(parsed, LinkMode.IN_PROCESS)
     }
-    val guest = share.guest?.takeIf { parsed != null && it.link == parsed }
+    val guest = share.guest?.takeIf { parsed != null && it.link.sameSession(parsed) }
     LaunchedEffect(guest?.localGameId) { guest?.localGameId?.let(onJoined) }
+    var editProfile by rememberSaveable { mutableStateOf(true) }
+    var suggestion by remember { mutableStateOf<net.moesli.scan7.game.Player?>(null) }
+    LaunchedEffect(needsProfile) { if (needsProfile) suggestion = repository.suggestedProfile() }
+    if (needsProfile && mismatch == null && editProfile) {
+        MyProfileSheet(profile = null, suggestion = suggestion, onDismiss = { editProfile = false })
+    }
 
     val colors = Scan7Theme.colors
     Column(
@@ -90,6 +108,20 @@ fun JoinRoute(initialLink: String?, onBack: () -> Unit, onJoined: (Long) -> Unit
     ) {
         ScreenHeader(stringResource(R.string.join_title), onBack, trailing = { BetaTag() }, modifier = Modifier.headerInsets())
         when {
+            mismatch != null -> {
+                Text(stringResource(R.string.join_mismatch_title), color = colors.text, style = Scan7Type.headline16, modifier = Modifier.semantics { heading() })
+                Text(ShareText.joinMismatch(mismatch).resolve(), color = colors.text, style = Scan7Type.text15)
+                parsed.appId?.let { hostId ->
+                    Text(stringResource(R.string.join_mismatch_ids, hostId, context.packageName), color = colors.textMuted, style = Scan7Type.text12)
+                }
+                PrimaryButton(stringResource(R.string.action_back), onBack, Modifier.fillMaxWidth())
+            }
+            needsProfile -> {
+                Text(stringResource(R.string.profile_intro_title), color = colors.text, style = Scan7Type.headline16, modifier = Modifier.semantics { heading() })
+                Text(stringResource(R.string.profile_intro_body), color = colors.textMuted, style = Scan7Type.text15)
+                PrimaryButton(stringResource(R.string.profile_set_up), { editProfile = true }, Modifier.fillMaxWidth())
+            }
+            profileState == null -> Unit
             guest?.joinRejection != null -> {
                 Text(ShareText.joinRejection(guest.joinRejection).resolve(), color = colors.text, style = Scan7Type.text15)
                 PrimaryButton(stringResource(R.string.action_back), onBack, Modifier.fillMaxWidth())
@@ -184,3 +216,6 @@ private class QrAnalyzer(private val onText: (String) -> Unit) : ImageAnalysis.A
         }
     }
 }
+
+/** The stored profile once read (`null` profile = none yet), so "not loaded" isn't taken for "no profile". */
+private data class ProfileLoaded(val profile: PlayerProfile?)

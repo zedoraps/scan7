@@ -34,6 +34,8 @@ import net.moesli.scan7.multiplayer.GuestRules
 import net.moesli.scan7.multiplayer.HOST_DEVICE
 import net.moesli.scan7.multiplayer.HostSession
 import net.moesli.scan7.multiplayer.HostSessionState
+import net.moesli.scan7.multiplayer.HostDirectory
+import net.moesli.scan7.multiplayer.PlayerProfile
 import net.moesli.scan7.multiplayer.HostTransport
 import net.moesli.scan7.multiplayer.IntentRejected
 import net.moesli.scan7.multiplayer.JoinRejection
@@ -66,7 +68,12 @@ data class HostInfo(
     val transport: TransportStatus? = null,
     /** Radio counters for the technical details. */
     val radioStats: LinkStats? = null,
+    /** The last player a guest's "Add me to the game" seated (the host's round screen says so once per [PlayerAdded.count]). */
+    val added: PlayerAdded? = null,
 )
+
+/** "Anna joined the game" on the host: [count] goes up with every added player (one note each). */
+data class PlayerAdded(val name: String, val count: Int)
 
 /** What this phone joined. Player ids here are **local** (the joined copy in this phone's database). */
 data class GuestInfo(
@@ -105,6 +112,8 @@ data class GuestInfo(
     val avatarPlayers: Set<Long> = emptySet(),
     /** The host refused the last "Change avatar" (until [ShareRuntime.clearAvatarRefusal]). */
     val avatarRefusal: AvatarProblem? = null,
+    /** "My profile" this phone joined with (`null` = none): the claim screen offers "Add me to the game". */
+    val profile: PlayerProfile? = null,
 )
 
 /**
@@ -163,6 +172,8 @@ class ShareRuntime(
     private inner class Hosting(val gameId: Long, val link: JoinLink, val mode: LinkMode, val session: HostSession) {
         var transportStatus: TransportStatus? = null
         var radioStats: LinkStats? = null
+        var added: PlayerAdded? = null
+        var profileId: String? = null
         val jobs = mutableListOf<Job>()
     }
 
@@ -195,7 +206,9 @@ class ShareRuntime(
             val game = repository.loadGame(gameId) ?: return@launch
             val players = repository.observeGame(gameId).first()?.everyone.orEmpty()
             val saved = repository.shareSession(gameId)?.takeIf { it.role == ROLE_HOST }
-            val link = saved?.let { JoinLink(it.sessionId, it.token) } ?: JoinLink.create()
+            // The code carries this app's id (incl. build suffix), so a joiner of another build says so at once.
+            val link = saved?.let { JoinLink(it.sessionId, it.token, appId = context.packageName) } ?: JoinLink.create(appId = context.packageName)
+            val profile = repository.myProfile()
             val restored = saved?.let { runCatching { HostSessionState.fromJson(it.stateJson) }.getOrNull() }
             val radioLink = if (mode == LinkMode.RADIO) radio.host(context, link, scheduler) ?: return@launch else null
             val transport: HostTransport = radioLink?.transport ?: network().host
@@ -213,10 +226,16 @@ class ShareRuntime(
                 store = { _, action, now, _ -> runBlocking { repository.applyLocal(hosting?.gameId ?: gameId, { action }, now) } },
                 // A guest's "Change avatar": the host's player keeps it (like an edit on this phone).
                 playerStore = { p -> runBlocking { repository.updatePlayer(p.id, p.name, p.avatar) } },
+                // Guests' profiles: aliases and "Add me to the game" use this phone's player list.
+                directory = repositoryDirectory(),
+                hostProfile = profile,
             )
             h = Hosting(gameId, link, mode, session)
+            h.profileId = profile?.id
             hosting = h
             session.onChange = { hostChanged(h) }
+            session.onPlayerAdded = { p -> playerAdded(p) }
+            profile?.let { repository.setHostProfile(gameId, it.id) }
             repository.route(gameId) { build -> withContext(dispatcher) { session.perform(build(session.state)) } }
             // Players edited on this phone while sharing (name, avatar) reach the guests too.
             h.jobs += scope.launch { repository.players.collect(session::updatePlayers) }
@@ -245,9 +264,12 @@ class ShareRuntime(
             val moved = Hosting(gameId, h.link, h.mode, h.session).also {
                 it.transportStatus = h.transportStatus
                 it.radioStats = h.radioStats
+                it.profileId = h.profileId
                 it.jobs += h.jobs
             }
             hosting = moved
+            h.profileId?.let { repository.setHostProfile(gameId, it) }
+            h.session.onPlayerAdded = { p -> playerAdded(p) }
             h.session.newGame(game, players)
             repository.route(gameId) { build -> withContext(dispatcher) { h.session.perform(build(h.session.state)) } }
             h.session.onChange = { hostChanged(moved) }
@@ -304,6 +326,13 @@ class ShareRuntime(
         publish()
     }
 
+    /** A guest's "Add me to the game" seated [p]: the host's round screen says so once. */
+    private fun playerAdded(p: Player) {
+        val h = hosting ?: return
+        h.added = PlayerAdded(p.name, (h.added?.count ?: 0) + 1)
+        publish()
+    }
+
     private fun updateHostFilter(h: Hosting) {
         repository.setScanFilter(h.gameId, ScanOrder.playersOf(h.session.state, h.session.roster, HOST_DEVICE))
     }
@@ -325,7 +354,7 @@ class ShareRuntime(
     fun join(link: JoinLink, mode: LinkMode) {
         scope.launch {
             val current = joined
-            if (current?.link == link && current.mode == mode) {
+            if (current != null && current.link.sameSession(link) && current.mode == mode) {
                 when (current.session.view.value.status) {
                     ClientStatus.JOINED -> return@launch
                     // "Join again" (same code) while not connected: a fresh radio link for the same
@@ -346,7 +375,7 @@ class ShareRuntime(
             val deviceId = repository.deviceId().let { if (mode == LinkMode.IN_PROCESS) "demo-$it" else it }
             val saved = repository.shareSessions().firstOrNull { it.role == ROLE_GUEST && it.sessionId == link.sessionId }
             val savedState = saved?.let { runCatching { json.decodeFromString(GuestSaved.serializer(), it.stateJson) }.getOrNull() }
-            val session = ClientSession(link.sessionId, link.token, deviceId, restored = savedState?.client)
+            val session = ClientSession(link.sessionId, link.token, deviceId, restored = savedState?.client, profile = repository.myProfile())
             val j = Joined(link, mode, deviceId, session)
             savedState?.let {
                 j.hostToLocal = it.hostToLocal
@@ -414,6 +443,13 @@ class ShareRuntime(
         j.session.claim(me?.let(localToHost::get), scans.mapNotNull(localToHost::get), helperName, force)
     }
 
+    /** "Add me to the game" (+ extra players to scan, local ids): the host seats this phone's profile. */
+    fun addMe(scans: List<Long>) = scope.launch {
+        val j = joined ?: return@launch
+        val localToHost = j.hostToLocal.entries.associate { (h, l) -> l to h }
+        j.session.addMe(scans.mapNotNull(localToHost::get))
+    }
+
     fun clearRefusal() = scope.launch { joined?.session?.clearRejections() }
 
     /** Guest "Change avatar" for the local player [localId] (the joined copy updates with the host's snapshot). */
@@ -425,6 +461,8 @@ class ShareRuntime(
     }
 
     fun clearAvatarRefusal() = scope.launch { joined?.session?.clearAvatarRejection() }
+
+    fun clearClaimRejection() = scope.launch { joined?.session?.clearClaimRejection() }
 
     /**
      * The Join screen's Try again / back from the settings: a fresh radio link for the joined session
@@ -477,7 +515,7 @@ class ShareRuntime(
         val hostLabel = v.roster.firstOrNull { it.deviceId == HOST_DEVICE }?.label(v.players)
         val hostName = (hostLabel as? DeviceLabel.OfPlayer)?.name.orEmpty()
         val local = game.mapPlayerIds { map.getValue(it) }.copy(scanOnly = null)
-        val id = runCatching { repository.saveJoinedGame(existing, uid, hostName, local) }
+        val id = runCatching { repository.saveJoinedGame(existing, uid, hostName, local, v.hostProfile?.id, j.session.profile?.id) }
             .onFailure { Log.w(TAG, "mirror failed", it) }
             .getOrNull() ?: return
         if (j.localGameId != id) {
@@ -543,7 +581,17 @@ class ShareRuntime(
             scannedBy = guests.flatMap { d -> d.scans.map { it to d } }.toMap(),
             transport = h.transportStatus,
             radioStats = h.radioStats,
+            added = h.added,
         )
+    }
+
+    /** The host's [HostDirectory] on this phone's database (runs on the session thread, like the store). */
+    private fun repositoryDirectory() = object : HostDirectory {
+        override fun aliases(profileId: String): Set<Long> = runBlocking { repository.aliases(profileId) }
+
+        override fun addAlias(profileId: String, playerId: Long) = runBlocking { repository.addAlias(profileId, playerId) }
+
+        override fun playerFor(profile: PlayerProfile, exclude: Set<Long>): Player = runBlocking { repository.playerForProfile(profile, exclude) }
     }
 
     private fun guestInfo(j: Joined): GuestInfo {
@@ -584,6 +632,7 @@ class ShareRuntime(
             transport = j.transportStatus,
             labels = labels,
             radioStats = j.radioStats,
+            profile = j.session.profile,
         )
     }
 

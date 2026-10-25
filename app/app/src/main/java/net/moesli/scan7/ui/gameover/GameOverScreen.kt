@@ -109,6 +109,8 @@ fun GameOverScreen(
     onHome: () -> Unit,
     onScoreboard: () -> Unit,
     modifier: Modifier = Modifier,
+    /** A joined game: "Save players to my list" (U17) above Home; `null` hides it. */
+    onSavePlayers: (() -> Unit)? = null,
 ) {
     val colors = Scan7Theme.colors
     Column(
@@ -138,7 +140,12 @@ fun GameOverScreen(
                         SecondaryButton(stringResource(R.string.gameover_home), onHome, Modifier.width(88.dp), textStyle = Scan7Type.button.copy(fontSize = 13.sp))
                         NewGameButton(onNewGameSamePlayers, Modifier.weight(1f))
                     } else {
-                        SecondaryButton(stringResource(R.string.gameover_home), onHome, Modifier.fillMaxWidth())
+                        Column(verticalArrangement = Arrangement.spacedBy(Scan7Spacing.s), modifier = Modifier.fillMaxWidth()) {
+                            if (onSavePlayers != null) {
+                                SecondaryButton(stringResource(R.string.save_players_action), onSavePlayers, Modifier.fillMaxWidth())
+                            }
+                            SecondaryButton(stringResource(R.string.gameover_home), onHome, Modifier.fillMaxWidth())
+                        }
                     }
                 }
             },

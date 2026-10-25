@@ -447,6 +447,67 @@ class MigrationTest {
     }
 
     @Test
+    fun v9ToV10_addsProfilesAndAliases_andKeepsGames() {
+        helper.createDatabase(dbName, 9).use { db ->
+            db.execSQL(
+                "INSERT INTO players (id, name, avatarFace, avatarPattern, avatarColor, createdAt, archived, joinedOnly) VALUES " +
+                    "(1, 'Anna', 'grin', 'plain', 'amber', 10, 0, 0), (2, 'Ben', 'grin', 'plain', 'sand', 11, 0, 0)",
+            )
+            db.execSQL(
+                "INSERT INTO games (id, startedAt, finishedAt, abandoned, endedEarly, target, viewMode, joinedFrom, gameUid, kind, enderPenalty, " +
+                    "brutalNegative, brutalBustMinus, brutalStealBonus, onTie) VALUES " +
+                    "(7, 100, NULL, 0, 0, 200, NULL, NULL, NULL, 'FLIP7', 'OFFICIAL', 0, 0, 0, 'ONE_MORE_ROUND'), " +
+                    "(8, 110, NULL, 0, 0, 200, NULL, 'Philip', 's1:3', 'FLIP7', 'OFFICIAL', 0, 0, 0, 'ONE_MORE_ROUND')",
+            )
+            db.execSQL(
+                "INSERT INTO game_players (gameId, playerId, seatIndex, tableX, tableY, joinedRound, leftRound) VALUES " +
+                    "(7, 1, 0, 0.5, 0.0, 1, NULL), (7, 2, 1, 0.5, 1.0, 1, NULL)",
+            )
+            db.execSQL("INSERT INTO rounds (id, gameId, number, closedAt, endedBy) VALUES (1, 7, 1, NULL, NULL)")
+        }
+
+        // Validates against the exported 10.json: the new table and the two nullable columns.
+        helper.runMigrationsAndValidate(dbName, 10, true).use { db ->
+            db.query("SELECT hostProfileId, guestProfileId, joinedFrom FROM games ORDER BY id").use { c ->
+                c.moveToFirst()
+                assertTrue(c.isNull(0) && c.isNull(1))
+                c.moveToNext()
+                assertTrue(c.isNull(0) && c.isNull(1))
+                assertEquals("Philip", c.getString(2))
+            }
+            db.query("SELECT COUNT(*) FROM player_aliases").use { c ->
+                c.moveToFirst()
+                assertEquals(0, c.getInt(0))
+            }
+        }
+
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val room = Room.databaseBuilder(context, Scan7Database::class.java, dbName).addMigrations(*MIGRATIONS).build()
+        try {
+            runBlocking {
+                val repo = GameRepository(room, clock = { 1000L })
+                val old = checkNotNull(repo.loadGame(7))
+                assertEquals(listOf(1L, 2L), old.playerIds)
+                // Aliases and the profile ids store and survive a game change.
+                repo.addAlias("profile-a", 1)
+                assertEquals(setOf(1L), repo.aliases("profile-a"))
+                repo.setHostProfile(7, "profile-host")
+                repo.scorePoints(7, 1, 12)
+                assertEquals("profile-host", room.gameDao().load(7)!!.game.hostProfileId)
+                val profile = repo.saveMyProfile("Anna", old.let { checkNotNull(repo.players.first().first().avatar) })
+                assertEquals(profile, repo.myProfile())
+                // Deleting a player who never played drops its aliases (foreign key cascade).
+                val dora = repo.addPlayer("Dora")
+                repo.addAlias("profile-d", dora)
+                repo.deletePlayer(dora)
+                assertTrue(repo.aliases("profile-d").isEmpty())
+            }
+        } finally {
+            room.close()
+        }
+    }
+
+    @Test
     fun v1ToV4_runsEveryMigration() {
         helper.createDatabase(dbName, 1).use { db ->
             db.execSQL("INSERT INTO players (id, name, colorIndex, createdAt, archived) VALUES (1, 'Anna', 4, 10, 0)")

@@ -2,6 +2,8 @@ package net.moesli.scan7.share
 
 import net.moesli.scan7.R
 import net.moesli.scan7.multiplayer.AvatarProblem
+import net.moesli.scan7.multiplayer.ClaimProblem
+import net.moesli.scan7.multiplayer.nearby.JoinCompat
 import net.moesli.scan7.multiplayer.ClientStatus
 import net.moesli.scan7.multiplayer.DeviceLabel
 import net.moesli.scan7.multiplayer.JoinRejection
@@ -54,6 +56,30 @@ object ShareText {
         val g = state.guest ?: return null
         val text = uiText(if (g.status == ClientStatus.JOINED) R.string.share_notification_text else R.string.join_connecting)
         return ShareNotice(uiText(R.string.share_notification_joined, phone(g.host)), text, ShareNotice.Action.LEAVE)
+    }
+
+    /** A refused claim that the user can't override ("Add me to the game" failed); `null` = none to explain. */
+    fun claimProblem(problem: ClaimProblem): UiText? = when (problem) {
+        ClaimProblem.CANNOT_ADD -> uiText(R.string.claim_add_me_failed)
+        ClaimProblem.NO_PROFILE -> uiText(R.string.claim_add_me_no_profile)
+        // The claim screen never sends these (it needs a name / a seated player).
+        ClaimProblem.HELPER_NAME_MISSING, ClaimProblem.UNKNOWN_PLAYER -> null
+    }
+
+    /**
+     * Why this phone can't join a scanned code ([JoinCompat]): another app (Scan7 / Scanjo), another
+     * build of the same app (store vs. test version), or another protocol version (who must update).
+     */
+    fun joinMismatch(m: JoinCompat.Mismatch): UiText = when (m) {
+        is JoinCompat.Mismatch.OtherApp -> uiText(R.string.join_mismatch_app, m.hostApp.displayName, m.ownApp.displayName)
+        is JoinCompat.Mismatch.OtherBuild -> uiText(
+            R.string.join_mismatch_build,
+            uiText(if (m.hostIsTest) R.string.join_build_test else R.string.join_build_store),
+            uiText(if (m.ownIsTest) R.string.join_build_test else R.string.join_build_store),
+            m.app.displayName,
+        )
+        is JoinCompat.Mismatch.OtherProtocol ->
+            uiText(if (m.hostNewer) R.string.join_mismatch_update_me else R.string.join_mismatch_update_host, m.app.displayName)
     }
 
     fun joinRejection(reason: JoinRejection): UiText = when (reason) {

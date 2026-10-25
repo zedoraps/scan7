@@ -50,6 +50,11 @@ data class Hello(
     val deviceId: String,
     /** Last event seq this device applied (`null` = first join). Informational: Welcome always carries a snapshot. */
     val lastSeq: Long? = null,
+    /**
+     * "My profile" of the person on this phone (`null` = none yet). The host matches it to a seated
+     * player ([JoinMatch]: alias, then the same name) and claims that player for the phone right away.
+     */
+    val profile: PlayerProfile? = null,
 ) : ClientMessage
 
 /** "Leave game": the phone goes, its claims are released (a plain disconnect keeps them). */
@@ -78,6 +83,12 @@ data class Claim(
     val scans: List<Long>,
     val helperName: String? = null,
     val force: Boolean = false,
+    /**
+     * "Add me to the game" ([me] `null`): the host seats the phone's [Hello.profile] as a new player
+     * (or the stored player aliased to it / with its name) in the running round and claims them as
+     * `me` (+ [scans]). Refused with [ClaimProblem.NO_PROFILE] / [ClaimProblem.CANNOT_ADD].
+     */
+    val addMe: Boolean = false,
 ) : ClientMessage
 
 /**
@@ -103,6 +114,8 @@ data class Welcome(
     val seq: Long,
     val snapshot: GameSnapshot,
     val roster: List<DeviceInfo> = emptyList(),
+    /** The host's "My profile" (`null` = none): the guest's copy records who hosted the game. */
+    val hostProfile: PlayerProfile? = null,
 ) : HostMessage
 
 /** Frozen with [HelloRejected]: never remove or rename a value. */
@@ -175,6 +188,12 @@ enum class ClaimProblem {
 
     /** `me` is not a player of this game. */
     UNKNOWN_PLAYER,
+
+    /** "Add me to the game" from a phone that sent no profile. */
+    NO_PROFILE,
+
+    /** "Add me to the game" while players can't join (game over, the table is full, …). */
+    CANNOT_ADD,
 }
 
 /** A [SetAvatar] was refused; nothing changed. */

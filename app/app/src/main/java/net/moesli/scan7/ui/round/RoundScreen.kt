@@ -255,6 +255,15 @@ fun RoundScreen(
                     .padding(horizontal = Scan7Spacing.screenMargin)
                     .zIndex(19f),
             )
+            // Host: "Anna joined the game" (a guest's "Add me to the game").
+            NoticeSnackbarHost(
+                key = state.share?.noticeKey ?: 0,
+                message = state.share?.notice?.resolve(),
+                modifier = Modifier
+                    .offset(y = m.toastTop)
+                    .padding(horizontal = Scan7Spacing.screenMargin)
+                    .zIndex(17f),
+            )
             // One more round because of a tie: said once when the round starts (the strip keeps saying it).
             if (!state.seating) TieSnackbarHost(
                 round = state.round,
