@@ -390,6 +390,35 @@
     <string name="gameover_winner">, winner</string>
     <string name="gameover_same_players">SAME PLAYERS</string>
     <string name="gameover_same_players_description">New game with the same players</string>
+    <!-- Several games in a row with the same phones (docs/dev/MULTI_DEVICE.md §2). Host, while sharing: -->
+    <string name="gameover_play_again">PLAY AGAIN</string>
+    <string name="gameover_play_again_sub">Same game</string>
+    <string name="gameover_play_again_description">Play again: same players, same game, starts now</string>
+    <string name="gameover_new_game_caps">NEW GAME</string>
+    <string name="gameover_new_game_sub">Change first</string>
+    <string name="gameover_new_game_description">New game: change players or options first</string>
+    <plurals name="gameover_phones_stay">
+        <item quantity="one">%d phone stays connected</item>
+        <item quantity="other">%d phones stay connected</item>
+    </plurals>
+    <string name="gameover_phones_none">Still sharing · no phone connected right now</string>
+    <string name="gameover_stop_body">The other phones are told that you stopped. They keep their copy of this game.</string>
+    <!-- Guest: waiting for the host's next game, or the host is gone. %1$s = "Philip's phone". -->
+    <string name="gameover_waiting_next">Waiting for the next game on %1$s…</string>
+    <string name="gameover_waiting_hint">You switch over by yourself when it starts.</string>
+    <string name="gameover_host_stopped">%1$s stopped sharing the game</string>
+    <string name="gameover_host_unreachable">Can\'t reach %1$s</string>
+    <string name="gameover_waiting_next_host">Waiting for the host\'s next game…</string>
+    <string name="gameover_host_stopped_host">The host stopped sharing the game</string>
+    <string name="gameover_host_unreachable_host">Can\'t reach the host\'s phone</string>
+    <string name="gameover_go_on_body">Play on with these players on this phone. Or take over as host: the other phones then scan your QR code to join. They don\'t move over by themselves.</string>
+    <string name="gameover_start_own">New game with these players</string>
+    <string name="gameover_take_over">Take over as host</string>
+    <string name="save_players_short">Save players</string>
+    <string name="start_own_title">Who plays on?</string>
+    <string name="start_own_title_take_over">Take over as host</string>
+    <string name="start_own_hint">Untick anyone who isn\'t playing. Players who aren\'t in your list yet are saved to it.</string>
+    <string name="start_own_take_over_hint">Then start the game: your QR code opens. The other phones scan it to join your game.</string>
 
     <!-- Player sheet + adjust total -->
     <string name="sheet_points_round">%1$s · round %2$d</string>
@@ -761,6 +790,8 @@
     <string name="trouble_again_host">If nothing helps, stop sharing and share again.</string>
     <string name="claim_screen_title">This phone</string>
     <string name="claim_title">Who are you?</string>
+    <string name="claim_title_again">Who are you now?</string>
+    <string name="claim_not_in_game">%1$s isn\'t playing in this game.</string>
     <string name="claim_scans_title">Who do you scan?</string>
     <string name="claim_helping">Just helping</string>
     <string name="claim_helper_name">Your name</string>
@@ -778,6 +809,8 @@
     <string name="banner_lost">Connection lost · reconnecting…</string>
     <!-- A joined game that can't reach its host: the screen shows only this phone's copy. -->
     <string name="banner_offline">Not connected · this is only a copy</string>
+    <!-- %1$s = "Philip's phone": the host stopped sharing; this phone keeps its copy. -->
+    <string name="banner_host_ended">%1$s stopped sharing · this is only a copy</string>
     <string name="action_join_again">Join again</string>
     <!-- Guest header icon (TalkBack): connected to the host's game / not connected. -->
     <string name="joined_header_description">Joined %1$s\'s game · who you are and scan</string>

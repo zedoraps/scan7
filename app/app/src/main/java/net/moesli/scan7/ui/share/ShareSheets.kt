@@ -334,7 +334,17 @@ fun ClaimScreen(
                     .verticalScroll(rememberScrollState())
                     .padding(top = Scan7Spacing.l, bottom = Scan7Spacing.l + bottomPadding),
             ) {
-                Text(stringResource(R.string.claim_title), color = colors.text, style = Scan7Type.headline16, modifier = Modifier.semantics { heading() })
+                // This phone's player isn't in the host's game any more (a new game without them): ask again.
+                val formerMe = guest.formerMe.takeIf { guest.myPlayer == null }
+                Text(
+                    stringResource(if (formerMe != null) R.string.claim_title_again else R.string.claim_title),
+                    color = colors.text,
+                    style = Scan7Type.headline16,
+                    modifier = Modifier.semantics { heading() },
+                )
+                if (formerMe != null) {
+                    Text(stringResource(R.string.claim_not_in_game, formerMe), color = colors.textMuted, style = Scan7Type.text13)
+                }
                 // Joined with a profile the host didn't find at the table: join as a new player, or say who you are.
                 if (profile != null) {
                     ChoiceRow(Player(-1, profile.name, profile.avatar), selected = addMe, note = stringResource(R.string.claim_add_me_note), label = stringResource(R.string.claim_add_me)) {

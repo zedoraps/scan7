@@ -173,6 +173,16 @@ data class Snapshot(val seq: Long, val snapshot: GameSnapshot) : HostMessage
 @SerialName("roster")
 data class Roster(val devices: List<DeviceInfo>) : HostMessage
 
+/**
+ * The host ended the session for good (Stop sharing, also the host's Stop sharing on Game over and the
+ * notification's button): the guest stops reconnecting, its saved rejoin is forgotten, and its Game
+ * over offers to go on without the host (start its own game with these players, or take over as host).
+ * A plain disconnect (app killed, out of range) never sends it: then the guest keeps trying.
+ */
+@Serializable
+@SerialName("ended")
+data object SessionEnded : HostMessage
+
 /** A [Claim] was refused; nothing was claimed. [conflicts] can be overridden with `force`, [problem] can't. */
 @Serializable
 @SerialName("claim_rejected")

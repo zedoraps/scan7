@@ -30,6 +30,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import net.moesli.scan7.ui.components.Scan7ConfirmDialog
+import net.moesli.scan7.ui.components.WarningButton
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -100,8 +108,35 @@ fun GameSnapshot.toGameOverUi(solo: SoloResult? = null): GameOverUi {
 }
 
 /**
+ * The host's Game over while it shares the game (docs/dev/MULTI_DEVICE.md §2): the guests stay
+ * connected and follow its next game. [phones] = guests connected now.
+ */
+data class HostNextUi(
+    val phones: Int,
+    /** Same players, same game and options, starts at once. */
+    val onPlayAgain: () -> Unit,
+    /** New game on the game step with these players (back to "Who's playing?" to change them). */
+    val onNewGame: () -> Unit,
+    /** Stop sharing (asked first on the screen): the guests are told the host is gone. */
+    val onStopSharing: () -> Unit,
+)
+
+/**
+ * A guest's Game over: [message] = "Waiting for the next game on Philip's phone…" ([waiting]) or why
+ * the host is gone; once it is gone, [onStartOwn] / [onTakeOver] play on without it (`null` hides them).
+ */
+data class GuestNextUi(
+    val message: String?,
+    val waiting: Boolean,
+    val onStartOwn: (() -> Unit)? = null,
+    val onTakeOver: (() -> Unit)? = null,
+)
+
+/**
  * Game over (10): winner(s) big with their token (shared win on a tie), final standings, link to
- * the scoreboard, Home (secondary) and New game with the same players (primary).
+ * the scoreboard, Home (secondary) and New game with the same players (primary). While sharing
+ * ([hostNext]): Play again (primary) + New game… + Stop sharing; a guest ([guestNext]): the waiting
+ * line, or the host-gone options.
  */
 @Composable
 fun GameOverScreen(
@@ -115,6 +150,10 @@ fun GameOverScreen(
     onSavePlayers: (() -> Unit)? = null,
     /** A joined game whose session still runs: **Leave game** next to Home ends it; `null` hides it. */
     onLeave: (() -> Unit)? = null,
+    /** This phone shares the game: the guests come along to the next one ([HostNextUi]). */
+    hostNext: HostNextUi? = null,
+    /** A joined game: waiting for the host's next game, or the host is gone ([GuestNextUi]). */
+    guestNext: GuestNextUi? = null,
 ) {
     val colors = Scan7Theme.colors
     Column(
@@ -140,7 +179,11 @@ fun GameOverScreen(
         ContentWithBottomBar(
             bottomBar = {
                 Row(horizontalArrangement = Arrangement.spacedBy(Scan7Spacing.s), modifier = Modifier.fillMaxWidth()) {
-                    if (onNewGameSamePlayers != null) {
+                    if (hostNext != null) {
+                        HostNextBar(hostNext, onHome)
+                    } else if (guestNext != null) {
+                        GuestNextBar(guestNext, onHome, onSavePlayers, onLeave)
+                    } else if (onNewGameSamePlayers != null) {
                         SecondaryButton(stringResource(R.string.gameover_home), onHome, Modifier.width(88.dp), textStyle = Scan7Type.button.copy(fontSize = 13.sp))
                         NewGameButton(onNewGameSamePlayers, Modifier.weight(1f))
                     } else {
@@ -331,25 +374,134 @@ private fun StandingRow(s: StandingUi) {
 /** Primary "SAME PLAYERS / New game" (two lines like Scan next). */
 @Composable
 private fun NewGameButton(onClick: () -> Unit, modifier: Modifier) {
+    TwoLineButton(
+        caps = stringResource(R.string.gameover_same_players),
+        name = stringResource(R.string.action_new_game),
+        description = stringResource(R.string.gameover_same_players_description),
+        onClick = onClick,
+        primary = true,
+        modifier = modifier,
+    )
+}
+
+/** A two-line bottom button ("PLAY AGAIN / Same game"): filled cyan ([primary]) or outlined. */
+@Composable
+private fun TwoLineButton(caps: String, name: String, description: String, onClick: () -> Unit, primary: Boolean, modifier: Modifier) {
     val colors = Scan7Theme.colors
     val shape = RoundedCornerShape(Scan7Radii.button)
-    val description = stringResource(R.string.gameover_same_players_description)
+    val ink = if (primary) colors.onAccent else colors.text
     Column(
         verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
         modifier = modifier
             .heightIn(min = Scan7Spacing.bottomButtonsHeight)
             .clip(shape)
-            .background(colors.accent)
+            .then(if (primary) Modifier.background(colors.accent) else Modifier.border(1.5.dp, colors.line, shape))
             .scan7Clickable(onClick)
             .clearAndSetSemantics {
                 contentDescription = description
                 role = Role.Button
             }
-            .padding(horizontal = 20.dp),
+            .padding(horizontal = 16.dp),
     ) {
         // Shrink (dp floors) instead of losing "game" at large font scales.
-        FitText(stringResource(R.string.gameover_same_players), Scan7Type.capsButton, color = colors.onAccent, minSize = 8.dp)
-        FitText(stringResource(R.string.action_new_game), Scan7Type.buttonName, color = colors.onAccent, minSize = 12.dp)
+        FitText(caps, Scan7Type.capsButton, color = if (primary) ink else colors.textMuted, minSize = 8.dp)
+        FitText(name, Scan7Type.buttonName, color = ink, minSize = 12.dp)
+    }
+}
+
+/**
+ * The host's bottom bar while sharing: "3 phones stay connected", Play again (primary) next to New
+ * game… (change players or options first), then Home and Stop sharing (asks first).
+ */
+@Composable
+private fun HostNextBar(next: HostNextUi, onHome: () -> Unit) {
+    val colors = Scan7Theme.colors
+    var stopping by rememberSaveable { mutableStateOf(false) }
+    val phones = if (next.phones == 0) stringResource(R.string.gameover_phones_none) else pluralStringResource(R.plurals.gameover_phones_stay, next.phones, next.phones)
+    Column(verticalArrangement = Arrangement.spacedBy(Scan7Spacing.s), modifier = Modifier.fillMaxWidth()) {
+        Text(
+            phones,
+            color = colors.textMuted,
+            style = Scan7Type.text13,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(Scan7Spacing.s), modifier = Modifier.fillMaxWidth()) {
+            TwoLineButton(
+                caps = stringResource(R.string.gameover_play_again),
+                name = stringResource(R.string.gameover_play_again_sub),
+                description = stringResource(R.string.gameover_play_again_description),
+                onClick = next.onPlayAgain,
+                primary = true,
+                modifier = Modifier.weight(1f),
+            )
+            TwoLineButton(
+                caps = stringResource(R.string.gameover_new_game_caps),
+                name = stringResource(R.string.gameover_new_game_sub),
+                description = stringResource(R.string.gameover_new_game_description),
+                onClick = next.onNewGame,
+                primary = false,
+                modifier = Modifier.weight(1f),
+            )
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(Scan7Spacing.s), modifier = Modifier.fillMaxWidth()) {
+            // Smaller text: "Teilen beenden" next to the ⚠ fits half the width.
+            val small = Scan7Type.button.copy(fontSize = 13.sp)
+            SecondaryButton(stringResource(R.string.gameover_home), onHome, Modifier.weight(1f), height = Scan7Spacing.minTouch + 8.dp, textStyle = small)
+            WarningButton(stringResource(R.string.share_stop), { stopping = true }, Modifier.weight(1f), height = Scan7Spacing.minTouch + 8.dp, textStyle = small)
+        }
+    }
+    if (stopping) {
+        Scan7ConfirmDialog(
+            title = stringResource(R.string.share_stop_title),
+            confirmLabel = stringResource(R.string.share_stop),
+            body = stringResource(R.string.gameover_stop_body),
+            destructive = true,
+            onConfirm = {
+                stopping = false
+                next.onStopSharing()
+            },
+            onCancel = { stopping = false },
+        )
+    }
+}
+
+/**
+ * A guest's bottom bar: waiting for the host's next game (Save players, Home, Leave game), or the
+ * host is gone: why, New game with these players (primary), Take over as host, Home and Save players.
+ */
+@Composable
+private fun GuestNextBar(next: GuestNextUi, onHome: () -> Unit, onSavePlayers: (() -> Unit)?, onLeave: (() -> Unit)?) {
+    val colors = Scan7Theme.colors
+    Column(verticalArrangement = Arrangement.spacedBy(Scan7Spacing.s), modifier = Modifier.fillMaxWidth()) {
+        if (next.message != null) {
+            Text(
+                next.message,
+                color = if (next.waiting) colors.textMuted else colors.text,
+                style = Scan7Type.text15,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
+            )
+        }
+        val gone = next.onStartOwn != null || next.onTakeOver != null
+        Text(
+            stringResource(if (gone) R.string.gameover_go_on_body else R.string.gameover_waiting_hint),
+            color = colors.textMuted,
+            style = Scan7Type.text13,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        next.onStartOwn?.let { PrimaryButton(stringResource(R.string.gameover_start_own), it, Modifier.fillMaxWidth()) }
+        next.onTakeOver?.let { SecondaryButton(stringResource(R.string.gameover_take_over), it, Modifier.fillMaxWidth()) }
+        if (!gone && onSavePlayers != null) SecondaryButton(stringResource(R.string.save_players_action), onSavePlayers, Modifier.fillMaxWidth())
+        Row(horizontalArrangement = Arrangement.spacedBy(Scan7Spacing.s), modifier = Modifier.fillMaxWidth()) {
+            SecondaryButton(stringResource(R.string.gameover_home), onHome, Modifier.weight(1f))
+            if (gone && onSavePlayers != null) {
+                SecondaryButton(stringResource(R.string.save_players_short), onSavePlayers, Modifier.weight(1f))
+            } else if (onLeave != null) {
+                SecondaryButton(stringResource(R.string.menu_leave), onLeave, Modifier.weight(1f))
+            }
+        }
     }
 }
 

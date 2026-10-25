@@ -68,6 +68,22 @@ class ClaimScreenUiTest {
         compose.waitForIdle()
         assertEquals(listOf(null, emptyList<Long>(), "Grandma", false), claim)
     }
+
+    @Test
+    fun aPlayerGoneFromTheNewGame_isAskedWhoTheyAreNow() {
+        compose.setContent {
+            Scan7Theme { ClaimScreen(guest().copy(formerMe = "Dora"), onDone = { _, _, _, _ -> }, onDismiss = {}) }
+        }
+        compose.onNodeWithText("Who are you now?").assertExists()
+        compose.onNodeWithText("Dora isn't playing in this game.").assertExists()
+    }
+
+    @Test
+    fun aFirstClaim_isTheUsualQuestion() {
+        compose.setContent { Scan7Theme { ClaimScreen(guest(), onDone = { _, _, _, _ -> }, onDismiss = {}) } }
+        compose.onNodeWithText("Who are you?").assertExists()
+        compose.onNodeWithText("Who are you now?").assertDoesNotExist()
+    }
 }
 
 private fun androidx.compose.ui.test.junit4.ComposeContentTestRule.onAllNodesWithTextFirst(text: String) =

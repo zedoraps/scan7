@@ -830,4 +830,133 @@ class MultiplayerSessionTest {
         t.net.deliverAll()
         t.assertConverged(a)
     }
+
+    // ---- Several games in a row (MULTI_DEVICE §2) ---------------------------------------------
+
+    @Test
+    fun playAgain_sameLineup_keepsEveryClaim_noReclaim() {
+        val t = Table()
+        val a = t.joined("anna")
+        val b = t.joined("ben")
+        t.net.deliverAll()
+        a.claim(anna.id, listOf(anna.id, cleo.id))
+        b.claim(ben.id, listOf(ben.id))
+        t.host.perform(EndGame(1))
+        t.net.deliverAll()
+
+        t.host.newGame(GameState.newGame(players, startedAt = 5_000, id = 2), players)
+        t.net.deliverAll()
+        t.assertConverged(a, b)
+        assertEquals(2L, a.view.value.game!!.id)
+        assertEquals(listOf(anna.id, cleo.id), a.myScans)
+        assertEquals(listOf(ben.id), b.myScans)
+        assertNull(a.view.value.formerMe)
+        assertNull(b.view.value.formerMe)
+    }
+
+    @Test
+    fun newGameWithoutAGuestsPlayer_asksWhoTheyAreNow_otherClaimsStay() {
+        val t = Table()
+        val a = t.joined("anna")
+        val b = t.joined("ben")
+        t.net.deliverAll()
+        a.claim(anna.id, listOf(anna.id, cleo.id))
+        b.claim(ben.id, listOf(ben.id))
+        t.host.perform(EndGame(1))
+        t.net.deliverAll()
+
+        // The host unticks Anna on "Who's playing?" before starting the next game.
+        val without = players.filter { it != anna }
+        t.host.newGame(GameState.newGame(without, startedAt = 5_000, id = 2), without)
+        t.net.deliverAll()
+        t.assertConverged(a, b)
+        // Anna's phone is nobody now (not a silent helper): its claim screen asks again; Cleo stays its scan.
+        assertNull(a.me!!.me)
+        assertNull(a.me!!.helperName)
+        assertEquals(listOf(cleo.id), a.myScans)
+        assertEquals("Anna", a.view.value.formerMe)
+        assertEquals(ben.id, b.me!!.me)
+        assertNull(b.view.value.formerMe)
+
+        // "Who are you now?" → Dan: the question is answered.
+        a.claim(dan.id, listOf(dan.id, cleo.id))
+        t.net.deliverAll()
+        assertEquals(dan.id, a.me!!.me)
+        assertNull(a.view.value.formerMe)
+    }
+
+    @Test
+    fun anotherPhoneTakingMyPlayer_isNotAskedAsGoneFromTheGame() {
+        val t = Table()
+        val a = t.joined("anna")
+        val b = t.joined("ben")
+        t.net.deliverAll()
+        a.claim(anna.id, listOf(anna.id))
+        t.net.deliverAll()
+        b.claim(anna.id, listOf(anna.id), force = true)
+        t.net.deliverAll()
+        assertNull(a.me!!.me)
+        // Anna is still at the table: this is the claim-conflict path, not "who are you now".
+        assertNull(a.view.value.formerMe)
+    }
+
+    @Test
+    fun newGame_matchesAnUnclaimedPhoneByItsProfileAgain() {
+        val t = Table()
+        val profile = PlayerProfile("p-cleo", "Cleo", cleo.avatar)
+        val c = ClientSession("s1", "secret", "cleo", profile = profile).also { t.connect(it) }
+        t.net.deliverAll()
+        assertEquals(cleo.id, c.me!!.me) // matched on joining (same name)
+        // A game without Cleo: nobody; then a game with her again: matched by the stored alias at once.
+        val without = players.filter { it != cleo }
+        t.host.newGame(GameState.newGame(without, startedAt = 5_000, id = 2), without)
+        t.net.deliverAll()
+        assertNull(c.me!!.me)
+        assertEquals("Cleo", c.view.value.formerMe)
+        t.host.perform(EndGame(1))
+        t.host.newGame(GameState.newGame(players, startedAt = 9_000, id = 3), players)
+        t.net.deliverAll()
+        assertEquals(cleo.id, c.me!!.me)
+        assertNull(c.view.value.formerMe)
+    }
+
+    @Test
+    fun hostEndsTheSession_guestsAreTold_andStopReconnecting() {
+        val t = Table()
+        val a = t.joined("anna")
+        val b = t.joined("ben")
+        t.net.deliverAll()
+        a.claim(anna.id, listOf(anna.id))
+        t.host.perform(EndGame(1))
+        t.net.deliverAll()
+
+        t.host.end()
+        t.host.stop()
+        t.net.deliverAll()
+        assertEquals(ClientStatus.ENDED, a.view.value.status)
+        assertEquals(ClientStatus.ENDED, b.view.value.status)
+        assertTrue(t.net.openPeers.isEmpty())
+        // The copy keeps the last state; a new link is not even tried, and nothing more is sent.
+        assertTrue(a.view.value.game!!.isOver)
+        a.attach(t.net.connect())
+        t.net.deliverAll()
+        assertEquals(ClientStatus.ENDED, a.view.value.status)
+        assertTrue(t.net.openPeers.isEmpty())
+    }
+
+    @Test
+    fun aPausedSession_isJustADrop_guestsKeepTrying() {
+        val t = Table()
+        val a = t.joined("anna")
+        t.net.deliverAll()
+        t.host.stop() // joining another game / Try again: no "ended"
+        t.net.deliverAll()
+        assertEquals(ClientStatus.DISCONNECTED, a.view.value.status)
+    }
+
+    @Test
+    fun endedFrame_roundTrips() {
+        val codec = WireCodec()
+        assertEquals(SessionEnded, (codec.decode(codec.encode(SessionEnded)) as Decoded.Message).message)
+    }
 }

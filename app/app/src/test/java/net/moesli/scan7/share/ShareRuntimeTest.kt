@@ -285,4 +285,107 @@ class ShareRuntimeTest {
         assertEquals(code, phone.state.value.host!!.link)
         runBlocking { phone.stopHosting().join() }
     }
+
+    // ---- Several games in a row (MULTI_DEVICE §2) ---------------------------------------------
+
+    /** Host game with Anna, Ben, Cleo; the in-process guest joined and is Anna (scans Anna). */
+    private fun sharedGame(target: Int = 200): Triple<Long, Long, List<Long>> {
+        val ids = runBlocking { listOf(repo.addPlayer("Anna"), repo.addPlayer("Ben"), repo.addPlayer("Cleo")) }
+        val game = runBlocking { repo.startGame(ids, target = target) }
+        runtime.host(game, LinkMode.IN_PROCESS)
+        await("hosting") { runtime.state.value.host != null }
+        runtime.join(runtime.state.value.host!!.link, LinkMode.IN_PROCESS)
+        await("joined") { runtime.state.value.guest?.localGameId != null && runtime.state.value.guest?.status == ClientStatus.JOINED }
+        val localAnna = runtime.state.value.guest!!.players.values.single { it.name == "Anna" }.id
+        runtime.claim(localAnna, listOf(localAnna), null, force = false)
+        await("claim") { runtime.state.value.guest?.myScans == setOf(localAnna) }
+        return Triple(game, runtime.state.value.guest!!.localGameId!!, ids)
+    }
+
+    @Test
+    fun playAgain_startsTheSameGame_andTheGuestMovesAlong_keepingItsClaim() {
+        val (game, firstCopy, ids) = sharedGame(target = 150)
+        runBlocking { repo.endGame(game) }
+        await("copy over") { repo.loadGame(firstCopy)!!.isOver }
+
+        // Game over → Play again: same players and options, started at once; the guests follow.
+        val next = runBlocking { repo.playAgain(game) }
+        runtime.hostMovedTo(next)
+        val again = runBlocking { repo.loadGame(next)!! }
+        assertEquals(ids, again.playerIds)
+        assertEquals(150, again.target)
+        assertTrue(!again.isOver && again.currentRound.number == 1)
+        await("new copy") { runtime.state.value.guest?.localGameId.let { it != null && it != firstCopy } }
+        val guest = runtime.state.value.guest!!
+        val localAnna = guest.players.values.single { it.name == "Anna" }.id
+        // No new QR scan, no new "Who are you?": still Anna, still scanning her.
+        assertEquals(localAnna, guest.myPlayer)
+        assertEquals(setOf(localAnna), guest.myScans)
+        assertEquals(null, guest.formerMe)
+        runBlocking { repo.scorePoints(guest.localGameId!!, localAnna, 11) }
+        await("scored in the next game") { repo.loadGame(next)!!.total(ids[0]) == 11 }
+        // A joined copy can't be played again by the guest (only the host starts the next game).
+        assertTrue(runCatching { runBlocking { repo.playAgain(guest.localGameId!!) } }.isFailure)
+    }
+
+    @Test
+    fun newGameWithoutTheGuestsPlayer_asksThatGuestWhoItIsNow() {
+        val (game, firstCopy, ids) = sharedGame()
+        runBlocking { repo.endGame(game) }
+        val next = runBlocking { repo.startGame(ids.drop(1)) } // Anna unticked on "Who's playing?"
+        runtime.hostMovedTo(next)
+        await("new copy") { runtime.state.value.guest?.localGameId.let { it != null && it != firstCopy } }
+        await("asked again") { runtime.state.value.guest?.formerMe == "Anna" }
+        val guest = runtime.state.value.guest!!
+        assertEquals(null, guest.myPlayer)
+        assertEquals(null, guest.me?.helperName)
+        val localBen = guest.players.values.single { it.name == "Ben" }.id
+        runtime.claim(localBen, listOf(localBen), null, force = false)
+        await("answered") { runtime.state.value.guest?.myPlayer == localBen && runtime.state.value.guest?.formerMe == null }
+    }
+
+    @Test
+    fun stopSharingAfterTheGame_tellsTheGuest_whichForgetsItsRejoin_andStartsItsOwnGame() {
+        val (game, copy, ids) = sharedGame()
+        runBlocking { repo.endGame(game) }
+        await("copy over") { repo.loadGame(copy)!!.isOver }
+        assertEquals(GuestAfterGame.Waiting, GuestAfterGame.of(runtime.state.value.guest!!.status, null, unreachableLong = false))
+
+        runBlocking { runtime.stopHosting().join() }
+        await("host gone") { runtime.state.value.guest?.status == ClientStatus.ENDED }
+        assertEquals(
+            GuestAfterGame.HostGone(GuestAfterGame.Reason.STOPPED),
+            GuestAfterGame.of(runtime.state.value.guest!!.status, runtime.state.value.guest!!.joinRejection, unreachableLong = false),
+        )
+        await("saved rejoin forgotten") { repo.shareSession(copy) == null }
+        // Nothing runs any more: no notification.
+        assertEquals(null, ShareText.notice(runtime.state.value))
+
+        // "New game with these players": the copy's players as this phone's own (here they are
+        // already in its list by name, so those are used), then a plain local game.
+        val snap = runBlocking { repo.observeGame(copy).first()!! }
+        val picked = snap.state.playerIds.filter { snap.players.getValue(it).name != "Cleo" } // Cleo goes home
+        val seating = runBlocking { repo.playersForOwnGame(picked) }
+        assertEquals(ids.take(2), seating)
+        runtime.leave()
+        await("left") { runtime.state.value.guest == null }
+        val own = runBlocking { repo.startGame(seating) }
+        val state = runBlocking { repo.loadGame(own)!! }
+        assertEquals(seating, state.playerIds)
+        runBlocking { repo.scorePoints(own, seating[0], 5) } // its own game: no session, no router
+        assertEquals(5, runBlocking { repo.loadGame(own)!!.total(seating[0]) })
+    }
+
+    @Test
+    fun playersForOwnGame_savesHiddenPlayers_reusesOnesInTheListByName() {
+        val anna = runBlocking { repo.addPlayer("Anna") }
+        val map = runBlocking { repo.joinedPlayers(listOf(net.moesli.scan7.game.Player(100, "Zoe"), net.moesli.scan7.game.Player(101, " anna ")), emptyMap()) }
+        val zoe = map.getValue(100)
+        assertTrue(runBlocking { repo.players.first() }.none { it.name == "Zoe" }) // hidden stand-in
+        val seating = runBlocking { repo.playersForOwnGame(listOf(zoe, map.getValue(101), zoe)) }
+        assertEquals(listOf(zoe, anna), seating)
+        assertEquals(setOf("Anna", "Zoe"), runBlocking { repo.players.first() }.map { it.name }.toSet())
+        val game = runBlocking { repo.startGame(seating) }
+        assertEquals(seating, runBlocking { repo.loadGame(game)!!.playerIds })
+    }
 }

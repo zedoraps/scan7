@@ -372,6 +372,35 @@
     <string name="gameover_winner">, Sieger</string>
     <string name="gameover_same_players">GLEICHE SPIELER</string>
     <string name="gameover_same_players_description">Neues Spiel mit den gleichen Spielern</string>
+    <!-- Mehrere Spiele hintereinander mit denselben Handys (docs/dev/MULTI_DEVICE.md §2). Gastgeber beim Teilen: -->
+    <string name="gameover_play_again">NOCHMAL</string>
+    <string name="gameover_play_again_sub">Sofort los</string>
+    <string name="gameover_play_again_description">Nochmal: gleiche Spieler, gleiches Spiel, startet sofort</string>
+    <string name="gameover_new_game_caps">NEUES SPIEL</string>
+    <string name="gameover_new_game_sub">Anpassen</string>
+    <string name="gameover_new_game_description">Neues Spiel: erst Spieler oder Einstellungen ändern</string>
+    <plurals name="gameover_phones_stay">
+        <item quantity="one">%d Handy bleibt verbunden</item>
+        <item quantity="other">%d Handys bleiben verbunden</item>
+    </plurals>
+    <string name="gameover_phones_none">Teilen läuft · gerade kein Handy verbunden</string>
+    <string name="gameover_stop_body">Die anderen Handys erfahren, dass du aufgehört hast. Ihre Kopie dieses Spiels bleibt.</string>
+    <!-- Gast: wartet auf das nächste Spiel, oder der Gastgeber ist weg. %1$s = "Philips Handy". -->
+    <string name="gameover_waiting_next">Warte auf das nächste Spiel auf %1$s …</string>
+    <string name="gameover_waiting_hint">Du wechselst von selbst, sobald es losgeht.</string>
+    <string name="gameover_host_stopped">%1$s teilt das Spiel nicht mehr</string>
+    <string name="gameover_host_unreachable">%1$s ist nicht erreichbar</string>
+    <string name="gameover_waiting_next_host">Warte auf das nächste Spiel des Gastgebers …</string>
+    <string name="gameover_host_stopped_host">Der Gastgeber teilt das Spiel nicht mehr</string>
+    <string name="gameover_host_unreachable_host">Das Handy des Gastgebers ist nicht erreichbar</string>
+    <string name="gameover_go_on_body">Spiel auf diesem Handy mit diesen Spielern weiter. Oder übernimm als Gastgeber: Die anderen Handys scannen dann deinen QR-Code. Von selbst wechseln sie nicht.</string>
+    <string name="gameover_start_own">Neues Spiel mit diesen Spielern</string>
+    <string name="gameover_take_over">Als Gastgeber übernehmen</string>
+    <string name="save_players_short">Spieler speichern</string>
+    <string name="start_own_title">Wer spielt weiter?</string>
+    <string name="start_own_title_take_over">Als Gastgeber übernehmen</string>
+    <string name="start_own_hint">Nimm den Haken weg, wer nicht mitspielt. Wer noch nicht in deiner Liste ist, wird dort gespeichert.</string>
+    <string name="start_own_take_over_hint">Danach startest du das Spiel und dein QR-Code öffnet sich. Die anderen Handys scannen ihn, um beizutreten.</string>
 
     <!-- Player sheet + adjust total -->
     <string name="sheet_points_round">%1$s · Runde %2$d</string>
@@ -729,6 +758,8 @@
     <string name="permission_settings">Einstellungen öffnen</string>
     <string name="claim_screen_title">Dieses Handy</string>
     <string name="claim_title">Wer bist du?</string>
+    <string name="claim_title_again">Wer bist du jetzt?</string>
+    <string name="claim_not_in_game">%1$s spielt in diesem Spiel nicht mit.</string>
     <string name="claim_scans_title">Wen scannst du?</string>
     <string name="claim_helping">Ich helfe nur</string>
     <string name="claim_helper_name">Dein Name</string>
@@ -744,6 +775,7 @@
     <string name="round_you_scan">Du scannst</string>
     <string name="banner_connecting">Verbinde …</string>
     <string name="banner_offline">Nicht verbunden · das ist nur eine Kopie</string>
+    <string name="banner_host_ended">%1$s teilt nicht mehr · das ist nur eine Kopie</string>
     <string name="action_join_again">Neu beitreten</string>
     <string name="joined_header_description">Dem Spiel von %1$s beigetreten · wer du bist und wen du scannst</string>
     <string name="joined_header_description_host">Dem Spiel des Gastgebers beigetreten · wer du bist und wen du scannst</string>

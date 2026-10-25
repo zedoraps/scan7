@@ -589,6 +589,40 @@ class GameRepository(
     suspend fun keepJoinedPlayers(localIds: Collection<Long>) = shareDao.keepPlayers(localIds.toList())
 
     /**
+     * A guest's "New game with these players" after the host is gone: [localIds] (players of the
+     * joined copy, in seating order) as this phone's own stored players, for New game. A player
+     * already in this phone's list (same name, trimmed, ignoring case: rule 23) is that player; a
+     * hidden stand-in without one is saved to the list (the user agreed on the sheet). Returns the
+     * stored ids in the same order, each once.
+     */
+    suspend fun playersForOwnGame(localIds: List<Long>): List<Long> = db.withTransaction {
+        // The oldest of several with the same name (the list shows each name once in practice).
+        val mine = playerDao.active().reversed().associateBy { it.name.trim().lowercase() }
+        val keep = mutableListOf<Long>()
+        val ids = localIds.mapNotNull { id ->
+            val p = playerDao.byId(id) ?: return@mapNotNull null
+            when {
+                !p.joinedOnly && !p.archived -> p.id
+                else -> mine[p.name.trim().lowercase()]?.id ?: p.id.also { keep += it }
+            }
+        }.distinct()
+        if (keep.isNotEmpty()) shareDao.keepPlayers(keep)
+        ids
+    }
+
+    /**
+     * Game over → "Play again": a new game with the same seated players (same seats, the finished
+     * game's table spots), the same game, target and options. Returns the new game id.
+     */
+    suspend fun playAgain(gameId: Long): Long {
+        val s = checkNotNull(loadGame(gameId)) { "No game $gameId" }
+        check(!isJoinedGame(gameId)) { "A joined game is the host's" }
+        return startGame(s.playerIds, s.target, kind = s.kind, enderPenalty = s.enderPenalty, brutal = s.brutal, onTie = s.onTie)
+    }
+
+    private suspend fun isJoinedGame(gameId: Long): Boolean = gameDao.load(gameId)?.game?.joinedFrom != null
+
+    /**
      * Stores [state] (already in local player ids) as the joined copy of a shared game: created on
      * first use ([localGameId] `null`), else updated in place. This phone's view choice and
      * adjustment row ids are kept. Returns the local game id.

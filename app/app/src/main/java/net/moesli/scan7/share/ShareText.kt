@@ -60,7 +60,8 @@ object ShareText {
             val text = if (connected == 0) uiText(R.string.share_no_phones) else uiPlural(R.plurals.share_phones, connected, connected)
             return ShareNotice(uiText(R.string.share_notification_hosting), text, ShareNotice.Action.STOP_SHARING)
         }
-        val g = state.guest ?: return null
+        // The host stopped sharing: nothing runs any more (the service stops with it).
+        val g = state.guest?.takeIf { it.status != ClientStatus.ENDED } ?: return null
         val text = uiText(if (g.status == ClientStatus.JOINED) R.string.share_notification_text else R.string.join_connecting)
         // "Joined" only once it has joined (now or before, reconnecting); until then "Joining a game".
         val title = if (g.status == ClientStatus.JOINED || g.localGameId != null) {

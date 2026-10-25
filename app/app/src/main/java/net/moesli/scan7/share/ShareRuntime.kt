@@ -115,6 +115,8 @@ data class GuestInfo(
     val avatarRefusal: AvatarProblem? = null,
     /** "My profile" this phone joined with (`null` = none): the claim screen offers "Add me to the game". */
     val profile: PlayerProfile? = null,
+    /** The player this phone was before the host's game dropped them: the claim screen asks "Who are you now?". */
+    val formerMe: String? = null,
 )
 
 /**
@@ -344,6 +346,13 @@ class ShareRuntime(
         hostGeneration++
         val h = hosting ?: return
         hosting = null
+        if (!keepSession) {
+            // For good: the guests are told (their Game over offers to go on without this phone);
+            // over the radio the frame needs a moment before the links close.
+            val linked = h.session.connectedDevices.isNotEmpty()
+            h.session.end()
+            if (h.mode == LinkMode.RADIO && linked) delay(END_FLUSH_MS)
+        }
         h.session.stop()
         h.jobs.forEach { it.cancel() }
         repository.route(h.gameId, null)
@@ -402,7 +411,8 @@ class ShareRuntime(
                         return@launch
                     }
                     // Refused (e.g. this phone was removed): scanning the code again joins afresh.
-                    ClientStatus.REJECTED, ClientStatus.LEFT -> Unit
+                    // Refused, left, or the host stopped sharing: the code may work again (shared anew).
+                    ClientStatus.REJECTED, ClientStatus.LEFT, ClientStatus.ENDED -> Unit
                 }
             }
             leaveNow()
@@ -433,8 +443,9 @@ class ShareRuntime(
                     // after a restart); the copy stays read-only, the round screen says "removed",
                     // and scanning the code again joins afresh. (Calling leaveNow() here cancelled
                     // this very collector before the saved session was deleted.)
-                    if (v.status == ClientStatus.REJECTED && v.joinRejection == JoinRejection.REMOVED) {
-                        forgetRemoved(j)
+                    // The host stopped sharing: the same, its code is dead (the copy keeps the last state).
+                    if ((v.status == ClientStatus.REJECTED && v.joinRejection == JoinRejection.REMOVED) || v.status == ClientStatus.ENDED) {
+                        forgetSavedRejoin(j)
                     } else {
                         mirror(j)
                     }
@@ -457,7 +468,7 @@ class ShareRuntime(
         return r.transport
     }
 
-    private suspend fun forgetRemoved(j: Joined) {
+    private suspend fun forgetSavedRejoin(j: Joined) {
         val id = j.localGameId ?: return
         repository.route(id, null)
         repository.setScanFilter(id, null)
@@ -683,6 +694,7 @@ class ShareRuntime(
             labels = labels,
             radioStats = j.radioStats,
             profile = j.session.profile,
+            formerMe = v.formerMe,
         )
     }
 
@@ -697,6 +709,9 @@ class ShareRuntime(
         const val ROLE_HOST = "HOST"
         const val ROLE_GUEST = "GUEST"
         const val RETRY_DEBOUNCE_MS = 300L
+
+        /** Stop sharing over the radio: time for the "ended" frame and the graceful disconnects (300 ms) to get out. */
+        const val END_FLUSH_MS = 500L
         val json = Json { ignoreUnknownKeys = true }
     }
 }

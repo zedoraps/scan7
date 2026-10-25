@@ -47,6 +47,7 @@ sealed interface Route : NavKey {
      * New game; with [seating] ("New game with same players") those players are picked and it opens
      * on the game step with that game's [kind], [target], [enderPenalty], [brutal] and [onTie]
      * preselected. [step] = the step it opens on (the `debug_open seating` hook: [NewGameStep.SEATS]).
+     * [shareOnStart]: a guest's "Take over as host": the started game opens with its share sheet (QR).
      */
     @Serializable
     data class NewGame(
@@ -57,11 +58,28 @@ sealed interface Route : NavKey {
         val brutal: BrutalOptions = BrutalOptions.OFF,
         val onTie: TieRule = TieRule.ONE_MORE_ROUND,
         val step: NewGameStep = if (seating.isNullOrEmpty()) NewGameStep.PLAYERS else NewGameStep.GAME,
+        val shareOnStart: Boolean = false,
     ) : Route {
         companion object {
             /** "Same players, new game" after [state]. */
             fun samePlayers(state: GameState) =
                 NewGame(state.playerIds, state.target, state.kind, state.enderPenalty, state.brutal, tieChoice(state.kind, state.onTie))
+
+            /**
+             * A guest's own game after [state] (a joined copy whose host is gone) with [seating] (this
+             * phone's stored players): its options; on the game step if enough players are ticked, else
+             * "Who's playing?". [shareOnStart] = "Take over as host".
+             */
+            fun ownGame(state: GameState, seating: List<Long>, minPlayers: Int, shareOnStart: Boolean) = NewGame(
+                seating = seating,
+                target = state.target,
+                kind = state.kind,
+                enderPenalty = state.enderPenalty,
+                brutal = state.brutal,
+                onTie = tieChoice(state.kind, state.onTie),
+                step = if (seating.size >= minPlayers) NewGameStep.GAME else NewGameStep.PLAYERS,
+                shareOnStart = shareOnStart,
+            )
 
             /** The "On a tie" choice New game starts with after a game of [kind] that played [onTie] (Skyjo has none: the default). */
             fun tieChoice(kind: GameKind, onTie: TieRule): TieRule = if (kind.rules.hasTieRule) onTie else TieRule.ONE_MORE_ROUND

@@ -155,13 +155,15 @@ class HostSession(
     }
 
     /**
-     * "Same players, new game" (game over → new game): the guests stay connected and keep their
-     * claims (for players still in the game); everyone gets the new game as a snapshot.
+     * "Same players, new game" / "Play again" (game over → new game): the guests stay connected and
+     * keep their claims for players still in the game; everyone gets the new game as a snapshot. A
+     * phone whose player isn't in it any more is matched by its profile again ([JoinMatch]); without a
+     * match it has no `me` and its claim screen asks "Who are you now?" ([ClientView.formerMe]).
      */
     fun newGame(game: GameState, gamePlayers: List<Player>) {
         lastTouched.clear()
         entryAuthors.clear()
-        replaceGame(game, gamePlayers)
+        replaceGame(game, gamePlayers, matchProfiles = true)
         floorSeq = seq
     }
 
@@ -181,13 +183,17 @@ class HostSession(
      */
     fun updateGame(game: GameState, gamePlayers: List<Player>) = replaceGame(game, gamePlayers)
 
-    private fun replaceGame(game: GameState, gamePlayers: List<Player>) {
+    private fun replaceGame(game: GameState, gamePlayers: List<Player>, matchProfiles: Boolean = false) {
         state = game
         gamePlayers.forEach { players[it.id] = it }
         seq += 1
         val ids = game.playerIds.toSet()
         entryAuthors.keys.removeAll { it.playerId !in ids }
         devices.replaceAll { _, d -> d.copy(me = d.me?.takeIf { it in ids }, scans = d.scans.filter { it in ids }) }
+        if (matchProfiles) {
+            devices.values.filter { it.deviceId != HOST_DEVICE && it.me == null && it.helperName == null }
+                .forEach { d -> profiles[d.deviceId]?.let { autoClaim(d.deviceId, it) } }
+        }
         broadcast(Snapshot(seq, snapshot()))
         broadcast(Roster(roster))
     }
@@ -211,7 +217,27 @@ class HostSession(
         broadcast(Snapshot(seq, snapshot()))
     }
 
-    /** Ends sharing: every device is disconnected (the token stops working with a new session). */
+    /**
+     * Stop sharing for good: every linked phone is told ([SessionEnded]) and disconnected gracefully
+     * (the frame gets out first), and nothing it sends counts any more. The caller then [stop]s the
+     * transport, over the radio after a short flush delay (stopping it at once would drop the frame).
+     */
+    fun end() {
+        if (ended) return
+        broadcast(SessionEnded)
+        ended = true
+        links.keys.toList().forEach(transport::disconnect)
+        links.clear()
+        replaced.clear()
+    }
+
+    /** [end] was called: frames are ignored until the transport is stopped. */
+    private var ended = false
+
+    /**
+     * Pauses or ends sharing: every device is disconnected and the transport stops. Without [end]
+     * first (a pause: joining another game, Try again) the guests just see a drop and keep trying.
+     */
     fun stop() {
         links.keys.toList().forEach(transport::disconnect)
         links.clear()
@@ -234,7 +260,7 @@ class HostSession(
     }
 
     override fun onFrame(peer: PeerId, frame: ByteArray) {
-        if (peer in replaced) return
+        if (ended || peer in replaced) return
         when (val decoded = codec.decode(frame)) {
             is Decoded.Message -> {
                 val msg = decoded.message

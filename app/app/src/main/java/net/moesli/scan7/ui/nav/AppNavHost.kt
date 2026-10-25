@@ -70,6 +70,20 @@ import net.moesli.scan7.ui.scan.ScanCapture
 import net.moesli.scan7.ui.scan.ScanRoute
 import net.moesli.scan7.ui.share.JoinRoute
 import net.moesli.scan7.ui.share.SavePlayersDialog
+import net.moesli.scan7.ui.share.StartOwnGameSheet
+import net.moesli.scan7.ui.share.rememberRadioPermissionRequest
+import net.moesli.scan7.ui.gameover.GuestNextUi
+import net.moesli.scan7.ui.gameover.HostNextUi
+import net.moesli.scan7.ui.newgame.newGameMinPlayers
+import net.moesli.scan7.ui.round.RoundMenuRequest
+import net.moesli.scan7.ui.round.RoundMenuRequests
+import net.moesli.scan7.ui.text.resolve
+import net.moesli.scan7.multiplayer.ClientStatus
+import net.moesli.scan7.multiplayer.DeviceLabel
+import net.moesli.scan7.share.GuestAfterGame
+import net.moesli.scan7.share.LinkMode
+import androidx.compose.runtime.saveable.rememberSaveable
+import kotlinx.coroutines.delay
 import net.moesli.scan7.ui.theme.Scan7Theme
 
 /**
@@ -235,6 +249,8 @@ private fun Screen(route: Route, nav: EntryNav, debug: DebugLaunch, models: List
         is Route.NewGame -> NewGameRoute(
             onBack = back,
             onGameStarted = {
+                // A guest's "Take over as host": the new game opens with its share sheet (the QR).
+                if (route.shareOnStart) RoundMenuRequests.send(it, RoundMenuRequest.SHARE)
                 nav.replaceTop(Route.Round(it))
                 // "Same players, new game" while sharing: the guests move along.
                 shareRuntime.hostMovedTo(it)
@@ -389,6 +405,33 @@ private fun GameOverRoute(gameId: Long, nav: EntryNav) {
     val game by remember(gameId) { repository.observeGame(gameId) }.collectAsStateWithLifecycle(initialValue = null)
     // Back from Game over goes Home (the stack below may be gone after a reset anyway).
     BackHandler { nav.reset(Route.Home) }
+    val shareRuntime = remember { AppGraph.share(context) }
+    val share by shareRuntime.state.collectAsStateWithLifecycle()
+    val host = share.host?.takeIf { it.gameId == gameId }
+    val guest = share.guest?.takeIf { it.localGameId == gameId }
+    val permissions = rememberRadioPermissionRequest()
+    val scope = rememberCoroutineScope()
+    // Several games in a row (MULTI_DEVICE §2): after an app restart on Game over, the host shares
+    // again with its saved code and a guest rejoins, so the next game still comes along.
+    val joined = game?.isJoined
+    LaunchedEffect(joined, host == null, guest == null) {
+        if (joined == null || !shareRuntime.radioAvailable || permissions.missing().isNotEmpty()) return@LaunchedEffect
+        val row = repository.shareSession(gameId) ?: return@LaunchedEffect
+        when {
+            joined && guest == null && share.guest == null && row.role == "GUEST" ->
+                shareRuntime.join(net.moesli.scan7.multiplayer.nearby.JoinLink(row.sessionId, row.token), LinkMode.RADIO)
+            !joined && host == null && share.guest == null && row.role == "HOST" -> shareRuntime.host(gameId, LinkMode.RADIO)
+        }
+    }
+    // A guest whose host stays out of reach: after a while, offer to go on without it (it keeps trying).
+    var unreachable by remember(gameId) { mutableStateOf(false) }
+    LaunchedEffect(guest?.status) {
+        unreachable = false
+        if (guest?.status == ClientStatus.CONNECTING || guest?.status == ClientStatus.DISCONNECTED) {
+            delay(GuestAfterGame.UNREACHABLE_AFTER_MS)
+            unreachable = true
+        }
+    }
     val snap = game ?: return Loading()
     if (!snap.state.isOver) {
         // An edit on the scoreboard took the game below the target again: back to the round.
@@ -406,8 +449,11 @@ private fun GameOverRoute(gameId: Long, nav: EntryNav) {
         null
     }
     var saving by remember { mutableStateOf(false) }
-    val shareRuntime = remember { AppGraph.share(context) }
-    val share by shareRuntime.state.collectAsStateWithLifecycle()
+    // A guest going on without its host: the players sheet (null = closed; true = take over as host).
+    var ownGame by rememberSaveable { mutableStateOf<Boolean?>(null) }
+    var starting by remember { mutableStateOf(false) }
+    val afterGame = if (snap.isJoined) GuestAfterGame.of(guest?.status, guest?.joinRejection, unreachable) else null
+    val hostLabel = guest?.host ?: snap.joinedFrom?.takeIf { it.isNotBlank() }?.let { DeviceLabel.OfPlayer(it) }
     GameOverScreen(
         state = snap.toGameOverUi(solo),
         // A joined game: only the host starts the next one (this phone follows it).
@@ -421,12 +467,59 @@ private fun GameOverRoute(gameId: Long, nav: EntryNav) {
         onScoreboard = { nav.push(Route.Scoreboard(gameId)) },
         onSavePlayers = if (snap.isJoined) ({ saving = true }) else null,
         // A guest's Game over (MULTI_DEVICE §2): Leave ends the joined session; the copy stays.
-        onLeave = if (snap.isJoined && share.guest?.localGameId == gameId) ({
+        onLeave = if (snap.isJoined && guest != null) ({
             shareRuntime.leave()
             nav.reset(Route.Home)
         }) else null,
+        // Sharing: the guests stay connected and come along to the next game.
+        hostNext = if (host != null && !snap.state.isSolo) {
+            HostNextUi(
+                phones = host.guests.count { it.connected },
+                onPlayAgain = {
+                    if (!starting) {
+                        starting = true
+                        scope.launch {
+                            runCatching { outlivingUi { repository.playAgain(gameId) } }
+                                .onSuccess { id ->
+                                    shareRuntime.hostMovedTo(id)
+                                    nav.reset(Route.Home, Route.Round(id))
+                                }
+                            starting = false
+                        }
+                    }
+                },
+                onNewGame = { nav.reset(Route.Home, Route.NewGame.samePlayers(snap.state)) },
+                onStopSharing = { shareRuntime.stopHosting() },
+            )
+        } else {
+            null
+        },
+        guestNext = afterGame?.let { a ->
+            val gone = a is GuestAfterGame.HostGone
+            GuestNextUi(
+                message = GuestAfterGame.message(a, hostLabel)?.resolve(),
+                waiting = !gone,
+                onStartOwn = if (gone) ({ ownGame = false }) else null,
+                onTakeOver = if (gone && (shareRuntime.radioAvailable || BuildConfig.DEBUG)) ({ ownGame = true }) else null,
+            )
+        },
     )
     if (saving) SavePlayersDialog(snap, onDone = { saving = false })
+    ownGame?.let { takeOver ->
+        StartOwnGameSheet(
+            players = snap.state.playerIds.mapNotNull { snap.players[it] },
+            takeOver = takeOver,
+            onNext = { ids ->
+                scope.launch {
+                    // Saving the players is what the sheet asked for; then this phone leaves the old game.
+                    val seating = runCatching { outlivingUi { repository.playersForOwnGame(ids) } }.getOrNull() ?: return@launch
+                    if (shareRuntime.state.value.guest?.localGameId == gameId) shareRuntime.leave()
+                    nav.reset(Route.Home, Route.NewGame.ownGame(snap.state, seating, newGameMinPlayers(snap.state.kind), shareOnStart = takeOver))
+                }
+            },
+            onDismiss = { ownGame = null },
+        )
+    }
 }
 
 @Composable

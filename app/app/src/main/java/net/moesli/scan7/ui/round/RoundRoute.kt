@@ -457,7 +457,8 @@ fun RoundRoute(
     var offline by remember(gameId) { mutableStateOf(false) }
     LaunchedEffect(snap.isJoined, guest?.status) {
         offline = false
-        if (snap.isJoined && guest?.status != ClientStatus.JOINED) {
+        // Not after the host stopped sharing: its code is dead, the banner says so (no Join again).
+        if (snap.isJoined && guest?.status != ClientStatus.JOINED && guest?.status != ClientStatus.ENDED) {
             delay(REJOIN_WARNING_MS)
             offline = true
         }

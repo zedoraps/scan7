@@ -230,15 +230,30 @@ class TwoPhoneShareTest {
         val local = g.local
         val localAnna = g.localAnna
         runBlocking { g.hostPhone.runtime.stopHosting().join() }
-        await("guest disconnected") { g.guestPhone.guest?.status != ClientStatus.JOINED }
+        // Over the radio too, the "ended" frame gets out before the links close: the guest knows the
+        // host stopped (its Game over offers to go on without it) and stops searching.
+        await("guest told") { g.guestPhone.guest?.status == ClientStatus.ENDED }
         assertTrue(onThread { "stopAdvertising" in g.hostPhone.radio.api.calls })
         assertTrue(!g.hostPhone.radio.active)
         assertNull(runBlocking { g.hostPhone.repo.shareSession(g.game) })
+        await("guest radio off") { !g.guestPhone.radio.active }
+        await("saved rejoin forgotten") { runBlocking { g.guestPhone.repo.shareSession(local) } == null }
 
-        runBlocking { g.guestPhone.repo.scorePoints(local, localAnna, 9) }
-        Thread.sleep(500) // the guest keeps searching with backoff; nobody may let it in
+        // The copy is read-only now; nothing reaches the host.
+        assertTrue(runCatching { runBlocking { g.guestPhone.repo.scorePoints(local, localAnna, 9) } }.isFailure)
+        Thread.sleep(500)
         assertEquals(0, g.hostTotal(g.anna))
-        assertTrue(g.guestPhone.guest?.status != ClientStatus.JOINED)
+        assertEquals(ClientStatus.ENDED, g.guestPhone.guest?.status)
+    }
+
+    @Test
+    fun aPausedShare_isNoEnd_theGuestKeepsTrying() {
+        val g = Game()
+        // Joining another game over the radio pauses sharing (same code later): no "ended" for the guests.
+        runBlocking { g.hostPhone.runtime.retryHosting(g.game).join() }
+        Thread.sleep(300)
+        assertTrue(g.guestPhone.guest?.status != ClientStatus.ENDED)
+        await("back") { g.guestPhone.guest?.status == ClientStatus.JOINED }
     }
 
     @Test

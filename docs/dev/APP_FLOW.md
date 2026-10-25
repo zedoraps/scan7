@@ -20,6 +20,8 @@ New game has three steps; the header reads "New game" with the step in the subti
 
 "Same players, new game" (Game over, Home history) opens on the **Game** step with that game's players ticked and its game, options and target preselected; Next goes on to its seats, Back to the player list.
 
+**Several games in a row with the same phones** (multiplayer, docs/dev/MULTI_DEVICE.md rule 30). While the game is shared, the host's Game over shows "N phones stay connected", **Play again** (primary: same players, game and options, the next game starts at once) next to **New game · Change first** (the Game step above, Back to "Who's playing?"), then Home and **Stop sharing** (asks first). Every start moves the guests along without a new QR scan. A guest's Game over waits ("Waiting for the next game on Philip's phone…", Save players, Home, Leave game); once the host is gone (stopped, removed this phone, or unreachable for 20 s) it offers **New game with these players** and **Take over as host** (a sheet with the players ticked, saved to this phone's list, then New game; take over opens the new game's QR). A guest whose player isn't in the next game is asked "Who are you now?".
+
 Start opens round 1.
 
 The app persists games, rounds and scores, so an unfinished game survives closing the app and can be resumed.

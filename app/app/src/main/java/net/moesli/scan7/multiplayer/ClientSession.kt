@@ -32,9 +32,19 @@ data class ClientView(
     val joinRejection: JoinRejection? = null,
     /** The host's "My profile" from the [Welcome] (`null` = none / not joined yet). */
     val hostProfile: PlayerProfile? = null,
+    /**
+     * Name of the player this phone was until the host's game no longer had them (a new game without
+     * them, or removed mid-game): the claim screen asks "Who are you now?". `null` once this phone
+     * says who it is (or helps) again.
+     */
+    val formerMe: String? = null,
 )
 
-enum class ClientStatus { CONNECTING, JOINED, DISCONNECTED, REJECTED, LEFT }
+/**
+ * [ENDED]: the host stopped sharing ([SessionEnded]); unlike [DISCONNECTED] nothing reconnects, the
+ * copy stays as it is.
+ */
+enum class ClientStatus { CONNECTING, JOINED, DISCONNECTED, REJECTED, LEFT, ENDED }
 
 /**
  * A guest phone's mirror of the host's game (docs/dev/MULTI_DEVICE.md §4). It never changes the game
@@ -66,6 +76,9 @@ class ClientSession(
     private val nonce = restored?.nonce ?: newNonce()
     private var awaitingResync = false
 
+    /** Every player name seen in this session (host ids), so a player gone from the game can still be named. */
+    private val names = mutableMapOf<Long, String>()
+
     /** This phone's roster entry (who it is, whom it scans), once joined. */
     val me: DeviceInfo? get() = _view.value.roster.firstOrNull { it.deviceId == deviceId }
 
@@ -74,7 +87,7 @@ class ClientSession(
 
     /** Connects over [link] (first join, or a new link after a drop). */
     fun attach(link: ClientTransport) {
-        if (_view.value.status == ClientStatus.REJECTED) return
+        if (_view.value.status == ClientStatus.REJECTED || _view.value.status == ClientStatus.ENDED) return
         // A new link replaces the old one for good (e.g. "Join again"): the old one must stop
         // searching, or two radio links would race for the same host.
         transport?.takeIf { it !== link }?.disconnect()
@@ -171,7 +184,8 @@ class ClientSession(
                     if (msg.sessionId != sessionId) return
                     awaitingResync = false
                     adopt(msg.seq, msg.snapshot, ClientStatus.JOINED)
-                    _view.update { it.copy(roster = msg.roster, hostProfile = msg.hostProfile) }
+                    updateRoster(msg.roster)
+                    _view.update { it.copy(hostProfile = msg.hostProfile) }
                     _view.value.pending.forEach(::send)
                 }
                 is Snapshot -> {
@@ -179,7 +193,13 @@ class ClientSession(
                     adopt(msg.seq, msg.snapshot, _view.value.status)
                 }
                 is Event -> onEvent(msg)
-                is Roster -> _view.update { it.copy(roster = msg.devices) }
+                is Roster -> updateRoster(msg.devices)
+                // Stop sharing: no more reconnects (the code is dead); the copy stays as it is.
+                SessionEnded -> {
+                    _view.update { it.copy(status = ClientStatus.ENDED) }
+                    transport = null
+                    link.disconnect()
+                }
                 is ClaimRejected -> _view.update { it.copy(claimRejection = msg) }
                 is AvatarRejected -> _view.update { it.copy(avatarRejection = msg) }
                 is IntentAck -> settle(msg.intentId)
@@ -206,7 +226,7 @@ class ClientSession(
 
         override fun onDisconnected() {
             if (transport !== link) return
-            _view.update { if (it.status == ClientStatus.REJECTED) it else it.copy(status = ClientStatus.DISCONNECTED) }
+            _view.update { if (it.status == ClientStatus.REJECTED || it.status == ClientStatus.ENDED) it else it.copy(status = ClientStatus.DISCONNECTED) }
         }
     }
 
@@ -231,6 +251,7 @@ class ClientSession(
             send(ResyncRequest(v.seq))
             return
         }
+        (event.action as? ChangeLineup)?.newPlayers?.forEach { names[it.id] = it.name }
         val authors = v.authors.toMutableMap()
         trackAuthors(authors, event.action.touches(game), event.by ?: HOST_DEVICE, game.currentRound.number, next)
         _view.update {
@@ -246,6 +267,7 @@ class ClientSession(
     }
 
     private fun adopt(seq: Long, snapshot: GameSnapshot, status: ClientStatus) {
+        snapshot.players.forEach { names[it.id] = it.name }
         _view.update {
             it.copy(
                 status = status,
@@ -255,6 +277,22 @@ class ClientSession(
                 seq = seq,
             )
         }
+    }
+
+    /**
+     * A new roster. This phone lost its `me` because that player left the host's game (not because
+     * another phone took them over: then they are still seated) → [ClientView.formerMe], so the claim
+     * screen asks "Who are you now?" instead of leaving this phone a silent helper.
+     */
+    private fun updateRoster(devices: List<DeviceInfo>) = _view.update { v ->
+        val before = v.roster.firstOrNull { it.deviceId == deviceId }
+        val after = devices.firstOrNull { it.deviceId == deviceId }
+        val formerMe = when {
+            after?.me != null || after?.helperName != null -> null
+            before?.me != null && v.game?.playerIds?.contains(before.me) == false -> names[before.me] ?: v.formerMe
+            else -> v.formerMe
+        }
+        v.copy(roster = devices, formerMe = formerMe)
     }
 
     private fun settle(intentId: String) = _view.update { it.copy(pending = it.pending.filterNot { p -> p.intentId == intentId }) }
