@@ -77,4 +77,32 @@ class ProfileRepositoryTest {
         repo.saveShareSession(ShareSessionEntity(game, "HOST", "s", "t", state.toJson(), 1))
         assertEquals("Anna", repo.suggestedProfile()?.name)
     }
+
+    @Test
+    fun profile_isTheSamePersonAsAPlayer() = runBlocking {
+        // A player with the profile's name is linked and takes the profile's avatar.
+        val oe = repo.addPlayer("Ö", AvatarCatalog.examples[3].second)
+        val saved = repo.saveMyProfile("ö", avatar)
+        assertEquals(oe, repo.myPlayerId(saved))
+        assertEquals(avatar, repo.players.first().single { it.id == oe }.avatar)
+        assertEquals("ö", repo.players.first().single { it.id == oe }.name)
+        // Editing that player changes the profile; editing someone else doesn't.
+        val other = repo.addPlayer("Desi")
+        repo.updatePlayer(oe, "Öz", AvatarCatalog.examples[2].second)
+        repo.updatePlayer(other, "Desi", AvatarCatalog.examples[4].second)
+        assertEquals("Öz", repo.myProfile()!!.name)
+        assertEquals(AvatarCatalog.examples[2].second.normalized(), repo.myProfile()!!.avatar)
+        // A renamed profile stays linked to the same player (no new one).
+        repo.saveMyProfile("Oz", avatar)
+        assertEquals(2, repo.players.first().size)
+        assertEquals("Oz", repo.players.first().single { it.id == oe }.name)
+    }
+
+    @Test
+    fun profile_withoutAMatchingPlayer_addsOne() = runBlocking {
+        val saved = repo.saveMyProfile("Philip", avatar)
+        val id = repo.myPlayerId(saved)!!
+        assertEquals(listOf("Philip"), repo.players.first().map { it.name })
+        assertEquals(id, repo.players.first().single().id)
+    }
 }

@@ -219,6 +219,10 @@ class GameRepository(
         db.withTransaction {
             val player = checkNotNull(playerDao.byId(id)) { "No player $id" }
             playerDao.update(player.copy(name = clean, avatarFace = a.face, avatarPattern = a.pattern, avatarColor = a.color))
+            // Editing the player "My profile" is: the profile follows (they are one person).
+            myProfile()?.takeIf { myPlayerId(it) == id }?.let { p ->
+                settingsDao.put(SettingEntity(KEY_MY_PROFILE, p.copy(name = clean, avatar = a).cleaned().toJson()))
+            }
         }
     }
 
@@ -486,13 +490,36 @@ class GameRepository(
 
     /**
      * Saves "My profile" with [name] and [avatar]; the random profile id is made on the first save and
-     * then kept (the host recognises the person by it). Returns the stored profile.
+     * then kept (the host recognises the person by it). The profile IS a player of this phone's list
+     * (linked through the alias table with the profile's own id, [myPlayerId]): that player takes the
+     * same name and avatar; without a link the player with the same name is linked, else one is added.
+     * Returns the stored profile.
      */
     suspend fun saveMyProfile(name: String, avatar: Avatar): PlayerProfile = db.withTransaction {
         val clean = name.trim().take(MAX_NAME_LENGTH).trim()
         require(clean.isNotEmpty()) { "Name is empty" }
         val id = PlayerProfile.fromJson(settingsDao.get(KEY_MY_PROFILE))?.id ?: java.util.UUID.randomUUID().toString()
-        PlayerProfile(id, clean, avatar).cleaned().also { settingsDao.put(SettingEntity(KEY_MY_PROFILE, it.toJson())) }
+        val profile = PlayerProfile(id, clean, avatar).cleaned()
+        settingsDao.put(SettingEntity(KEY_MY_PROFILE, profile.toJson()))
+        val a = profile.avatar
+        val linked = myPlayerId(profile)
+        if (linked != null) {
+            playerDao.byId(linked)?.let { playerDao.update(it.copy(name = profile.name, avatarFace = a.face, avatarPattern = a.pattern, avatarColor = a.color)) }
+        } else {
+            val own = playerDao.byId(
+                playerDao.active().firstOrNull { JoinMatch.sameName(it.name, profile.name) }?.id
+                    ?: playerDao.insert(PlayerEntity(name = profile.name, avatarFace = a.face, avatarPattern = a.pattern, avatarColor = a.color, createdAt = clock())),
+            )!!
+            playerDao.update(own.copy(name = profile.name, avatarFace = a.face, avatarPattern = a.pattern, avatarColor = a.color))
+            shareDao.addAlias(PlayerAliasEntity(profile.id, own.id, clock()))
+        }
+        profile
+    }
+
+    /** The player of this phone's list that "My profile" is (alias with the profile's own id), if any. */
+    suspend fun myPlayerId(profile: PlayerProfile? = null): Long? {
+        val p = profile ?: myProfile() ?: return null
+        return shareDao.aliases(p.id).firstOrNull { id -> playerDao.byId(id)?.let { !it.archived && !it.joinedOnly } == true }
     }
 
     /**
