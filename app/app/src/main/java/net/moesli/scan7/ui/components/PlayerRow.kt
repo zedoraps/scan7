@@ -1,5 +1,6 @@
 package net.moesli.scan7.ui.components
 
+import net.moesli.scan7.ui.text.formatPoints
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -148,7 +149,7 @@ private fun PlayerRowContent(
                 if (player.isLeader && !narrow && showScore) LeaderBadge(size = 20.dp)
             }
             if (showScore) Text(
-                text = player.total.toString(),
+                text = formatPoints(player.total),
                 color = look.ink,
                 style = if (size == RowSize.Regular) Scan7Type.total24 else Scan7Type.total18,
                 textAlign = TextAlign.End,

@@ -3,6 +3,7 @@ package net.moesli.scan7
 import android.content.Context
 import android.net.Uri
 import android.os.Bundle
+import android.os.SystemClock
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -17,6 +18,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import net.moesli.scan7.ui.home.HomeLoading
 import java.io.File
 import net.moesli.scan7.camera.VolumeKeyShutter
 import net.moesli.scan7.debug.DebugSeedLaunch
@@ -62,7 +64,12 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         // Branded splash on every API level (Theme.Scan7.Starting → Theme.Scan7; API 33+: the palette's).
-        installSplashScreen()
+        // It stays up while Home loads its data (HomeLoading), so a cold start goes splash → Home
+        // with its Resume card, not splash → empty ground → Home.
+        val shownAt = SystemClock.uptimeMillis()
+        installSplashScreen().setKeepOnScreenCondition {
+            HomeLoading.waiting && SystemClock.uptimeMillis() - shownAt < HomeLoading.MAX_SPLASH_MS
+        }
         // The player's light / dark window theme, before super.onCreate builds the window.
         WindowTheme.setWindowTheme(this)
         super.onCreate(savedInstanceState)

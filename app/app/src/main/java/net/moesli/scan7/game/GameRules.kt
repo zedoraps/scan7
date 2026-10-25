@@ -199,6 +199,12 @@ data class BrutalOptions(
     /** How one row scores with these options. */
     val rowRules: RowRules get() = RowRules(floorAtZero = !negativePoints, bustKeepsMinus = bustMinus)
 
+    /**
+     * These options for a game of [players] players: "−15 for another player" ([stealBonus]) needs
+     * another player, so a solo game never has it.
+     */
+    fun forPlayers(players: Int): BrutalOptions = if (players < 2 && stealBonus) copy(stealBonus = false) else this
+
     companion object {
         val OFF = BrutalOptions()
         val ALL = BrutalOptions(negativePoints = true, bustMinus = true, stealBonus = true)

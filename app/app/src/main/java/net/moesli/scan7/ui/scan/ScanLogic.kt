@@ -1,5 +1,6 @@
 package net.moesli.scan7.ui.scan
 
+import net.moesli.scan7.ui.text.formatPoints
 import net.moesli.scan7.ui.text.spokenText
 import net.moesli.scan7.ui.text.chipText
 import net.moesli.scan7.ui.text.uiText
@@ -206,7 +207,7 @@ fun breakdownFormula(cards: List<Card>, rules: RowRules = RowRules.DEFAULT): Lis
             }
         }
     }
-    return parts + FormulaPart(score.total.toString(), FormulaKind.TOTAL)
+    return parts + FormulaPart(formatPoints(score.total), FormulaKind.TOTAL)
 }
 
 /**

@@ -1,5 +1,6 @@
 package net.moesli.scan7.ui.scan
 
+import net.moesli.scan7.ui.text.formatPoints
 import androidx.compose.ui.platform.LocalResources
 import net.moesli.scan7.ui.text.resolve
 import androidx.compose.ui.res.stringResource
@@ -338,7 +339,7 @@ internal fun ScanBoxesOverlay(
     val excludedTag = stringResource(R.string.box_excluded)
     val labels = remember(resources, excludedTag) {
         Card.entries.associate { c -> Pair<GameCard, String>(c, c.chipLabel().resolve(resources)) } +
-            SkyjoCard.entries.associate { c -> Pair<GameCard, String>(c, c.value.toString()) }
+            SkyjoCard.entries.associate { c -> Pair<GameCard, String>(c, formatPoints(c.value)) }
     }
     Canvas(modifier) {
         if (imageWidth <= 0 || imageHeight <= 0) return@Canvas

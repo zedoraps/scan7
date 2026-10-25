@@ -1,5 +1,6 @@
 package net.moesli.scan7.ui.gameover
 
+import net.moesli.scan7.ui.text.formatPoints
 import net.moesli.scan7.ui.text.UiText
 import net.moesli.scan7.ui.text.resolve
 import androidx.compose.ui.res.pluralStringResource
@@ -186,7 +187,7 @@ private fun Winners(state: GameOverUi) {
     val total = winners.firstOrNull()?.player?.total ?: 0
     val headline = state.headline.resolve()
     // "Lena wins with 88 points" / "Lena gewinnt mit 88 Punkten" (dative plural).
-    val points = pluralStringResource(R.plurals.points_with, total, total)
+    val points = pluralStringResource(R.plurals.points_with, total, formatPoints(total))
     val description = if (winners.isEmpty()) headline else stringResource(R.string.gameover_headline_description, headline, points)
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -218,7 +219,7 @@ private fun Winners(state: GameOverUi) {
         )
         Text(
             // The visible line is nominative ("200 Punkte"); only the TalkBack sentence uses the dative.
-            if (shared) pluralStringResource(R.plurals.gameover_points_each, total, total) else pluralStringResource(R.plurals.points, total, total),
+            if (shared) pluralStringResource(R.plurals.gameover_points_each, total, formatPoints(total)) else pluralStringResource(R.plurals.points, total, formatPoints(total)),
             color = colors.accent,
             style = Scan7Type.total18,
             textAlign = TextAlign.Center,
@@ -237,7 +238,7 @@ private fun SoloOutcome(state: GameOverUi, solo: SoloResult) {
     val player = state.standings.firstOrNull()?.player ?: return
     val headline = solo.headline().resolve()
     val best = solo.bestLine()?.resolve()
-    val total = pluralStringResource(R.plurals.points, player.total, player.total)
+    val total = pluralStringResource(R.plurals.points, player.total, formatPoints(player.total))
     val label = stringResource(R.string.gameover_solo)
     val description = listOfNotNull(label, player.name, headline, total, best).joinToString(", ")
     Column(
@@ -286,7 +287,7 @@ private fun StandingRow(s: StandingUi) {
     // A player who left mid-game has no rank: "left" instead.
     val rank = if (s.left) stringResource(R.string.gameover_left) else ordinal(s.rank).resolve()
     val adjusted = s.player.adjustmentText()?.resolve()?.let { ", $it" }.orEmpty()
-    val description = stringResource(R.string.gameover_standing_description, rank, s.player.name, pluralStringResource(R.plurals.points, s.player.total, s.player.total)) +
+    val description = stringResource(R.string.gameover_standing_description, rank, s.player.name, pluralStringResource(R.plurals.points, s.player.total, formatPoints(s.player.total))) +
         adjusted + if (s.isWinner) stringResource(R.string.gameover_winner) else ""
     Row(
         horizontalArrangement = Arrangement.spacedBy(Scan7Spacing.m),
@@ -312,7 +313,7 @@ private fun StandingRow(s: StandingUi) {
             FitText(s.player.name, Scan7Type.text15, color = ink, modifier = Modifier.weight(1f, fill = false))
             if (s.isWinner) LeaderBadge(size = 20.dp)
         }
-        Text(s.player.total.toString(), color = ink, style = Scan7Type.total18, textAlign = TextAlign.End)
+        Text(formatPoints(s.player.total), color = ink, style = Scan7Type.total18, textAlign = TextAlign.End)
     }
 }
 

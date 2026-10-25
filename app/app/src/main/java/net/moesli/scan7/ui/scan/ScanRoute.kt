@@ -80,7 +80,7 @@ fun ScanRoute(
     // Full-screen bust overlay on the camera (player id while shown) and its Undo signal.
     var bustShown by remember { mutableStateOf<Long?>(null) }
     var bustUndo by remember { mutableStateOf<CompletableDeferred<Unit>?>(null) }
-    // Brutal mode: a confirmed Flip 7 waiting for its "+15 for me / −15 for …" choice.
+    // Brutal mode: a confirmed Flip 7 waiting for its "+15 for <name> / −15 for …" choice.
     var pendingFlip7 by remember { mutableStateOf<ScanOutcome?>(null) }
     val snap = snapshot
     val state = snap?.state
@@ -154,11 +154,10 @@ fun ScanRoute(
     val saveOutcome = { outcome: ScanOutcome, bonusTarget: Long? ->
         save("saving the result") { scoreCards(gameId, playerId, outcome.toConfirmedCards(), outcome.resultSource, roundNumber, bonusTarget) }
     }
-    // Brutal mode: a Flip 7 first asks "+15 for me" or "−15 for …" (Cancel stays on the review / manual screen).
+    // Brutal mode: a Flip 7 first asks "+15 for <name>" or "−15 for …" (Cancel stays on the review / manual screen).
     pendingFlip7?.let { outcome ->
-        val others = state.everyoneIds.withIndex()
-            .filter { (_, id) -> id != playerId && state.playedIn(id, roundNumber) }
-            .map { (i, _) -> players[i] }
+        val targets = state.flip7BonusTargets(playerId, roundNumber).toSet()
+        val others = state.everyoneIds.withIndex().filter { (_, id) -> id in targets }.map { (i, _) -> players[i] }
         Flip7BonusDialog(
             player = player,
             others = others,
@@ -174,7 +173,9 @@ fun ScanRoute(
         ScanFlowContent(
             player = player,
             onResult = { outcome ->
-                if (state.brutal.stealBonus && state.rules.score(outcome.toConfirmedCards()).flip7) pendingFlip7 = outcome else saveOutcome(outcome, null)
+                // No choice without another player of the round (solo): the Flip 7 takes its +15.
+                val asks = state.flip7BonusTargets(playerId, roundNumber).isNotEmpty() && state.rules.score(outcome.toConfirmedCards()).flip7
+                if (asks) pendingFlip7 = outcome else saveOutcome(outcome, null)
             },
             onCancel = onLeave,
             modifier = modifier,

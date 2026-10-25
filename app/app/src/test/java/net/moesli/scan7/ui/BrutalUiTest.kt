@@ -47,7 +47,7 @@ class BrutalUiTest {
         assertEquals(ScoreCell(ResultStatus.BUST, -4), cells[2])
         assertEquals("BUST −4", cells[2].text().en)
         assertEquals("RAUS −4", cells[2].text().de)
-        assertEquals("Round 1, Ben: -7 points, −15 from a Flip 7", cells[1].describe(1, "Ben").en)
+        assertEquals("Round 1, Ben: −7 points, −15 from a Flip 7", cells[1].describe(1, "Ben").en)
         assertEquals(listOf(34, -7, -4), scoreTable(s).totals)
         // An open player already hit shows the −15 instead of "–".
         val open = GameState.newGame(players, kind = GameKind.VENGEANCE, brutal = BrutalOptions.ALL)

@@ -27,6 +27,7 @@ import androidx.navigation3.ui.NavDisplay
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import net.moesli.scan7.BuildConfig
+import net.moesli.scan7.game.ScoreAdjustment
 import net.moesli.scan7.game.isSolo
 import net.moesli.scan7.game.soloResult
 import net.moesli.scan7.game.soloGames
@@ -335,18 +336,46 @@ private fun ScoreboardRoute(gameId: Long, nav: EntryNav) {
         trailing = { if (snap.isJoined) TextLinkButton(stringResource(R.string.save_players_action), { saving = true }) },
     )
     if (saving) SavePlayersDialog(snap, onDone = { saving = false })
+    // Last removed edit, for the dialog's "Removed … · Undo" line (as in the player sheet).
+    var removed by remember { mutableStateOf<ScoreAdjustment?>(null) }
+    var restoring by remember { mutableStateOf(false) }
     adjustmentsOf?.let { id ->
         val list = snap.state.adjustments.filter { it.playerId == id }
-        // Closes by itself once the last edit is removed.
-        if (list.isEmpty()) {
+        val close = {
             adjustmentsOf = null
+            removed = null
+        }
+        // An undone edit is back in the list: the "Removed … · Undo" line goes.
+        if (restoring && list.isNotEmpty()) {
+            restoring = false
+            removed = null
+        }
+        // Closes by itself once the last edit is removed and its Undo is gone.
+        if (list.isEmpty() && removed == null) {
+            close()
         } else {
             AdjustmentsDialog(
                 name = snap.players[id]?.name.orEmpty(),
                 adjustments = list,
                 // A joined game is a read-only copy.
-                onRemove = if (snap.isJoined) null else ({ a -> scope.launch { outlivingUi { repository.removeAdjustment(gameId, a.id) } } }),
-                onDismiss = { adjustmentsOf = null },
+                onRemove = if (snap.isJoined) null else ({ a ->
+                    removed = a
+                    scope.launch { outlivingUi { repository.removeAdjustment(gameId, a.id) } }
+                }),
+                onDismiss = close,
+                removed = removed.takeUnless { restoring },
+                onRestore = { a ->
+                    // `removed` is cleared once the edit is back in the list (above), so the dialog
+                    // doesn't close on the empty list meanwhile; `restoring` hides the line at once
+                    // (one tap = one restore).
+                    restoring = true
+                    scope.launch {
+                        runCatching { outlivingUi { repository.restoreAdjustment(gameId, a) } }.onFailure {
+                            restoring = false
+                            removed = null
+                        }
+                    }
+                },
             )
         }
     }

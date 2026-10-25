@@ -39,13 +39,13 @@
     <string name="names_and">%1$s und %2$s</string>
     <string name="points_short">PKT</string>
     <plurals name="points">
-        <item quantity="one">%d Punkt</item>
-        <item quantity="other">%d Punkte</item>
+        <item quantity="one">%1$s Punkt</item>
+        <item quantity="other">%1$s Punkte</item>
     </plurals>
     <!-- "… mit 88 Punkten" (Dativ). -->
     <plurals name="points_with">
-        <item quantity="one">%d Punkt</item>
-        <item quantity="other">%d Punkten</item>
+        <item quantity="one">%1$s Punkt</item>
+        <item quantity="other">%1$s Punkten</item>
     </plurals>
     <plurals name="rounds">
         <item quantity="one">%d Runde</item>
@@ -110,8 +110,8 @@
     <string name="home_resume_title">Spiel fortsetzen</string>
     <string name="home_resume">Weiterspielen</string>
     <string name="home_no_points">Noch keine Punkte</string>
-    <string name="home_leader_one">%1$s führt · %2$d</string>
-    <string name="home_leader_many">%1$s führen · %2$d</string>
+    <string name="home_leader_one">%1$s führt · %2$s</string>
+    <string name="home_leader_many">%1$s führen · %2$s</string>
     <plurals name="home_resume_description">
         <item quantity="one">Laufendes Spiel, Runde %2$d, %1$d Spieler, %3$s</item>
         <item quantity="other">Laufendes Spiel, Runde %2$d, %1$d Spieler, %3$s</item>
@@ -283,7 +283,7 @@
     </plurals>
     <string name="flip7_choice_title">Flip 7 für %1$s!</string>
     <string name="flip7_choice_body">Behalte den Bonus oder zieh ihn jemand anderem ab.</string>
-    <string name="flip7_choice_me">+15 für mich</string>
+    <string name="flip7_choice_me">+15 für %1$s</string>
     <string name="flip7_choice_other">−15 für %1$s</string>
     <string name="sheet_bonus_to">Flip 7: −15 für %1$s statt +15</string>
     <string name="sheet_bonus_from">%1$s durch einen Flip 7 von %2$s</string>
@@ -365,8 +365,8 @@
     <string name="gameover_share">%1$s teilen sich den Sieg</string>
     <string name="gameover_no_winner">Kein Sieger</string>
     <plurals name="gameover_points_each">
-        <item quantity="one">je %d Punkt</item>
-        <item quantity="other">je %d Punkte</item>
+        <item quantity="one">je %1$s Punkt</item>
+        <item quantity="other">je %1$s Punkte</item>
     </plurals>
     <string name="gameover_headline_description">%1$s mit %2$s</string>
     <string name="gameover_standing_description">%1$s, %2$s, %3$s</string>
@@ -406,7 +406,7 @@
     <string name="adjust_error_zero">Gib eine Zahl außer 0 ein</string>
     <string name="adjust_step_add">%1$d addieren</string>
     <string name="adjust_step_subtract">%1$d abziehen</string>
-    <string name="adjust_preview">Summe %1$d → %2$d</string>
+    <string name="adjust_preview">Summe %1$s → %2$s</string>
     <string name="adjust_round">Runde %1$d</string>
     <string name="adjust_plus">plus %1$d</string>
     <string name="adjust_minus">minus %1$d</string>
@@ -543,7 +543,7 @@
     <string name="camera_type_description">Karten stattdessen von Hand eingeben</string>
     <string name="camera_type">Eingeben</string>
     <string name="camera_banner_description">%1$s: %2$s, %3$s</string>
-    <string name="camera_banner">%1$s · %2$d %3$s</string>
+    <string name="camera_banner">%1$s · %2$s %3$s</string>
     <string name="camera_torch">Taschenlampe</string>
     <string name="camera_zoom">Zoom %1$s</string>
     <plurals name="camera_cards_seen">

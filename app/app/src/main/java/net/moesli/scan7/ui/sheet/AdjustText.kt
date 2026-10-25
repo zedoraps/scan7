@@ -1,5 +1,7 @@
 package net.moesli.scan7.ui.sheet
 
+import net.moesli.scan7.ui.text.formatPoints
+import net.moesli.scan7.ui.text.formatSigned
 import net.moesli.scan7.ui.text.uiText
 import net.moesli.scan7.ui.text.UiText
 import net.moesli.scan7.R
@@ -72,11 +74,7 @@ fun flipSign(text: String): String {
 }
 
 /** Display text: "+10", "−12" (typographic minus), "0". */
-fun formatDelta(delta: Int): String = when {
-    delta > 0 -> "+$delta"
-    delta < 0 -> "$MINUS${-delta}"
-    else -> "0"
-}
+fun formatDelta(delta: Int): String = formatSigned(delta)
 
 /** Step button label: "+5", "−10". */
 fun stepLabel(step: Int): String = formatDelta(step)
@@ -85,7 +83,7 @@ fun stepLabel(step: Int): String = formatDelta(step)
 fun stepDescription(step: Int): UiText = if (step > 0) uiText(R.string.adjust_step_add, step) else uiText(R.string.adjust_step_subtract, -step)
 
 /** Preview under the field: "Total 123 → 133". */
-fun adjustPreview(total: Int, delta: Int): UiText = uiText(R.string.adjust_preview, total, total + delta)
+fun adjustPreview(total: Int, delta: Int): UiText = uiText(R.string.adjust_preview, formatPoints(total), formatPoints(total + delta))
 
 /** One adjustment in the sheet list: "penalty · round 2" / "round 2" (the delta is shown separately). */
 fun adjustmentDetail(adjustment: ScoreAdjustment): UiText =

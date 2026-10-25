@@ -1,5 +1,6 @@
 package net.moesli.scan7.ui.history
 
+import net.moesli.scan7.ui.text.formatPoints
 import net.moesli.scan7.ui.components.FitText
 import net.moesli.scan7.ui.text.uiPlural
 import net.moesli.scan7.ui.text.uiText
@@ -62,6 +63,7 @@ import net.moesli.scan7.game.ResultStatus
 import net.moesli.scan7.ui.components.CappedFontScale
 import net.moesli.scan7.ui.components.PlayerUi
 import net.moesli.scan7.ui.components.adjustmentText
+import net.moesli.scan7.ui.sheet.AdjustmentRemovedLine
 import net.moesli.scan7.ui.components.ScreenHeader
 import net.moesli.scan7.ui.components.bottomButtonsInsets
 import net.moesli.scan7.ui.components.centeredMaxWidth
@@ -391,10 +393,13 @@ private fun Cell(cell: ScoreCell, description: String, onClick: (() -> Unit)?, c
                     .fillMaxSize()
                     .background(colors.bust, RoundedCornerShape(Scan7Radii.tagCard)),
             ) {
+                val style = if (compact) Scan7Type.tag10.copy(fontSize = 8.sp, letterSpacing = 0.sp) else Scan7Type.tag10
+                // A bust hit by a Flip 7's −15: "BUST −15†" inside the tag, in its on-colour (a muted
+                // mark on the magenta corner was invisible and the −15 read like minus cards).
                 Text(
-                    text,
-                    color = colors.onAccent,
-                    style = if (compact) Scan7Type.tag10.copy(fontSize = 8.sp, letterSpacing = 0.sp) else Scan7Type.tag10,
+                    if (cell.bonusHit != 0) text + BONUS_HIT_MARK else text,
+                    color = colors.onBust,
+                    style = style,
                     maxLines = 1,
                     softWrap = false,
                 )
@@ -416,8 +421,6 @@ private fun Cell(cell: ScoreCell, description: String, onClick: (() -> Unit)?, c
                 if (cell.bonusHit != 0) BonusHitMark()
             }
         }
-        // A bust hit by a Flip 7's −15: the mark sits on the magenta tag's corner.
-        if (cell.status == ResultStatus.BUST && cell.bonusHit != 0) BonusHitMark(Modifier.align(Alignment.TopEnd))
     }
 }
 
@@ -521,7 +524,7 @@ private fun TotalsRow(table: ScoreTable, rowIndex: Int, players: List<PlayerUi>)
                 // Shrinks to fit: 3-digit totals in 10 narrow columns (or a large font scale) were clipped.
                 val style = if (!narrow) Scan7Type.total15 else Scan7Type.total13.copy(fontSize = 11.sp)
                 BasicText(
-                    total.toString(),
+                    formatPoints(total),
                     style = style.copy(color = if (leader) colors.accent else colors.text, textAlign = TextAlign.Center),
                     maxLines = 1,
                     softWrap = false,
@@ -535,7 +538,8 @@ private fun TotalsRow(table: ScoreTable, rowIndex: Int, players: List<PlayerUi>)
 
 /**
  * A player's total edits from the scoreboard's "±" row: amount, round and note per edit, newest
- * last; [onRemove] (`null` = read-only, e.g. a joined copy) removes one at once, like the player sheet.
+ * last; [onRemove] (`null` = read-only, e.g. a joined copy) removes one at once, like the player
+ * sheet's ✕, with the same "Removed +10 · Undo" line ([removed], Undo = [onRestore]).
  */
 @Composable
 fun AdjustmentsDialog(
@@ -543,6 +547,8 @@ fun AdjustmentsDialog(
     adjustments: List<ScoreAdjustment>,
     onRemove: ((ScoreAdjustment) -> Unit)?,
     onDismiss: () -> Unit,
+    removed: ScoreAdjustment? = null,
+    onRestore: (ScoreAdjustment) -> Unit = {},
 ) {
     val colors = Scan7Theme.colors
     Scan7Dialog(onDismiss = onDismiss) {
@@ -568,6 +574,7 @@ fun AdjustmentsDialog(
                 }
             }
         }
+        if (removed != null) AdjustmentRemovedLine(removed, onRestore)
         SecondaryButton(stringResource(R.string.action_done), onDismiss, Modifier.fillMaxWidth(), height = 56.dp, textStyle = Scan7Type.button.copy(fontSize = 14.sp))
     }
 }

@@ -1,5 +1,6 @@
 package net.moesli.scan7.ui.scan
 
+import net.moesli.scan7.ui.text.formatPoints
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -282,16 +283,16 @@ private fun SkyjoStatus(player: PlayerUi, points: Int, roundNumber: Int?, overLi
             PlayerAvatar(player.avatar, ReviewAvatar)
             Column(verticalArrangement = Arrangement.spacedBy(2.dp), modifier = Modifier.weight(1f)) {
                 FitText(player.name, Scan7Type.button.copy(fontSize = 17.sp), color = colors.text, minSize = 12.dp)
-                val progress = "${player.total} → ${player.total + points}"
+                val progress = "${formatPoints(player.total)} → ${formatPoints(player.total + points)}"
                 Text(
                     text = roundNumber?.let { stringResource(R.string.review_round_progress, it, progress) } ?: progress,
                     color = colors.textMuted,
                     style = Scan7Type.text12,
                 )
             }
-            val pointsDescription = pluralStringResource(R.plurals.points, points, points)
+            val pointsDescription = pluralStringResource(R.plurals.points, points, formatPoints(points))
             Text(
-                text = points.toString(),
+                text = formatPoints(points),
                 color = colors.accent,
                 style = ScoreNumberStyle.copy(fontSize = 40.sp, lineHeight = 48.sp).cappedScale(1.4f),
                 maxLines = 1,
@@ -331,7 +332,7 @@ private fun SkyjoChips(chips: List<SkyjoChip>, onToggleExclude: (Int) -> Unit) {
             modifier = Modifier.fillMaxWidth(),
         ) {
             chips.forEach { chip ->
-                val label = chip.card?.value?.toString() ?: backLabel
+                val label = chip.card?.value?.let(::formatPoints) ?: backLabel
                 val action = stringResource(if (chip.excluded) R.string.review_include else R.string.review_leave_out, label)
                 SkyjoReviewChip(label, back = chip.card == null, excluded = chip.excluded, action = action) { onToggleExclude(chip.index) }
             }

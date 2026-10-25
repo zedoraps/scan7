@@ -17,7 +17,16 @@ class AutoNextRoundTest {
         mayStartNext: Boolean = true,
         busy: Boolean = false,
         cancelledRound: Int? = null,
-    ) = autoNextRuns(enabled, mayStartNext, state, busy, cancelledRound)
+        undoShowing: Boolean = false,
+    ) = autoNextRuns(enabled, mayStartNext, state, busy, cancelledRound, undoShowing)
+
+    @Test
+    fun waitsWhileAnUndoToastShows() {
+        // A bust's "Undo" must not run out with the round: no countdown while the toast is up.
+        val bustLast = start.scorePoints(1, 20, 2).bust(2, now = 2)
+        assertTrue(runs(bustLast))
+        assertFalse(runs(bustLast, undoShowing = true))
+    }
 
     @Test
     fun setting_defaultsOn_onlyAnExplicitOffTurnsItOff() {

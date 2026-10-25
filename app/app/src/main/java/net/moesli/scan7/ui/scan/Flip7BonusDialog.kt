@@ -1,5 +1,6 @@
 package net.moesli.scan7.ui.scan
 
+import net.moesli.scan7.ui.text.formatPoints
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
@@ -56,7 +57,7 @@ import net.moesli.scan7.ui.theme.Scan7Type
 private val RowAvatar = avatarSizeForHeight(30.dp)
 
 /**
- * Brutal mode, saving a Flip 7 ([net.moesli.scan7.game.BrutalOptions.stealBonus]): "+15 for me"
+ * Brutal mode, saving a Flip 7 ([net.moesli.scan7.game.BrutalOptions.stealBonus]): "+15 for <name>"
  * (first, preselected) or "−15 for …" one of the [others] of the round (avatar, name and current
  * total, highest total first). A tap only selects (radio); Save confirms ([onPick] with the
  * target's id, `null` for me). [current] preselects the stored choice when editing. Cancel / Back
@@ -109,7 +110,7 @@ private fun Flip7BonusContent(
             .heightIn(max = 400.dp)
             .verticalScroll(rememberScrollState()),
     ) {
-        ChoiceRow(player, stringResource(R.string.flip7_choice_me), selected = selected == null) { selected = null }
+        ChoiceRow(player, stringResource(R.string.flip7_choice_me, player.name), selected = selected == null) { selected = null }
         sorted.forEach { p ->
             ChoiceRow(p, stringResource(R.string.flip7_choice_other, p.name), selected = selected == p.id) { selected = p.id }
         }
@@ -136,7 +137,7 @@ private fun Flip7BonusContent(
 private fun ChoiceRow(player: PlayerUi, label: String, selected: Boolean, onClick: () -> Unit) {
     val colors = Scan7Theme.colors
     val shape = RoundedCornerShape(Scan7Radii.tagRow)
-    val pointsSpoken = pluralStringResource(R.plurals.points, player.total, player.total)
+    val pointsSpoken = pluralStringResource(R.plurals.points, player.total, formatPoints(player.total))
     Row(
         horizontalArrangement = Arrangement.spacedBy(Scan7Spacing.m),
         verticalAlignment = Alignment.CenterVertically,
@@ -162,7 +163,7 @@ private fun ChoiceRow(player: PlayerUi, label: String, selected: Boolean, onClic
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
-        Text(player.total.toString(), color = colors.textMuted, style = Scan7Type.text14)
+        Text(formatPoints(player.total), color = colors.textMuted, style = Scan7Type.text14)
     }
 }
 

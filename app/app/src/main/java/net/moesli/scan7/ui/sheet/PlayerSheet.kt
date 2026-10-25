@@ -1,5 +1,6 @@
 package net.moesli.scan7.ui.sheet
 
+import net.moesli.scan7.ui.text.formatPoints
 import net.moesli.scan7.ui.text.UiText
 
 import net.moesli.scan7.ui.components.FitText
@@ -253,6 +254,28 @@ fun PlayerSheet(
 }
 
 /**
+ * "Removed +10 · Undo" after a total edit was removed (player sheet ✕, scoreboard's total edits
+ * Remove); announced politely to TalkBack.
+ */
+@Composable
+fun AdjustmentRemovedLine(removed: ScoreAdjustment, onUndo: (ScoreAdjustment) -> Unit, modifier: Modifier = Modifier) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = modifier
+            .fillMaxWidth()
+            .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+    ) {
+        Text(
+            stringResource(R.string.sheet_removed, formatDelta(removed.delta)),
+            color = Scan7Theme.colors.textMuted,
+            style = Scan7Type.text13,
+            modifier = Modifier.weight(1f),
+        )
+        TextLinkButton(stringResource(R.string.action_undo), onClick = { onUndo(removed) })
+    }
+}
+
+/**
  * "Adjust total" button plus the player's adjustments ("+10  penalty · round 2  ✕"); after a
  * removal an "Adjustment removed · Undo" line. Content of [PlayerSheet] (previews).
  */
@@ -271,22 +294,7 @@ fun AdjustSection(
             SectionLabel(stringResource(R.string.sheet_adjustments))
             state.adjustments.forEach { AdjustmentRow(it, onRemove = { onRemove(it) }) }
         }
-        if (removed != null) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
-            ) {
-                Text(
-                    stringResource(R.string.sheet_removed, formatDelta(removed.delta)),
-                    color = colors.textMuted,
-                    style = Scan7Type.text13,
-                    modifier = Modifier.weight(1f),
-                )
-                TextLinkButton(stringResource(R.string.action_undo), onClick = { onUndo(removed) })
-            }
-        }
+        if (removed != null) AdjustmentRemovedLine(removed, onUndo)
         SecondaryButton(
             stringResource(R.string.sheet_adjust),
             onAdjust,
@@ -424,7 +432,7 @@ private fun SheetHeader(state: PlayerSheetUi) {
         Column(verticalArrangement = Arrangement.spacedBy(Scan7Spacing.xxs), modifier = Modifier.weight(1f)) {
             FitText(player.name, Scan7Type.buttonName, color = colors.text, minSize = 12.dp)
             Text(
-                stringResource(R.string.sheet_points_round, pluralStringResource(R.plurals.points, player.total, player.total), state.round),
+                stringResource(R.string.sheet_points_round, pluralStringResource(R.plurals.points, player.total, formatPoints(player.total)), state.round),
                 color = colors.textMuted,
                 style = Scan7Type.text12,
             )

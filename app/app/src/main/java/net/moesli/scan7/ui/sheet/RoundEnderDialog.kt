@@ -1,5 +1,6 @@
 package net.moesli.scan7.ui.sheet
 
+import net.moesli.scan7.ui.text.formatPoints
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
@@ -129,9 +130,9 @@ private fun EnderRow(choice: EnderChoice, onClick: () -> Unit) {
     val colors = Scan7Theme.colors
     val shape = RoundedCornerShape(Scan7Radii.tagRow)
     val points = if (choice.doubled) {
-        stringResource(R.string.ender_points_doubled, choice.points, choice.penalty ?: 0)
+        stringResource(R.string.ender_points_doubled, formatPoints(choice.points), formatPoints(choice.penalty ?: 0))
     } else {
-        choice.points.toString()
+        formatPoints(choice.points)
     }
     val spoken = if (choice.doubled) {
         pluralStringResource(R.plurals.ender_row_doubled_spoken, choice.points, choice.player.name, choice.points, choice.penalty ?: 0)

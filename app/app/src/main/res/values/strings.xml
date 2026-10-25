@@ -45,13 +45,13 @@
     <string name="names_and">%1$s and %2$s</string>
     <string name="points_short">PTS</string>
     <plurals name="points">
-        <item quantity="one">%d point</item>
-        <item quantity="other">%d points</item>
+        <item quantity="one">%1$s point</item>
+        <item quantity="other">%1$s points</item>
     </plurals>
     <!-- "… with 88 points" (German: dative "mit 88 Punkten"). -->
     <plurals name="points_with">
-        <item quantity="one">%d point</item>
-        <item quantity="other">%d points</item>
+        <item quantity="one">%1$s point</item>
+        <item quantity="other">%1$s points</item>
     </plurals>
     <plurals name="rounds">
         <item quantity="one">%d round</item>
@@ -119,8 +119,8 @@
     <string name="home_resume_title">Resume game</string>
     <string name="home_resume">Resume</string>
     <string name="home_no_points">No points yet</string>
-    <string name="home_leader_one">%1$s leads · %2$d</string>
-    <string name="home_leader_many">%1$s lead · %2$d</string>
+    <string name="home_leader_one">%1$s leads · %2$s</string>
+    <string name="home_leader_many">%1$s lead · %2$s</string>
     <plurals name="home_resume_description">
         <item quantity="one">Unfinished game, round %2$d, %1$d player, %3$s</item>
         <item quantity="other">Unfinished game, round %2$d, %1$d players, %3$s</item>
@@ -298,7 +298,7 @@
     </plurals>
     <string name="flip7_choice_title">Flip 7 for %1$s!</string>
     <string name="flip7_choice_body">Keep the bonus, or take it off someone else\'s total.</string>
-    <string name="flip7_choice_me">+15 for me</string>
+    <string name="flip7_choice_me">+15 for %1$s</string>
     <string name="flip7_choice_other">−15 for %1$s</string>
     <string name="sheet_bonus_to">Flip 7: −15 for %1$s instead of +15</string>
     <string name="sheet_bonus_from">%1$s from a Flip 7 by %2$s</string>
@@ -312,7 +312,7 @@
     <string name="scoreboard_cell_bust_points">Round %1$d, %2$s: bust, %3$s</string>
     <string name="scoreboard_cell_bonus_hit">%1$s from a Flip 7</string>
     <string name="scoreboard_bonus_legend">† incl. −15 from someone else\'s Flip 7</string>
-    <string name="ender_points_doubled" translatable="false">%1$d → %2$d</string>
+    <string name="ender_points_doubled" translatable="false">%1$s → %2$s</string>
     <plurals name="ender_row_spoken">
         <item quantity="one">%1$s, %2$d point</item>
         <item quantity="other">%1$s, %2$d points</item>
@@ -383,8 +383,8 @@
     <string name="gameover_share">%1$s share the win</string>
     <string name="gameover_no_winner">No winner</string>
     <plurals name="gameover_points_each">
-        <item quantity="one">%d point each</item>
-        <item quantity="other">%d points each</item>
+        <item quantity="one">%1$s point each</item>
+        <item quantity="other">%1$s points each</item>
     </plurals>
     <string name="gameover_headline_description">%1$s with %2$s</string>
     <string name="gameover_standing_description">%1$s, %2$s, %3$s</string>
@@ -425,7 +425,7 @@
     <string name="adjust_error_zero">Enter a number other than 0</string>
     <string name="adjust_step_add">Add %1$d</string>
     <string name="adjust_step_subtract">Subtract %1$d</string>
-    <string name="adjust_preview">Total %1$d → %2$d</string>
+    <string name="adjust_preview">Total %1$s → %2$s</string>
     <string name="adjust_round">round %1$d</string>
     <string name="adjust_plus">plus %1$d</string>
     <string name="adjust_minus">minus %1$d</string>
@@ -571,7 +571,7 @@
     <string name="camera_type_description">Type the cards instead</string>
     <string name="camera_type">Type</string>
     <string name="camera_banner_description">%1$s: %2$s, %3$s</string>
-    <string name="camera_banner">%1$s · %2$d %3$s</string>
+    <string name="camera_banner">%1$s · %2$s %3$s</string>
     <string name="camera_torch">Torch</string>
     <string name="camera_zoom">Zoom %1$s</string>
     <plurals name="camera_cards_seen">

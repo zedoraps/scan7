@@ -48,7 +48,7 @@ class Flip7BonusDialogUiTest {
     @Test
     fun keepsTheBonusByDefault_andShowsTotals() {
         val picks = open()
-        compose.onNode(hasContentDescription("+15 for me, 88 points")).assertIsSelected()
+        compose.onNode(hasContentDescription("+15 for Anna, 88 points")).assertIsSelected()
         compose.onNode(hasContentDescription("−15 for Ben, 172 points")).assertExists()
         compose.onNodeWithText("Save").performClick()
         assertEquals(listOf<String?>(null), picks)

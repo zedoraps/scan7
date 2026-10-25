@@ -443,8 +443,8 @@ class ScanLogicTest {
         val noFloor = RowRules(floorAtZero = false)
         // No "→ 0": the total is negative.
         assertEquals("3\n− 10", breakdownText(listOf(N3, Card.MINUS_10), noFloor))
-        assertEquals("-7", breakdownFormula(listOf(N3, Card.MINUS_10), noFloor).last().text)
-        assertEquals("3 minus 10 equals -7", spokenFormula(breakdownFormula(listOf(N3, Card.MINUS_10), noFloor)).en)
+        assertEquals("−7", breakdownFormula(listOf(N3, Card.MINUS_10), noFloor).last().text)
+        assertEquals("3 minus 10 equals −7", spokenFormula(breakdownFormula(listOf(N3, Card.MINUS_10), noFloor)).en)
         assertEquals("0\n− 4", breakdownText(listOf(Card.MINUS_4), noFloor))
         // The bonus adds to the negative row: −1 + 15 = 14.
         val seven = listOf(N1, N2, N3, N4, N5, N6, Card.N13, Card.DIVIDE_2, Card.MINUS_10, Card.MINUS_8)

@@ -178,4 +178,24 @@ class BrutalGameTest {
             .scoreCards(3, flip7 + cards(Card.DIVIDE_2, MINUS_10, Card.MINUS_8), ResultSource.MANUAL, 1)
         assertEquals(listOf(0, 26, 15), players.map { g.total(it.id) })
     }
+
+    @Test
+    fun soloGame_neverGivesTheBonusAway() {
+        val solo = GameState.newGame(players.take(1), kind = GameKind.VENGEANCE, brutal = BrutalOptions.ALL)
+        assertEquals(BrutalOptions(negativePoints = true, bustMinus = true), solo.brutal)
+        assertEquals(BrutalOptions(bustMinus = true), BrutalOptions(bustMinus = true, stealBonus = true).forPlayers(1))
+        assertEquals(BrutalOptions.ALL, BrutalOptions.ALL.forPlayers(2))
+        // No other player of the round: no choice is asked, the Flip 7 takes its +15.
+        assertEquals(emptyList<Long>(), solo.flip7BonusTargets(1))
+        assertEquals(49, solo.scoreCards(1, flip7, ResultSource.MANUAL, now = 1).result(1, 1).points)
+        // Stored with the rule anyway (older data): still no one to give it to.
+        assertEquals(emptyList<Long>(), solo.copy(brutal = BrutalOptions.ALL).flip7BonusTargets(1))
+    }
+
+    @Test
+    fun flip7BonusTargets_othersOfTheRound() {
+        assertEquals(listOf(2L, 3L), game().flip7BonusTargets(1))
+        assertEquals(listOf(1L, 3L), game().flip7BonusTargets(2))
+        assertEquals(emptyList<Long>(), game(BrutalOptions(negativePoints = true)).flip7BonusTargets(1))
+    }
 }

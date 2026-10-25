@@ -1,5 +1,6 @@
 package net.moesli.scan7.ui.newgame
 
+import net.moesli.scan7.ui.text.formatPoints
 import net.moesli.scan7.ui.components.FitText
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -336,16 +337,24 @@ private fun OptionSection(label: String, content: @Composable ColumnScope.() -> 
 /**
  * With a Vengeance: "Brutal mode" (the rule book's variant) as a checkbox; on, its three rules show
  * as checkboxes below it (the main one turns all of them on / off; each can be turned off on its
- * own; the main one stays checked while any of them is).
+ * own; the main one stays checked while any of them is). [players]: a solo game (1) has no
+ * "−15 for another player" rule (BrutalOptions.forPlayers).
  */
 @Composable
-fun BrutalModeOptions(brutal: BrutalOptions, onChange: (BrutalOptions) -> Unit, modifier: Modifier = Modifier) {
+fun BrutalModeOptions(brutal: BrutalOptions, onChange: (BrutalOptions) -> Unit, modifier: Modifier = Modifier, players: Int = 2) {
     Column(modifier = modifier) {
-        OptionCheckRow(stringResource(R.string.brutal_mode), brutal.any, { onChange(if (it) BrutalOptions.ALL else BrutalOptions.OFF) }, strong = true)
+        OptionCheckRow(
+            stringResource(R.string.brutal_mode),
+            brutal.any,
+            { onChange((if (it) BrutalOptions.ALL else BrutalOptions.OFF).forPlayers(players)) },
+            strong = true,
+        )
         if (brutal.any) {
             OptionCheckRow(stringResource(R.string.brutal_short_negative), brutal.negativePoints, { onChange(brutal.copy(negativePoints = it)) })
             OptionCheckRow(stringResource(R.string.brutal_short_bust_minus), brutal.bustMinus, { onChange(brutal.copy(bustMinus = it)) })
-            OptionCheckRow(stringResource(R.string.brutal_short_steal_bonus), brutal.stealBonus, { onChange(brutal.copy(stealBonus = it)) })
+            if (players > 1) {
+                OptionCheckRow(stringResource(R.string.brutal_short_steal_bonus), brutal.stealBonus, { onChange(brutal.copy(stealBonus = it)) })
+            }
         }
     }
 }
@@ -361,6 +370,8 @@ private fun OptionCheckRow(title: String, checked: Boolean, onChange: (Boolean) 
             .fillMaxWidth()
             .toggleable(value = checked, interactionSource = null, indication = PressDim, role = Role.Checkbox, onValueChange = onChange)
             .heightIn(min = Scan7Spacing.minTouch)
+            // Wrapped labels (large font, German) keep a gap to the next row; one line stays 48 dp.
+            .padding(vertical = Scan7Spacing.s)
             .padding(start = if (strong) 0.dp else Scan7Spacing.xl),
     ) {
         Checkbox(checked)
@@ -415,7 +426,7 @@ fun TargetStepper(target: Int, onChange: (Int) -> Unit, modifier: Modifier = Mod
  */
 @Composable
 fun Modifier.targetAdjustable(target: Int, description: String, onChange: (Int) -> Unit): Modifier {
-    val state = pluralStringResource(R.plurals.points, target, target)
+    val state = pluralStringResource(R.plurals.points, target, formatPoints(target))
     return clearAndSetSemantics {
         contentDescription = description
         stateDescription = state

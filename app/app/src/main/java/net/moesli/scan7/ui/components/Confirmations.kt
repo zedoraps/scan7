@@ -1,5 +1,6 @@
 package net.moesli.scan7.ui.components
 
+import net.moesli.scan7.ui.text.formatSigned
 import net.moesli.scan7.R
 import net.moesli.scan7.ui.text.UiText
 import net.moesli.scan7.ui.text.uiText
@@ -39,7 +40,7 @@ object Confirmations {
         is PlayerStatus.Scored -> ConfirmSpec(
             title = uiText(R.string.confirm_reset_title, name),
             confirmLabel = uiText(R.string.action_reset),
-            body = uiText(R.string.confirm_reset_body_points, formatPoints(status.points)),
+            body = uiText(R.string.confirm_reset_body_points, formatSigned(status.points)),
             destructive = true,
         )
         is PlayerStatus.Bust -> ConfirmSpec(
@@ -115,7 +116,7 @@ object Confirmations {
             uiText(R.string.confirm_remove_player_body_past).takeIf { playedBefore },
             when (status) {
                 PlayerStatus.Open -> null
-                is PlayerStatus.Scored -> uiText(R.string.confirm_remove_player_body_points, formatPoints(status.points))
+                is PlayerStatus.Scored -> uiText(R.string.confirm_remove_player_body_points, formatSigned(status.points))
                 is PlayerStatus.Bust -> uiText(R.string.confirm_remove_player_body_bust)
             },
         )
@@ -141,8 +142,6 @@ object Confirmations {
     }
 }
 
-/** "+46" / "-3" / "0" points. */
-private fun formatPoints(points: Int): String = if (points > 0) "+$points" else points.toString()
 
 /**
  * Close-round warning: "Anna and David haven't been scored. They'll be marked BUST." (one player:

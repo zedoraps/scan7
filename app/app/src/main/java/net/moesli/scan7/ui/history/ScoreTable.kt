@@ -1,5 +1,7 @@
 package net.moesli.scan7.ui.history
 
+import net.moesli.scan7.ui.text.formatPoints
+import net.moesli.scan7.ui.text.pointsPlural
 import net.moesli.scan7.ui.text.uiPlural
 import net.moesli.scan7.ui.text.uiText
 import net.moesli.scan7.ui.text.UiText
@@ -78,7 +80,7 @@ fun scoreTable(state: GameState): ScoreTable {
  * while open (Brutal mode: an open player already hit by a Flip 7's −15 shows "−15").
  */
 fun ScoreCell.text(): UiText = when (status) {
-    ResultStatus.SCORED -> UiText.Raw(points.toString())
+    ResultStatus.SCORED -> UiText.Raw(formatPoints(points))
     ResultStatus.BUST -> if (points == 0) uiText(R.string.label_bust) else uiText(R.string.scoreboard_bust_points, formatDelta(points))
     ResultStatus.OPEN -> UiText.Raw(if (points == 0) "–" else formatDelta(points))
 }
@@ -86,9 +88,9 @@ fun ScoreCell.text(): UiText = when (status) {
 /** Content description of a cell, e.g. "Round 2, Anna: bust". */
 fun ScoreCell.describe(round: Int, name: String): UiText = if (!played) uiText(R.string.scoreboard_cell_absent, round, name) else when (status) {
     ResultStatus.SCORED -> {
-        val cell = uiText(R.string.scoreboard_cell_points, round, name, uiPlural(R.plurals.points, points))
+        val cell = uiText(R.string.scoreboard_cell_points, round, name, pointsPlural(R.plurals.points, points))
         if (doubled) UiText.Join(listOf(cell, uiText(R.string.scoreboard_cell_doubled)), ", ") else cell
     }
-    ResultStatus.BUST -> if (points == 0) uiText(R.string.scoreboard_cell_bust, round, name) else uiText(R.string.scoreboard_cell_bust_points, round, name, uiPlural(R.plurals.points, points))
+    ResultStatus.BUST -> if (points == 0) uiText(R.string.scoreboard_cell_bust, round, name) else uiText(R.string.scoreboard_cell_bust_points, round, name, pointsPlural(R.plurals.points, points))
     ResultStatus.OPEN -> uiText(R.string.scoreboard_cell_open, round, name)
 }.let { if (played && bonusHit != 0) UiText.Join(listOf(it, uiText(R.string.scoreboard_cell_bonus_hit, formatDelta(bonusHit))), ", ") else it }

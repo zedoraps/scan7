@@ -1,6 +1,11 @@
 package net.moesli.scan7.ui.home
 
+import net.moesli.scan7.ui.text.formatPoints
 import net.moesli.scan7.ui.components.BetaTag
+import net.moesli.scan7.ui.components.ButtonLabelSpec
+import net.moesli.scan7.ui.components.ButtonRowFit
+import net.moesli.scan7.ui.components.fitButtonRow
+import net.moesli.scan7.ui.components.shouldStack
 import net.moesli.scan7.ui.text.uiPlural
 import net.moesli.scan7.ui.text.uiText
 import net.moesli.scan7.ui.text.resolve
@@ -9,8 +14,14 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import net.moesli.scan7.game.AvatarCatalog
+import net.moesli.scan7.game.Player
 import net.moesli.scan7.ui.newgame.newGameMinPlayers
 import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Dp
 import androidx.compose.foundation.layout.fillMaxHeight
 import net.moesli.scan7.ui.components.ContentWithBottomBar
 import net.moesli.scan7.ui.components.avatarSizeForHeight
@@ -77,10 +88,11 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.text.style.TextOverflow
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.combine
 import net.moesli.scan7.ui.components.scan7Clickable
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -138,8 +150,8 @@ data class ResumeGameUi(
     val leaderText: UiText
         get() = when {
             leaders.isEmpty() -> uiText(R.string.home_no_points)
-            leaders.size == 1 -> uiText(R.string.home_leader_one, leaders[0].name, leaders[0].total)
-            else -> uiText(R.string.home_leader_many, UiText.Names(leaders.map { it.name }), leaders[0].total)
+            leaders.size == 1 -> uiText(R.string.home_leader_one, leaders[0].name, formatPoints(leaders[0].total))
+            else -> uiText(R.string.home_leader_many, UiText.Names(leaders.map { it.name }), formatPoints(leaders[0].total))
         }
 }
 
@@ -232,36 +244,7 @@ fun HomeScreen(
             HomeMenuButton(version = state.version, onAbout = onAbout, onProfile = onProfile)
         }
         ContentWithBottomBar(
-            bottomBar = {
-                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(Scan7Spacing.s), modifier = Modifier.fillMaxWidth()) {
-                        SecondaryButton(stringResource(R.string.home_players), onPlayers, Modifier.width(128.dp))
-                        PrimaryButton(stringResource(R.string.action_new_game), onNewGame, Modifier.weight(1f))
-                    }
-                    if (onSolo != null || onJoin != null) {
-                        // The other ways into a game, under New game: equal halves of one row, same height.
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(Scan7Spacing.s),
-                            modifier = Modifier
-                                .padding(top = Scan7Spacing.s)
-                                .fillMaxWidth()
-                                .height(IntrinsicSize.Min),
-                        ) {
-                            if (onSolo != null) {
-                                SecondaryButton(stringResource(R.string.home_solo), onSolo, Modifier.weight(1f).fillMaxHeight())
-                            }
-                            if (onJoin != null) {
-                                SecondaryButton(
-                                    stringResource(if (onSolo != null) R.string.home_join_short else R.string.home_join),
-                                    onJoin,
-                                    Modifier.weight(1f).fillMaxHeight(),
-                                    trailing = { BetaTag() },
-                                )
-                            }
-                        }
-                    }
-                }
-            },
+            bottomBar = { HomeButtons(onPlayers, onNewGame, onSolo, onJoin) },
         ) { bottomPadding ->
             val listState = rememberLazyListState()
             // The Resume card can arrive after the history (separate flows): LazyColumn would keep
@@ -484,7 +467,7 @@ private fun PastGameRow(
             } else {
                 {
                     Column(horizontalAlignment = Alignment.End) {
-                        Text(game.points.toString(), color = if (won) colors.text else colors.textMuted, style = Scan7Type.total18, maxLines = 1)
+                        Text(formatPoints(game.points), color = if (won) colors.text else colors.textMuted, style = Scan7Type.total18, maxLines = 1)
                         Text(stringResource(R.string.points_short), color = colors.textMuted, style = Scan7Type.tag10, maxLines = 1)
                     }
                 }
@@ -683,6 +666,106 @@ private fun TokenFan(modifier: Modifier = Modifier) {
     }
 }
 
+/**
+ * Home's bottom buttons: Players | New game, then Solo challenge | Join a game (BETA) as equal
+ * halves (either one alone takes the full width). Each row has one text size ([fitButtonRow]):
+ * labels shrink together, break between words when tight, and the BETA tag scales with them; on
+ * very narrow screens (or large text) Solo and Join stack.
+ */
+@Composable
+private fun HomeButtons(onPlayers: () -> Unit, onNewGame: () -> Unit, onSolo: (() -> Unit)?, onJoin: (() -> Unit)?) {
+    val gap = Scan7Spacing.s
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val players = stringResource(R.string.home_players)
+    val newGame = stringResource(R.string.action_new_game)
+    val solo = stringResource(R.string.home_solo)
+    val join = stringResource(if (onSolo != null) R.string.home_join_short else R.string.home_join)
+    val beta = stringResource(R.string.beta_tag)
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val width = maxWidth
+        val fits = remember(width, density, players, newGame, solo, join, beta, onSolo != null, onJoin != null) {
+            with(density) {
+                val widthAt1 = { text: String ->
+                    measurer.measure(text, Scan7Type.button, softWrap = false, maxLines = 1).size.width.toFloat()
+                }
+                // The label's room: the button minus its padding (primary 24, secondary 12 + border each side), a little slack.
+                fun room(button: Dp, padding: Dp) = (button - padding * 2 - 4.dp).toPx()
+                val playersWidth = minOf(PlayersButtonWidth, (width - gap) * 0.42f)
+                val top = fitButtonRow(
+                    listOf(
+                        ButtonLabelSpec(players, room(playersWidth, Scan7Spacing.m)),
+                        ButtonLabelSpec(newGame, room(width - gap - playersWidth, Scan7Spacing.xl)),
+                    ),
+                    widthAt1,
+                )
+                val badge = measurer.measure(beta, Scan7Type.tag11, softWrap = false, maxLines = 1).size.width + BetaTagPadding.toPx()
+                fun bottom(button: Dp) = fitButtonRow(
+                    listOfNotNull(
+                        onSolo?.let { ButtonLabelSpec(solo, room(button, Scan7Spacing.m)) },
+                        onJoin?.let { ButtonLabelSpec(join, room(button, Scan7Spacing.m) - gap.toPx(), extra = badge) },
+                    ),
+                    widthAt1,
+                )
+                val both = onSolo != null && onJoin != null
+                val sideBySide = bottom(if (both) (width - gap) / 2 else width)
+                val stack = both && shouldStack(sideBySide)
+                HomeButtonsFit(playersWidth, top, if (stack) bottom(width) else sideBySide, stack)
+            }
+        }
+        val topStyle = Scan7Type.button.scaled(fits.top.scale)
+        val bottomStyle = Scan7Type.button.scaled(fits.bottom.scale)
+        Column(verticalArrangement = Arrangement.spacedBy(gap), modifier = Modifier.fillMaxWidth()) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(gap),
+                modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+            ) {
+                SecondaryButton(fits.top.texts[0], onPlayers, Modifier.width(fits.playersWidth).fillMaxHeight(), textStyle = topStyle)
+                PrimaryButton(fits.top.texts[1], onNewGame, Modifier.weight(1f).fillMaxHeight(), textStyle = topStyle)
+            }
+            if (onSolo != null || onJoin != null) {
+                val soloButton: @Composable (Modifier) -> Unit = { m ->
+                    if (onSolo != null) SecondaryButton(fits.bottom.texts[0], onSolo, m, textStyle = bottomStyle)
+                }
+                val joinButton: @Composable (Modifier) -> Unit = { m ->
+                    if (onJoin != null) {
+                        SecondaryButton(
+                            fits.bottom.texts.last(),
+                            onJoin,
+                            m,
+                            textStyle = bottomStyle,
+                            trailing = { BetaTag(scale = fits.bottom.scale) },
+                        )
+                    }
+                }
+                if (fits.stacked) {
+                    soloButton(Modifier.fillMaxWidth())
+                    joinButton(Modifier.fillMaxWidth())
+                } else {
+                    // The other ways into a game, under New game: equal halves of one row, same height.
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(gap),
+                        modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+                    ) {
+                        if (onSolo != null) soloButton(Modifier.weight(1f).fillMaxHeight())
+                        if (onJoin != null) joinButton(Modifier.weight(1f).fillMaxHeight())
+                    }
+                }
+            }
+        }
+    }
+}
+
+private data class HomeButtonsFit(val playersWidth: Dp, val top: ButtonRowFit, val bottom: ButtonRowFit, val stacked: Boolean)
+
+private val PlayersButtonWidth = 128.dp
+
+/** The BETA tag's horizontal padding and border (BetaTag), at full size. */
+private val BetaTagPadding = 14.dp
+
+private fun TextStyle.scaled(scale: Float): TextStyle =
+    if (scale >= 1f) this else copy(fontSize = fontSize * scale, lineHeight = if (lineHeight.isSp) lineHeight * scale else lineHeight)
+
 /** Home wired to the real [GameRepository] (active game, player count) and the model info. */
 @Composable
 fun HomeRoute(
@@ -699,10 +782,14 @@ fun HomeRoute(
     onSolo: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
-    val active by repository.resumeGame.collectAsStateWithLifecycle(initialValue = null)
-    val players by repository.players.collectAsStateWithLifecycle(initialValue = emptyList())
-    val pastFlow = remember(repository) { repository.pastGames.map { list -> list.map { it.toPastGameUi() } } }
-    val past by pastFlow.collectAsStateWithLifecycle(initialValue = emptyList())
+    // One loaded state for all three, `null` until the DB answered: an empty initial list would
+    // show the "no players" Home for a frame before the Resume card on a cold start.
+    val dataFlow = remember(repository) {
+        combine(repository.resumeGame, repository.players, repository.pastGames) { active, players, past ->
+            HomeData(active, players, past.map { it.toPastGameUi() })
+        }
+    }
+    val data by dataFlow.collectAsStateWithLifecycle(initialValue = null)
     val scope = rememberCoroutineScope()
     // Home ⋮ → My profile (builds with multiplayer only: the profile is for joining games).
     var editProfile by rememberSaveable { mutableStateOf(false) }
@@ -710,6 +797,15 @@ fun HomeRoute(
     if (editProfile) MyProfileSheet(profile, onDismiss = { editProfile = false }, onSaved = { editProfile = false })
     var savePlayersOf by rememberSaveable { mutableStateOf<Long?>(null) }
     savePlayersOf?.let { id -> SavePlayersDialogFor(id, onDone = { savePlayersOf = null }) }
+    val loaded = data
+    SideEffect { HomeLoading.waiting = loaded == null }
+    DisposableEffect(Unit) { onDispose { HomeLoading.waiting = false } }
+    if (loaded == null) {
+        // Loading (a few ms): only the ground, as the window background before it.
+        Box(modifier.fillMaxSize().background(Scan7Theme.colors.ground))
+        return
+    }
+    val (active, players, past) = loaded
     HomeScreen(
         state = HomeUiState(
             resume = active?.toResumeUi(),
@@ -748,6 +844,20 @@ fun HomeRoute(
         },
     )
 }
+
+/**
+ * Home is composed but its data hasn't loaded yet: the start splash stays up meanwhile (at most
+ * [MAX_SPLASH_MS], MainActivity), instead of an empty frame before the Resume card.
+ */
+object HomeLoading {
+    @Volatile
+    var waiting: Boolean = false
+
+    const val MAX_SPLASH_MS = 1_500L
+}
+
+/** What Home shows from the DB, loaded together (HomeRoute). */
+private data class HomeData(val active: GameSnapshot?, val players: List<Player>, val past: List<PastGameUi>)
 
 internal val SampleResume = ResumeGameUi(
     gameId = 1,

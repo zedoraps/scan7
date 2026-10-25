@@ -1,5 +1,6 @@
 package net.moesli.scan7.ui.scan
 
+import net.moesli.scan7.ui.text.formatPoints
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -390,7 +391,7 @@ private fun StatusSlot(player: PlayerUi, cards: List<Card>, roundNumber: Int?, b
                 val badgeInColumn = LocalDensity.current.fontScale > BADGE_IN_ROW_MAX_FONT_SCALE
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp), modifier = Modifier.weight(1f)) {
                     FitText(player.name, Scan7Type.button.copy(fontSize = 17.sp), color = ink, minSize = 12.dp)
-                    val progress = "${player.total} → ${player.total + score.total}"
+                    val progress = "${formatPoints(player.total)} → ${formatPoints(player.total + score.total)}"
                     Text(
                         text = roundNumber?.let { stringResource(R.string.review_round_progress, it, progress) } ?: progress,
                         color = colors.textMuted,
@@ -399,9 +400,9 @@ private fun StatusSlot(player: PlayerUi, cards: List<Card>, roundNumber: Int?, b
                     if (badgeInColumn && score.flip7Bonus > 0) Flip7Badge(score.flip7Bonus)
                 }
                 if (!badgeInColumn && score.flip7Bonus > 0) Flip7Badge(score.flip7Bonus)
-                val pointsDescription = pluralStringResource(R.plurals.points, score.total, score.total)
+                val pointsDescription = pluralStringResource(R.plurals.points, score.total, formatPoints(score.total))
                 Text(
-                    text = score.total.toString(),
+                    text = formatPoints(score.total),
                     color = colors.accent,
                     // Capped: at font scale 2 an 80 sp total left the name no room.
                     style = ScoreNumberStyle.copy(fontSize = 40.sp, lineHeight = 48.sp).cappedScale(1.4f),
@@ -436,7 +437,7 @@ private fun PointsLine(cards: List<Card>, bust: Boolean) {
             val score = scoreRow(splitCards(cards).scoring, rules)
             // Brutal mode: the bust keeps its minus cards (−4), else 0.
             val points = scoreRow(cards, rules).total
-            val zeroBust = if (points == 0) stringResource(R.string.review_zero_bust) else stringResource(R.string.review_points_bust, pluralStringResource(R.plurals.points, points, points))
+            val zeroBust = if (points == 0) stringResource(R.string.review_zero_bust) else stringResource(R.string.review_points_bust, pluralStringResource(R.plurals.points, points, formatPoints(points)))
             Row(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
@@ -449,7 +450,7 @@ private fun PointsLine(cards: List<Card>, bust: Boolean) {
                     modifier = Modifier.clearAndSetSemantics { contentDescription = zeroBust },
                 ) {
                     Text(
-                        score.totalIgnoringBust(rules).toString(),
+                        formatPoints(score.totalIgnoringBust(rules)),
                         color = colors.textMuted,
                         style = Scan7Type.text14.copy(textDecoration = TextDecoration.LineThrough),
                     )

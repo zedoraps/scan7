@@ -119,6 +119,14 @@ data class GameState(
 
     val currentRound: RoundState get() = rounds.last()
 
+    /**
+     * Brutal mode ([BrutalOptions.stealBonus]): who could get the −15 of [playerId]'s Flip 7 in
+     * [round] (everyone else who played it, in seat order); empty without the rule or without
+     * another player (then the Flip 7 just scores +15, no choice is asked).
+     */
+    fun flip7BonusTargets(playerId: Long, round: Int = currentRound.number): List<Long> =
+        if (!brutal.stealBonus) emptyList() else everyoneIds.filter { it != playerId && playedIn(it, round) }
+
     fun round(number: Int): RoundState {
         require(number in 1..rounds.size) { "No round $number" }
         return rounds[number - 1]
@@ -734,7 +742,8 @@ data class GameState(
                 rounds = listOf(RoundState(1, ids.associateWith { PlayerResult.OPEN })),
                 startedAt = startedAt,
                 // Only With a Vengeance has Brutal mode (a stale choice from another game is dropped).
-                brutal = if (kind == GameKind.VENGEANCE) brutal else BrutalOptions.OFF,
+                // A solo game has nobody to give the Flip 7 bonus to (BrutalOptions.forPlayers).
+                brutal = if (kind == GameKind.VENGEANCE) brutal.forPlayers(players.size) else BrutalOptions.OFF,
                 // A game without the "On a tie" option (Skyjo) stores the shared win it plays.
                 onTie = if (kind.rules.hasTieRule) onTie else TieRule.SHARED_WIN,
             )

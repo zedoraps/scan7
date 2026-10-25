@@ -13,19 +13,24 @@ import net.moesli.scan7.R
 import net.moesli.scan7.ui.theme.Scan7Theme
 import net.moesli.scan7.ui.theme.Scan7Type
 
-/** Small "BETA" pill next to multiplayer entry points (Share this game, Join a game). */
+/**
+ * Small "BETA" pill next to multiplayer entry points (Share this game, Join a game); [scale]
+ * shrinks it together with a shrunk button label (Home).
+ */
 @Composable
-fun BetaTag(modifier: Modifier = Modifier) {
+fun BetaTag(modifier: Modifier = Modifier, scale: Float = 1f) {
     val colors = Scan7Theme.colors
+    val s = scale.coerceIn(0.5f, 1f)
     CappedFontScale {
         Text(
             text = stringResource(R.string.beta_tag),
             color = colors.accent,
-            style = Scan7Type.tag11,
+            style = if (s < 1f) Scan7Type.tag11.copy(fontSize = Scan7Type.tag11.fontSize * s) else Scan7Type.tag11,
             maxLines = 1,
+            softWrap = false,
             modifier = modifier
                 .border(1.dp, colors.accent, RoundedCornerShape(50))
-                .padding(horizontal = 6.dp, vertical = 1.dp),
+                .padding(horizontal = 6.dp * s, vertical = 1.dp),
         )
     }
 }

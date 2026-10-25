@@ -1,5 +1,6 @@
 package net.moesli.scan7.ui.scan
 
+import net.moesli.scan7.ui.text.formatPoints
 import net.moesli.scan7.ui.components.FitText
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -349,9 +350,9 @@ private fun PlayerBanner(player: PlayerUi, label: String, modifier: Modifier = M
         R.string.camera_banner_description,
         label,
         player.name,
-        pluralStringResource(R.plurals.points, player.total, player.total),
+        pluralStringResource(R.plurals.points, player.total, formatPoints(player.total)),
     )
-    val caps = stringResource(R.string.camera_banner, label.uppercase(), player.total, stringResource(R.string.points_short))
+    val caps = stringResource(R.string.camera_banner, label.uppercase(), formatPoints(player.total), stringResource(R.string.points_short))
     Row(
         horizontalArrangement = Arrangement.spacedBy(Scan7Spacing.m),
         verticalAlignment = Alignment.CenterVertically,

@@ -1,5 +1,6 @@
 package net.moesli.scan7.ui.scan
 
+import net.moesli.scan7.ui.text.formatPoints
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -203,9 +204,9 @@ internal fun SkyjoEntryStep(
                         )
                         TextLinkButton(stringResource(R.string.skyjo_total_only), { typingTotal = true })
                     }
-                    val pointsDescription = pluralStringResource(R.plurals.points, sum, sum)
+                    val pointsDescription = pluralStringResource(R.plurals.points, sum, formatPoints(sum))
                     Text(
-                        sum.toString(),
+                        formatPoints(sum),
                         color = colors.accent,
                         style = ScoreNumberStyle.copy(fontSize = 40.sp, lineHeight = 44.sp),
                         maxLines = 1,
@@ -262,7 +263,7 @@ private fun ValueChip(card: SkyjoCard, onRemove: () -> Unit) {
             .scan7Clickable(onRemove, onClickLabel = removeLabel)
             .padding(horizontal = Scan7Spacing.m),
     ) {
-        Text(card.value.toString(), color = colors.text, style = ChipLabel.cappedScale(1.3f), maxLines = 1)
+        Text(formatPoints(card.value), color = colors.text, style = ChipLabel.cappedScale(1.3f), maxLines = 1)
     }
 }
 
@@ -293,7 +294,7 @@ private fun PadKey(card: SkyjoCard, count: Int, enabled: Boolean, onClick: () ->
     val colors = Scan7Theme.colors
     val shape = RoundedCornerShape(Scan7Radii.iconButton)
     val on = count > 0
-    val value = card.value.toString()
+    val value = formatPoints(card.value)
     val spoken = if (on) pluralStringResource(R.plurals.skyjo_key_spoken, count, value, count) else value
     val ink = when {
         on -> colors.onAccent

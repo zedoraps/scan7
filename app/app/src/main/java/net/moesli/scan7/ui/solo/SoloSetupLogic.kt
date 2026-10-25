@@ -40,13 +40,16 @@ fun profilePlayer(players: List<Player>, profileName: String?, aliases: Set<Long
 fun defaultSoloKind(games: List<GameKind>, game: GameKind?, last: GameState?): GameKind =
     listOfNotNull(game, last?.kind).firstOrNull { it in games } ?: games.first()
 
-/** Brutal mode to start with for [kind]: [brutal] if given, else the last solo game's if it was the same game; off for games without it. */
+/**
+ * Brutal mode to start with for [kind]: [brutal] if given, else the last solo game's if it was the
+ * same game; off for games without it. Never "−15 for another player" (nobody else plays).
+ */
 fun defaultSoloBrutal(kind: GameKind, brutal: BrutalOptions?, last: GameState?): BrutalOptions = when {
     kind != GameKind.VENGEANCE -> BrutalOptions.OFF
     brutal != null -> brutal
     last?.kind == GameKind.VENGEANCE -> last.brutal
     else -> BrutalOptions.OFF
-}
+}.forPlayers(1)
 
 /** "Your best: 7 rounds" for the player's [best] at this game and target, `null` without one. */
 fun soloBestLine(best: Int?): UiText? = best?.let { uiText(R.string.solo_best, uiPlural(R.plurals.rounds, it)) }

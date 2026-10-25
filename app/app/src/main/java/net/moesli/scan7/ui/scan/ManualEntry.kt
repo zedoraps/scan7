@@ -1,5 +1,6 @@
 package net.moesli.scan7.ui.scan
 
+import net.moesli.scan7.ui.text.formatPoints
 import androidx.compose.ui.res.pluralStringResource
 import net.moesli.scan7.ui.text.resolve
 import androidx.compose.ui.res.stringResource
@@ -240,9 +241,9 @@ internal fun ManualEntryStep(
                             StatusTag(PlayerStatus.Bust(score.total), height = 36.dp)
                         } else {
                             Breakdown(row, Modifier.weight(1f), maxLines = 2)
-                            val pointsDescription = pluralStringResource(R.plurals.points, score.total, score.total)
+                            val pointsDescription = pluralStringResource(R.plurals.points, score.total, formatPoints(score.total))
                             Text(
-                                score.total.toString(),
+                                formatPoints(score.total),
                                 color = colors.accent,
                                 style = ScoreNumberStyle.copy(fontSize = 40.sp, lineHeight = 44.sp),
                                 maxLines = 1,

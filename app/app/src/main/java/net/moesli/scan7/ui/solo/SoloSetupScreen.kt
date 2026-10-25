@@ -158,7 +158,7 @@ fun SoloSetupScreen(
                         SegmentedChoice(games, kind, { it.title() }, onKind)
                     }
                 }
-                if (kind == GameKind.VENGEANCE) BrutalModeOptions(brutal, onBrutal)
+                if (kind == GameKind.VENGEANCE) BrutalModeOptions(brutal, onBrutal, players = 1)
                 TargetStepper(target = target, onChange = onTarget)
             }
         }

@@ -1,5 +1,6 @@
 package net.moesli.scan7.ui.components
 
+import net.moesli.scan7.ui.text.formatPoints
 import net.moesli.scan7.ui.text.resolve
 import androidx.compose.ui.composed
 import androidx.compose.ui.res.stringResource
@@ -304,7 +305,7 @@ private fun NameAndTotal(player: PlayerUi, ink: Color, nameStyle: TextStyle, tot
                 .alignByBaseline(),
         )
         Text(
-            text = player.total.toString(),
+            text = formatPoints(player.total),
             color = ink,
             style = totalStyle,
             maxLines = 1,
@@ -341,7 +342,7 @@ private fun CompactNameAndTotal(player: PlayerUi, ink: Color) {
         modifier = Modifier.fillMaxWidth(),
     )
     Text(
-        text = player.total.toString(),
+        text = formatPoints(player.total),
         color = ink,
         style = Scan7Type.total13.copy(lineHeight = 13.sp),
         maxLines = 1,

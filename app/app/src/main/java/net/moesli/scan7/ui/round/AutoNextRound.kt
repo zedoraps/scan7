@@ -31,6 +31,8 @@ fun autoNextSettingValue(on: Boolean): String = on.toString()
  * @param busy something is on top of the round (a sheet, the menu, a dialog, arrange mode): the
  *   countdown waits and starts again from the full time once it is gone.
  * @param cancelledRound the round whose countdown was tapped away (`null` = none).
+ * @param undoShowing an Undo toast is up (the bust toast): the countdown waits for it and then
+ *   starts from the full time, so the next round never ends the undo window.
  */
 fun autoNextRuns(
     enabled: Boolean,
@@ -38,8 +40,9 @@ fun autoNextRuns(
     state: GameState,
     busy: Boolean,
     cancelledRound: Int?,
+    undoShowing: Boolean = false,
 ): Boolean {
-    if (!enabled || !mayStartNext || busy) return false
+    if (!enabled || !mayStartNext || busy || undoShowing) return false
     val round = state.currentRound
     if (round.isClosed || state.abandoned || !state.isRoundComplete) return false
     if (cancelledRound == round.number) return false

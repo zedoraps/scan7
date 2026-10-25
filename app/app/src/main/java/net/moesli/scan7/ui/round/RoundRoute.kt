@@ -324,7 +324,8 @@ class RoundController(
 
     /** The countdown ran out: the next round starts as if "Next round" was tapped. */
     fun autoNextDue() {
-        if (flags.holdsAutoNext) return
+        // A bust toast came up in the last moment: its Undo window must not end with the round.
+        if (flags.holdsAutoNext || toast.current != null) return
         onNextRound()
     }
 
@@ -478,6 +479,7 @@ fun RoundRoute(
         state = snap.state,
         busy = flags.holdsAutoNext,
         cancelledRound = flags.autoNextCancelled,
+        undoShowing = toast.current != null,
     )
     val autoNextLeft = remember { mutableFloatStateOf(1f) }
     val ringLeft: () -> Float = remember { { autoNextLeft.floatValue } }

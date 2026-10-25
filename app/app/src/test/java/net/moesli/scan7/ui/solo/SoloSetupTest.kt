@@ -48,7 +48,9 @@ class SoloSetupTest {
         // A game this brand doesn't offer (Skyjo) falls back.
         assertEquals(GameKind.FLIP7, defaultSoloKind(games, GameKind.SKYJO, null))
 
-        assertEquals(BrutalOptions.ALL, defaultSoloBrutal(GameKind.VENGEANCE, null, lastVengeance))
+        // A solo game never has "−15 for another player".
+        assertEquals(BrutalOptions(negativePoints = true, bustMinus = true), defaultSoloBrutal(GameKind.VENGEANCE, null, lastVengeance))
+        assertEquals(BrutalOptions(bustMinus = true), defaultSoloBrutal(GameKind.VENGEANCE, BrutalOptions(bustMinus = true, stealBonus = true), null))
         assertEquals(BrutalOptions.OFF, defaultSoloBrutal(GameKind.VENGEANCE, BrutalOptions.OFF, lastVengeance))
         assertEquals(BrutalOptions.OFF, defaultSoloBrutal(GameKind.FLIP7, BrutalOptions.ALL, lastVengeance))
         assertEquals(BrutalOptions.OFF, defaultSoloBrutal(GameKind.VENGEANCE, null, GameState.newGame(listOf(anna))))
@@ -68,6 +70,6 @@ class SoloSetupTest {
     @Test
     fun playAgain_opensTheSetupWithThatGame() {
         val state = GameState.newGame(listOf(ben), target = 150, kind = GameKind.VENGEANCE, brutal = BrutalOptions.ALL)
-        assertEquals(Route.SoloSetup(2, GameKind.VENGEANCE, 150, BrutalOptions.ALL), Route.SoloSetup.again(state))
+        assertEquals(Route.SoloSetup(2, GameKind.VENGEANCE, 150, BrutalOptions.ALL.forPlayers(1)), Route.SoloSetup.again(state))
     }
 }

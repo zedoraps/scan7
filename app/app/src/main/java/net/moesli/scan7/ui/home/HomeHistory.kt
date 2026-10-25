@@ -1,5 +1,6 @@
 package net.moesli.scan7.ui.home
 
+import net.moesli.scan7.ui.text.pointsPlural
 import java.time.Instant
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
@@ -83,7 +84,7 @@ data class PastGameUi(
         get() {
             if (winners.isEmpty() || soloReached) return headline
             val names = UiText.Names(winners.map { it.name })
-            val points = uiPlural(R.plurals.points_with, points)
+            val points = pointsPlural(R.plurals.points_with, points)
             val id = if (outcome == PastOutcome.ABANDONED) R.plurals.history_led_points else R.plurals.history_won_points
             return uiPlural(id, winners.size, winners.size, names, points)
         }
