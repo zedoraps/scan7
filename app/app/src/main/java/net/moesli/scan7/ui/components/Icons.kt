@@ -104,6 +104,16 @@ private object Vectors {
     val flag by lazy { vector("Flag", "M6 21V4M6 4h11l-2.5 4L17 12H6", 2f) }
     val home by lazy { vector("Home", "M3.5 11.5L12 4l8.5 7.5M6 9.5V20h12V9.5", 2f) }
     val rotate by lazy { vector("Rotate", "M19.5 12a7.5 7.5 0 1 1-2.2-5.3M19.5 4v4h-4", 2f) }
+    val person by lazy { vector("Person", circle(12f, 8f, 3.6f) + "M5 20c0-3.9 3.1-6.5 7-6.5s7 2.6 7 6.5", 2f) }
+    val palette by lazy {
+        vector(
+            "Palette",
+            "M12 3.5a8.5 8.5 0 1 0 0 17c1.1 0 1.8-.8 1.8-1.7 0-.5-.2-.9-.5-1.2-.3-.3-.5-.7-.5-1.2 0-.9.8-1.7 1.7-1.7h2" +
+                "a4 4 0 0 0 4-4c0-3.9-3.8-7.2-8.5-7.2z" + "M7.5 12v0M9.5 8v0M14.5 8v0",
+            2.2f,
+        )
+    }
+    val info by lazy { vector("Info", circle(12f, 12f, 8.5f) + "M12 11v5.5M12 7.9v0", 2f) }
     val globe by lazy { vector("Globe", circle(12f, 12f, 8.5f) + "M3.5 12h17M12 3.5c3 3 3 14 0 17M12 3.5c-3 3-3 14 0 17", 2f) }
     private const val TORCH = "M8 9h8l-2 4v8h-4v-8zM8 9V7h8v2M12 15v2"
     val torchOff by lazy { vector("TorchOff", TORCH, 2f) }
@@ -240,3 +250,15 @@ fun RotateIcon(color: Color, modifier: Modifier = Modifier, size: Dp = 20.dp) = 
 /** Globe (Home: app language). */
 @Composable
 fun GlobeIcon(color: Color, modifier: Modifier = Modifier, size: Dp = 20.dp) = VectorIcon(Vectors.globe, color, size, modifier)
+
+/** One person (Home menu: My profile). */
+@Composable
+fun PersonIcon(color: Color, modifier: Modifier = Modifier, size: Dp = 20.dp) = VectorIcon(Vectors.person, color, size, modifier)
+
+/** A painter's palette (Home menu: Theme). */
+@Composable
+fun PaletteIcon(color: Color, modifier: Modifier = Modifier, size: Dp = 20.dp) = VectorIcon(Vectors.palette, color, size, modifier)
+
+/** "i" in a circle (Home menu: About & licenses). */
+@Composable
+fun InfoIcon(color: Color, modifier: Modifier = Modifier, size: Dp = 20.dp) = VectorIcon(Vectors.info, color, size, modifier)

@@ -120,7 +120,6 @@
     <string name="home_intro_title">Reihe scannen, fertig gezählt.</string>
     <string name="home_intro_players">Wähl aus, wer mitspielt, und halt die Kamera über die Kartenreihe jedes Spielers. Scan7 rechnet zusammen.</string>
     <string name="home_intro_no_players">Noch keine Spieler. Bei „Neues Spiel“ legst du alle am Tisch an – sie bleiben fürs nächste Mal gespeichert.</string>
-    <string name="home_version">Scan7 %1$s (%2$d)</string>
     <string name="history_today">Heute, %1$s</string>
     <string name="history_yesterday">Gestern, %1$s</string>
     <plurals name="history_won">

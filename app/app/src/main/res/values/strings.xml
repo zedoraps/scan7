@@ -129,7 +129,6 @@
     <string name="home_intro_title">Scan a row, get the score.</string>
     <string name="home_intro_players">Pick who\'s playing, then point the camera at each player\'s row of cards. Scan7 adds it up.</string>
     <string name="home_intro_no_players">No players yet. New game starts with adding everyone at the table — they\'re saved for next time.</string>
-    <string name="home_version">Scan7 %1$s (%2$d)</string>
     <string name="history_today">Today, %1$s</string>
     <string name="history_yesterday">Yesterday, %1$s</string>
     <plurals name="history_won">

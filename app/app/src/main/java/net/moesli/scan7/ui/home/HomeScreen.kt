@@ -158,12 +158,11 @@ data class ResumeGameUi(
 
 /**
  * Home (1) state. [past] = finished / abandoned games, newest first; [now] for their relative
- * dates. [version] e.g. "Scan7 1.0 (1)" (first line of the ⋮ menu).
+ * dates.
  */
 data class HomeUiState(
     val resume: ResumeGameUi?,
     val playerCount: Int,
-    val version: String,
     val past: List<PastGameUi> = emptyList(),
     val now: Long = 0,
 )
@@ -195,8 +194,8 @@ private val HeroAvatar = avatarSizeForHeight(58.dp)
  * points, rounds; tap = [onPastGame], that game's scoreboard) in one `LazyColumn`. Players
  * (secondary) + New game (primary) float at the bottom; below them one row of two equal outlined
  * buttons, "Solo challenge" ([onSolo]: brands with a solo game, i.e. Scan7) | "Join a game" (BETA,
- * builds with multiplayer, [onJoin]); either one alone takes the full width. The ⋮ top right ([HomeMenuButton]) shows
- * the version, About & licenses ([onAbout]) and the app language. The debug menu (debug builds
+ * builds with multiplayer, [onJoin]); either one alone takes the full width. The ⋮ top right ([HomeMenuButton]) has
+ * My profile, Theme, Language and About & licenses ([onAbout]). The debug menu (debug builds
  * only) is hidden: tap the wordmark [DEBUG_TAPS] times (TalkBack: custom action "Open debug menu").
  * Without any game: a short intro; without players it says New game starts by adding them.
  */
@@ -242,7 +241,7 @@ fun HomeScreen(
         ) {
             Scan7Wordmark(fontSize = 32.sp, modifier = if (BuildConfig.DEBUG) Modifier.debugTaps(onDebug) else Modifier)
             Spacer(Modifier.weight(1f))
-            HomeMenuButton(version = state.version, onAbout = onAbout, onProfile = onProfile)
+            HomeMenuButton(onAbout = onAbout, onProfile = onProfile)
         }
         ContentWithBottomBar(
             bottomBar = { HomeButtons(onPlayers, onNewGame, onSolo, onJoin) },
@@ -813,7 +812,6 @@ fun HomeRoute(
         state = HomeUiState(
             resume = active?.toResumeUi(),
             playerCount = players.size,
-            version = stringResource(R.string.home_version, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE),
             // "Same players" only offers the ones still stored (deleted players are archived).
             // The joined game on the Resume card isn't listed twice.
             past = players.map { it.id }.toSet().let { stored ->
@@ -874,7 +872,7 @@ internal val SampleResume = ResumeGameUi(
 @Composable
 private fun HomeResumePreview() {
     Scan7Theme {
-        HomeScreen(HomeUiState(SampleResume, 4, "Scan7 1.0 (1)"), {}, {}, {}, {}, {})
+        HomeScreen(HomeUiState(SampleResume, 4), {}, {}, {}, {}, {})
     }
 }
 
@@ -893,7 +891,7 @@ private val SamplePast = run {
 @Composable
 private fun HomeHistoryPreview() {
     Scan7Theme {
-        HomeScreen(HomeUiState(SampleResume, 4, "Scan7 1.0 (1)", SamplePast, 10 * 86_400_000L), {}, {}, {}, {}, {})
+        HomeScreen(HomeUiState(SampleResume, 4, SamplePast, 10 * 86_400_000L), {}, {}, {}, {}, {})
     }
 }
 
@@ -901,6 +899,6 @@ private fun HomeHistoryPreview() {
 @Composable
 private fun HomeEmptyPreview() {
     Scan7Theme {
-        HomeScreen(HomeUiState(null, 0, "Scan7 1.0 (1)"), {}, {}, {}, {}, {})
+        HomeScreen(HomeUiState(null, 0), {}, {}, {}, {}, {})
     }
 }
