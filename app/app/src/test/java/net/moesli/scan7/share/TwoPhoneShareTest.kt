@@ -461,7 +461,8 @@ class TwoPhoneShareTest {
         assertEquals(dora.normalized(), stored.avatar)
         val state = runBlocking { hostPhone.repo.loadGame(game)!! }
         assertTrue(state.result(stored.id, 1).isOpen)
-        assertEquals(PlayerAdded("Dora", 1), hostPhone.host!!.added)
+        // The note is published after the lineup is stored: wait for it (it arrived late under load).
+        await("host note") { hostPhone.host?.added == PlayerAdded("Dora", 1) }
         await("guest is Dora") { guestPhone.guest?.myPlayer?.let { guestPhone.guest!!.players[it]?.name } == "Dora" }
         assertEquals(setOf(stored.id), runBlocking { r.aliases(profile.id) })
         // Dora scans her own row on her phone.
