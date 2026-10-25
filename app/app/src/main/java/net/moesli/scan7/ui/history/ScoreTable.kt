@@ -5,6 +5,7 @@ import net.moesli.scan7.ui.text.uiText
 import net.moesli.scan7.ui.text.UiText
 import net.moesli.scan7.R
 import net.moesli.scan7.game.GameState
+import net.moesli.scan7.game.ScoreAdjustment
 import net.moesli.scan7.game.ResultStatus
 import net.moesli.scan7.ui.sheet.formatDelta
 
@@ -30,8 +31,8 @@ data class ScoreTableRow(val round: Int, val cells: List<ScoreCell>, val isRunni
  * ones who left mid-game ([left]: id → round they left in; [joined]: id → round a player joined
  * in after round 1); [totals] in the same order
  * (incl. total adjustments, like `GameState.totals`). [leaders] are the winners once the game is
- * over, else the current leaders. [adjusted]: players with at least one total adjustment (the
- * total cell shows a small "±"; there is no separate adjustments row).
+ * over, else the current leaders. [adjusted]: players with at least one total adjustment;
+ * [adjustments] their edits (the "±" row above TOTAL shows each player's sum, a tap lists them).
  */
 data class ScoreTable(
     val playerIds: List<Long>,
@@ -39,6 +40,7 @@ data class ScoreTable(
     val totals: List<Int>,
     val leaders: Set<Long>,
     val adjusted: Set<Long> = emptySet(),
+    val adjustments: Map<Long, List<ScoreAdjustment>> = emptyMap(),
     val joined: Map<Long, Int> = emptyMap(),
     val left: Map<Long, Int> = emptyMap(),
 )
@@ -65,6 +67,7 @@ fun scoreTable(state: GameState): ScoreTable {
         totals = ids.map { totals.getValue(it) },
         leaders = state.winners.ifEmpty { state.leaders }.toSet(),
         adjusted = state.adjustments.map { it.playerId }.toSet(),
+        adjustments = state.adjustments.groupBy { it.playerId },
         joined = ids.associateWith { state.joinedRound(it) }.filterValues { it > 1 },
         left = state.departed.associate { it.playerId to it.leftRound },
     )

@@ -8,6 +8,13 @@ import net.moesli.scan7.ui.text.UiText
 import net.moesli.scan7.ui.text.summary
 import androidx.compose.ui.res.stringResource
 import net.moesli.scan7.R
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.semantics.heading
+import net.moesli.scan7.ui.components.TextLinkButton
+import net.moesli.scan7.ui.components.SecondaryButton
+import net.moesli.scan7.ui.components.Scan7Dialog
+import net.moesli.scan7.game.ScoreAdjustment
+import net.moesli.scan7.ui.sheet.formatDelta
 import net.moesli.scan7.ui.components.sampleAvatar
 import net.moesli.scan7.ui.components.avatarSizeForHeight
 import net.moesli.scan7.ui.components.PlayerAvatar
@@ -122,6 +129,8 @@ fun ScoreboardScreen(
     modifier: Modifier = Modifier,
     /** Header actions (a joined game: "Save players to my list"). */
     trailing: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {},
+    /** A tap on a player's "±" cell (their total edits); `null` = not tappable. */
+    onAdjustments: ((playerId: Long) -> Unit)? = null,
 ) {
     val colors = Scan7Theme.colors
     val table = state.table
@@ -156,7 +165,7 @@ fun ScoreboardScreen(
                     .background(colors.surfaceDone)
                     .border(1.5.dp, colors.line, shape)
                     // TalkBack: a table ("row 3, column 2"); rows = header, rounds, totals.
-                    .semantics { collectionInfo = CollectionInfo(rowCount = rounds + 2, columnCount = state.players.size + 1) },
+                    .semantics { collectionInfo = CollectionInfo(rowCount = rounds + 2 + (if (table.adjusted.isEmpty()) 0 else 1), columnCount = state.players.size + 1) },
             ) {
                 // Columns at least MinColumn wide (grows with the capped font scale): when they don't
                 // fit (10 players at a large font scale) the table scrolls sideways instead of
@@ -187,7 +196,12 @@ fun ScoreboardScreen(
                                     .height(1.5.dp)
                                     .background(colors.line),
                             )
-                            TotalsRow(table, rounds + 1, state.players)
+                            // Total edits ("Adjust total") get their own row above TOTAL: each player's sum.
+                            if (table.adjusted.isNotEmpty()) {
+                                AdjustmentsRow(table, rounds + 1, state.players, onAdjustments)
+                                Divider()
+                            }
+                            TotalsRow(table, rounds + 1 + (if (table.adjusted.isEmpty()) 0 else 1), state.players)
                         }
                     }
                 }
@@ -216,7 +230,7 @@ fun ScoreboardScreen(
                     modifier = Modifier.padding(top = Scan7Spacing.s, start = Scan7Spacing.xs),
                 )
             }
-            // Explains the "±" on adjusted totals (there is no adjustments row).
+            // Explains the "±" row.
             if (table.adjusted.isNotEmpty()) {
                 Text(
                     stringResource(R.string.scoreboard_adjusted_legend),
@@ -415,6 +429,50 @@ private fun BonusHitMark(modifier: Modifier = Modifier) {
 
 private const val BONUS_HIT_MARK = "†"
 
+/** "±" row: each player's sum of total edits ("−50"), "–" for none; a tap lists them ([onClick]). */
+@Composable
+private fun AdjustmentsRow(table: ScoreTable, rowIndex: Int, players: List<PlayerUi>, onClick: ((Long) -> Unit)?) {
+    val colors = Scan7Theme.colors
+    val label = stringResource(R.string.sheet_adjustments)
+    val showLabel = stringResource(R.string.scoreboard_adjustments_show)
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(Scan7Spacing.minTouch)
+            .background(colors.surfaceDone),
+    ) {
+        Text(
+            "±",
+            color = colors.textMuted,
+            style = Scan7Type.text14,
+            textAlign = TextAlign.Center,
+            modifier = Modifier
+                .width(RoundColumn)
+                .clearAndSetSemantics { contentDescription = label }
+                .tableCell(rowIndex, 0),
+        )
+        table.playerIds.forEachIndexed { i, id ->
+            val list = table.adjustments[id].orEmpty()
+            val sum = list.sumOf { it.delta }
+            val text = if (list.isEmpty()) "–" else formatDelta(sum)
+            // "Anna, total adjustments, minus 50".
+            val description = players[i].name + ", " + label + ", " + (if (list.isEmpty()) "–" else adjustmentText(sum).resolve())
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .then(if (onClick != null && list.isNotEmpty()) Modifier.scan7Clickable({ onClick(id) }, onClickLabel = showLabel) else Modifier)
+                    .clearAndSetSemantics { contentDescription = description }
+                    .tableCell(rowIndex, i + 1),
+            ) {
+                Text(text, color = if (list.isEmpty()) colors.textMuted else colors.text, style = Scan7Type.text14, maxLines = 1)
+            }
+        }
+    }
+}
+
 @Composable
 private fun TotalsRow(table: ScoreTable, rowIndex: Int, players: List<PlayerUi>) {
     val colors = Scan7Theme.colors
@@ -460,8 +518,6 @@ private fun TotalsRow(table: ScoreTable, rowIndex: Int, players: List<PlayerUi>)
                     }
                     .tableCell(rowIndex, i + 1),
             ) {
-                // "±": the total includes manual adjustments (no separate row; the legend under the table explains it).
-                if (adjusted) Text("±", color = colors.textMuted, style = if (narrow) Scan7Type.text11 else Scan7Type.text13, maxLines = 1)
                 // Shrinks to fit: 3-digit totals in 10 narrow columns (or a large font scale) were clipped.
                 val style = if (!narrow) Scan7Type.total15 else Scan7Type.total13.copy(fontSize = 11.sp)
                 BasicText(
@@ -474,6 +530,45 @@ private fun TotalsRow(table: ScoreTable, rowIndex: Int, players: List<PlayerUi>)
                 )
             }
         }
+    }
+}
+
+/**
+ * A player's total edits from the scoreboard's "±" row: amount, round and note per edit, newest
+ * last; [onRemove] (`null` = read-only, e.g. a joined copy) removes one at once, like the player sheet.
+ */
+@Composable
+fun AdjustmentsDialog(
+    name: String,
+    adjustments: List<ScoreAdjustment>,
+    onRemove: ((ScoreAdjustment) -> Unit)?,
+    onDismiss: () -> Unit,
+) {
+    val colors = Scan7Theme.colors
+    Scan7Dialog(onDismiss = onDismiss) {
+        Text(stringResource(R.string.scoreboard_adjustments_title, name), color = colors.text, style = Scan7Type.buttonName, modifier = Modifier.semantics { heading() })
+        Column(
+            verticalArrangement = Arrangement.spacedBy(Scan7Spacing.xs),
+            modifier = Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()),
+        ) {
+            adjustments.forEach { a ->
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(Scan7Spacing.m),
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = Scan7Spacing.minTouch),
+                ) {
+                    Text(formatDelta(a.delta), color = colors.text, style = Scan7Type.total15, modifier = Modifier.width(64.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(stringResource(R.string.round_number, a.round), color = colors.textMuted, style = Scan7Type.text12)
+                        a.note?.takeIf { it.isNotBlank() }?.let { Text(it, color = colors.text, style = Scan7Type.text13) }
+                    }
+                    onRemove?.let { remove ->
+                        TextLinkButton(stringResource(R.string.action_remove), { remove(a) })
+                    }
+                }
+            }
+        }
+        SecondaryButton(stringResource(R.string.action_done), onDismiss, Modifier.fillMaxWidth(), height = 56.dp, textStyle = Scan7Type.button.copy(fontSize = 14.sp))
     }
 }
 

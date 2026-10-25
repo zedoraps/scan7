@@ -98,7 +98,7 @@ Results of closed rounds are edited from the scoreboard. The game-over check run
 **Adjust total** in the player sheet (any state, also on the end-of-round view) opens a small dialog with a signed number. The number comes from a stepper (−10 −5 −1 +1 +5 +10), a ± sign toggle, or typed input (`+10`, `-12`; max ±999). The dialog also takes an optional note ("penalty", "house rule") and shows a preview "Total 123 → 133".
 - Each adjustment is stored as its own entry (table `score_adjustments`, DB v3), not as a round result, and records the round that was running.
 - The sheet lists the player's adjustments (delta, note, round), each with ✕ to remove it (inline **Undo**).
-- All totals include adjustments via `GameState.totals`: round cards and rows, leader, progress, the scoreboard TOTAL row, game over and the resume card. There is no separate scoreboard row. An adjusted total shows a tiny "±".
+- All totals include adjustments via `GameState.totals`: round cards and rows, leader, progress, the scoreboard TOTAL row, game over and the resume card. The scoreboard has a **"±" row** right above TOTAL (only while someone has edits): each player's sum ("−50", "–" for none); a tap lists that player's edits (amount, round, note) with Remove (not in a joined copy). The total itself carries no mark any more (2026-10-25).
 - Game over is unchanged. It is checked only once the round is closed, so an adjustment mid-round never ends the game. On the end-of-round view, totals are re-checked like any edit.
 
 ## End game early

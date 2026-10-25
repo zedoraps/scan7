@@ -331,7 +331,9 @@
     <string name="scoreboard_total_label">SUMME</string>
     <string name="scoreboard_total">Summe</string>
     <string name="scoreboard_total_description">%1$s, Summe %2$d</string>
-    <string name="scoreboard_adjusted_legend">± Summe enthält Korrekturen</string>
+    <string name="scoreboard_adjustments_title">Korrekturen · %1$s</string>
+    <string name="scoreboard_adjustments_show">Korrekturen anzeigen</string>
+    <string name="scoreboard_adjusted_legend">± Korrekturen pro Person (antippen für Details)</string>
     <string name="a11y_leading">, führt</string>
     <string name="scoreboard_cell_points">Runde %1$d, %2$s: %3$s</string>
     <string name="scoreboard_cell_doubled">Strafe fürs Beenden der Runde</string>

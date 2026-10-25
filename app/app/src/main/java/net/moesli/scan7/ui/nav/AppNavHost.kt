@@ -30,6 +30,7 @@ import net.moesli.scan7.BuildConfig
 import net.moesli.scan7.game.isSolo
 import net.moesli.scan7.game.soloResult
 import net.moesli.scan7.R
+import net.moesli.scan7.ui.history.AdjustmentsDialog
 import net.moesli.scan7.camera.CameraScreen
 import net.moesli.scan7.data.AppGraph
 import net.moesli.scan7.data.outlivingUi
@@ -280,14 +281,32 @@ private fun ScoreboardRoute(gameId: Long, nav: EntryNav) {
     val game by remember(gameId) { repository.observeGame(gameId) }.collectAsStateWithLifecycle(initialValue = null)
     val snap = game ?: return Loading()
     var saving by remember { mutableStateOf(false) }
+    var adjustmentsOf by remember { mutableStateOf<Long?>(null) }
+    val scope = rememberCoroutineScope()
     ScoreboardScreen(
         state = snap.toScoreboardUi(),
+        onAdjustments = { adjustmentsOf = it },
         // A joined game is a read-only copy.
         onEditResult = { round, playerId -> if (!snap.isJoined) nav.push(Route.Scan(gameId, playerId, ScanStart.EDIT, round)) },
         onBack = nav::pop,
         trailing = { if (snap.isJoined) TextLinkButton(stringResource(R.string.save_players_action), { saving = true }) },
     )
     if (saving) SavePlayersDialog(snap, onDone = { saving = false })
+    adjustmentsOf?.let { id ->
+        val list = snap.state.adjustments.filter { it.playerId == id }
+        // Closes by itself once the last edit is removed.
+        if (list.isEmpty()) {
+            adjustmentsOf = null
+        } else {
+            AdjustmentsDialog(
+                name = snap.players[id]?.name.orEmpty(),
+                adjustments = list,
+                // A joined game is a read-only copy.
+                onRemove = if (snap.isJoined) null else ({ a -> scope.launch { outlivingUi { repository.removeAdjustment(gameId, a.id) } } }),
+                onDismiss = { adjustmentsOf = null },
+            )
+        }
+    }
 }
 
 @Composable

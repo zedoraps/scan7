@@ -348,7 +348,9 @@
     <string name="scoreboard_total_label">TOTAL</string>
     <string name="scoreboard_total">Total</string>
     <string name="scoreboard_total_description">%1$s, total %2$d</string>
-    <string name="scoreboard_adjusted_legend">± Total includes adjustments</string>
+    <string name="scoreboard_adjustments_title">Total edits · %1$s</string>
+    <string name="scoreboard_adjustments_show">Show total edits</string>
+    <string name="scoreboard_adjusted_legend">± Total edits per player (tap one to see them)</string>
     <string name="a11y_leading">, leading</string>
     <string name="scoreboard_cell_points">Round %1$d, %2$s: %3$s</string>
     <string name="scoreboard_cell_doubled">penalty for ending the round</string>
