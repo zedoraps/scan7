@@ -234,10 +234,6 @@
     <string name="ender_body">Tippe auf die Person, die zuerst alle Karten aufgedeckt hat.</string>
     <!-- With a Vengeance / "Voll fies!": die Mega-Fies-Variante der Spielregel. -->
     <string name="brutal_mode">Mega-Fies-Variante</string>
-    <string name="brutal_mode_description">Die fiesere Variante der Spielregel: wähle ihre Regeln.</string>
-    <string name="brutal_negative">Minuspunkte: kein Boden bei 0</string>
-    <string name="brutal_bust_minus">Maluskarten gegen Leute, die raus sind</string>
-    <string name="brutal_steal_bonus">Flip 7: −15 für jemand anderen statt +15</string>
     <string name="brutal_short_negative">Minuspunkte</string>
     <string name="brutal_short_bust_minus">Malus gegen Raus</string>
     <string name="brutal_short_steal_bonus">Flip 7: −15 für andere</string>
@@ -247,8 +243,6 @@
     <string name="newgame_on_tie">Bei Gleichstand</string>
     <string name="tie_one_more_round">Noch eine Runde</string>
     <string name="tie_shared_win">Geteilter Sieg</string>
-    <string name="tie_one_more_round_description">Nur eine Person gewinnt: alle spielen weiter, bis jemand allein vorne liegt.</string>
-    <string name="tie_shared_win_description">Alle mit der besten Summe gewinnen.</string>
     <string name="newgame_pick_players">Wähle die Spieler – oder nur dich für ein Solo-Spiel.</string>
     <string name="newgame_solo_hint">Solo-Herausforderung: Wie viele Runden brauchst du bis %1$d?</string>
     <string name="progress_tie">Gleichstand! Noch eine Runde · %1$d/%2$d</string>

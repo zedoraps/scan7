@@ -152,11 +152,6 @@ fun TieRule.label(): UiText = when (this) {
 /** The tie rules in the order New game offers them (the rule book first). */
 val TieRuleChoices: List<TieRule> = listOf(TieRule.ONE_MORE_ROUND, TieRule.SHARED_WIN)
 
-/** What the [TieRule] does, under the segments. */
-fun TieRule.description(): UiText = when (this) {
-    TieRule.ONE_MORE_ROUND -> uiText(R.string.tie_one_more_round_description)
-    TieRule.SHARED_WIN -> uiText(R.string.tie_shared_win_description)
-}
 
 /**
  * A round played because of a tie ([GameState.isTieBreak]): "Tie! One more round · Anna and Ben at

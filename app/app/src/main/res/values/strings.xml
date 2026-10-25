@@ -248,10 +248,6 @@
     <string name="ender_body">Tap who revealed all their cards first.</string>
     <!-- With a Vengeance: Brutal mode (the rule book's variant; German edition "Mega-Fies-Variante"). -->
     <string name="brutal_mode">Brutal mode</string>
-    <string name="brutal_mode_description">The rule book\'s meaner variant: pick its rules.</string>
-    <string name="brutal_negative">Negative points: no floor at 0</string>
-    <string name="brutal_bust_minus">Minus cards against busted players</string>
-    <string name="brutal_steal_bonus">Flip 7: −15 for someone else instead of +15</string>
     <string name="brutal_short_negative">Negative points</string>
     <string name="brutal_short_bust_minus">Minus cards on busts</string>
     <string name="brutal_short_steal_bonus">Flip 7: −15 for others</string>
@@ -261,8 +257,6 @@
     <string name="newgame_on_tie">On a tie</string>
     <string name="tie_one_more_round">One more round</string>
     <string name="tie_shared_win">Shared win</string>
-    <string name="tie_one_more_round_description">Only one can win: everyone plays on until one player leads.</string>
-    <string name="tie_shared_win_description">Everyone with the best total wins.</string>
     <string name="newgame_pick_players">Pick the players, or just yourself for a solo game.</string>
     <string name="newgame_solo_hint">Solo challenge: how many rounds do you need to reach %1$d?</string>
     <string name="progress_tie">Tie! One more round · %1$d/%2$d</string>

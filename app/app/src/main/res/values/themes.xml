@@ -15,11 +15,17 @@
 
     <!-- The player's light / dark mode for the platform pieces the window theme still draws (text
          selection toolbar, autofill popup). The window background comes from the palette in code. -->
+    <!-- Bar icons are declared here too: core-splashscreen re-applies them from the theme when the
+         splash ends (API 31+), which overrode enableEdgeToEdge (white icons on a light palette). -->
     <style name="Theme.Scan7.Window.Light" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:colorAccent">@color/scan7_accent</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
     </style>
     <style name="Theme.Scan7.Window.Dark" parent="android:Theme.Material.NoActionBar">
         <item name="android:colorAccent">@color/scan7_accent</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
     </style>
 
     <!-- Launch theme (core-splashscreen, all API levels): the launcher icon on the brand ground.

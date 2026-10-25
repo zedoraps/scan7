@@ -18,8 +18,6 @@ import net.moesli.scan7.game.EnderPenalty
 import net.moesli.scan7.game.BrutalOptions
 import net.moesli.scan7.ui.components.PressDim
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.ui.semantics.Role
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -235,13 +233,14 @@ fun GameOptions(
         }
         if (kind.rules.hasTieRule) {
             SectionLabel(stringResource(R.string.newgame_on_tie), Modifier.padding(top = if (games.size > 1) Scan7Spacing.s else 0.dp))
+            // No explanation line: its two texts differ in length and the options jumped on a switch.
             SegmentedChoice(TieRuleChoices, onTie, { it.label() }, onTieChange)
-            Text(onTie.description().resolve(), color = colors.textMuted, style = Scan7Type.text12)
         }
         if (kind.rules.hasRoundEnder) {
             SectionLabel(stringResource(R.string.newgame_round_ender), Modifier.padding(top = if (games.size > 1) Scan7Spacing.s else 0.dp))
             SegmentedChoice(EnderPenaltyChoices, penalty, { it.label() }, onPenalty)
-            Text(penalty.description().resolve(), color = colors.textMuted, style = Scan7Type.text12)
+            // Two lines reserved: the descriptions differ in length, so the options below don't jump.
+            Text(penalty.description().resolve(), color = colors.textMuted, style = Scan7Type.text12, minLines = 2)
         }
         if (kind == GameKind.VENGEANCE) {
             BrutalModeOptions(brutal, onBrutal, Modifier.padding(top = if (games.size > 1 || kind.rules.hasTieRule) Scan7Spacing.s else 0.dp))
@@ -250,60 +249,37 @@ fun GameOptions(
 }
 
 /**
- * With a Vengeance: "Brutal mode" (the rule book's variant) with a one-line explanation; on, its
- * three rules show as separate switches (the main switch turns all of them on / off; each can be
- * turned off on its own; the main switch is on while any of them is).
+ * With a Vengeance: "Brutal mode" (the rule book's variant) as a checkbox; on, its three rules show
+ * as checkboxes below it (the main one turns all of them on / off; each can be turned off on its
+ * own; the main one stays checked while any of them is).
  */
 @Composable
 fun BrutalModeOptions(brutal: BrutalOptions, onChange: (BrutalOptions) -> Unit, modifier: Modifier = Modifier) {
-    Column(verticalArrangement = Arrangement.spacedBy(Scan7Spacing.xxs), modifier = modifier) {
-        OptionSwitchRow(
-            title = stringResource(R.string.brutal_mode),
-            description = stringResource(R.string.brutal_mode_description),
-            checked = brutal.any,
-            onChange = { onChange(if (it) BrutalOptions.ALL else BrutalOptions.OFF) },
-            strong = true,
-        )
+    Column(modifier = modifier) {
+        OptionCheckRow(stringResource(R.string.brutal_mode), brutal.any, { onChange(if (it) BrutalOptions.ALL else BrutalOptions.OFF) }, strong = true)
         if (brutal.any) {
-            OptionSwitchRow(stringResource(R.string.brutal_negative), null, brutal.negativePoints, { onChange(brutal.copy(negativePoints = it)) })
-            OptionSwitchRow(stringResource(R.string.brutal_bust_minus), null, brutal.bustMinus, { onChange(brutal.copy(bustMinus = it)) })
-            OptionSwitchRow(stringResource(R.string.brutal_steal_bonus), null, brutal.stealBonus, { onChange(brutal.copy(stealBonus = it)) })
+            OptionCheckRow(stringResource(R.string.brutal_short_negative), brutal.negativePoints, { onChange(brutal.copy(negativePoints = it)) })
+            OptionCheckRow(stringResource(R.string.brutal_short_bust_minus), brutal.bustMinus, { onChange(brutal.copy(bustMinus = it)) })
+            OptionCheckRow(stringResource(R.string.brutal_short_steal_bonus), brutal.stealBonus, { onChange(brutal.copy(stealBonus = it)) })
         }
     }
 }
 
-/** A setting row: [title] (+ [description]) and an M3 switch in the Scan7 colors; the whole row toggles. */
+/** A setting row: the same checkbox as the player rows, then [title]; the whole row toggles. */
 @Composable
-private fun OptionSwitchRow(title: String, description: String?, checked: Boolean, onChange: (Boolean) -> Unit, strong: Boolean = false) {
+private fun OptionCheckRow(title: String, checked: Boolean, onChange: (Boolean) -> Unit, strong: Boolean = false) {
     val colors = Scan7Theme.colors
     Row(
         horizontalArrangement = Arrangement.spacedBy(Scan7Spacing.m),
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
-            // No rounded clip: its corner cut the first letter of the flush-left title.
-            .toggleable(value = checked, interactionSource = null, indication = PressDim, role = Role.Switch, onValueChange = onChange)
+            .toggleable(value = checked, interactionSource = null, indication = PressDim, role = Role.Checkbox, onValueChange = onChange)
             .heightIn(min = Scan7Spacing.minTouch)
-            .padding(start = if (strong) 0.dp else Scan7Spacing.l),
+            .padding(start = if (strong) 0.dp else Scan7Spacing.xl),
     ) {
-        Column(Modifier.weight(1f)) {
-            if (strong) SectionLabel(title) else Text(title, color = colors.text, style = Scan7Type.text13)
-            if (description != null) Text(description, color = colors.textMuted, style = Scan7Type.text12)
-        }
-        Switch(
-            checked = checked,
-            onCheckedChange = null,
-            colors = SwitchDefaults.colors(
-                checkedThumbColor = colors.onAccent,
-                checkedTrackColor = colors.accent,
-                checkedBorderColor = colors.accent,
-                uncheckedThumbColor = colors.textMuted,
-                uncheckedTrackColor = colors.lineSubtle,
-                uncheckedBorderColor = colors.line,
-            ),
-            // The row is the toggleable and carries the semantics.
-            modifier = Modifier.clearAndSetSemantics {},
-        )
+        Checkbox(checked)
+        if (strong) SectionLabel(title) else Text(title, color = colors.text, style = Scan7Type.text13)
     }
 }
 
