@@ -93,5 +93,8 @@ class ShareTextTest {
         )
         assertEquals("Anna spielt jetzt mit", net.moesli.scan7.ui.text.uiText(net.moesli.scan7.R.string.share_player_added, "Anna").de)
         assertEquals(null, ShareText.claimProblem(net.moesli.scan7.multiplayer.ClaimProblem.UNKNOWN_PLAYER))
+        val already = ShareText.claimProblem(net.moesli.scan7.multiplayer.ClaimProblem.ALREADY_PLAYING, "Dora")!!
+        assertEquals("Dora is already in the game on another phone. Pick who you are instead, or just help.", already.en)
+        assertEquals("Dora spielt schon auf einem anderen Handy mit. Wähl stattdessen, wer du bist, oder hilf einfach mit.", already.de)
     }
 }

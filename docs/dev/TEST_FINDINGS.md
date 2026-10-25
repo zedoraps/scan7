@@ -17,11 +17,13 @@ log, state JSON, screen texts, screenshot, logcat) lands in `app/app/build/mptes
 4 known bugs (MP-4, MP-5, MP-6, MP-7), 1 infrastructure flake (the 2 GB guest emulator's low-memory
 killer took the app right after joining; passed on rerun), ~23 min. `MultiplayerReleaseTest` 42:
 36 pass, 6 known (MP-1 ×2, MP-2, MP-3, Q-1, Q-2). `TcpTransportTest` 11: pass.
+After fixing MP-1, MP-2, MP-3 and implementing the Q-1 / Q-2 decisions (2026-10-25, JVM):
+`MultiplayerReleaseTest` 47 cases (new ones for the fixes), all pass, none known.
 
 Severity: **high** = wrong game data or a broken flow in normal play; **medium** = a visible
 wrong behaviour with a workaround; **low** = latent (no UI path today) or cosmetic.
 
-### MP-1 · A guest's own quick correction is refused as "Already scored" (high)
+### MP-1 · A guest's own quick correction is refused as "Already scored" (high) · fixed 2026-10-25
 - **Tests:** `MultiplayerReleaseTest.ownCorrectionBeforeTheFirstEchoArrives_isNotStale`,
   `….offlineScanThenOfflineCorrection_bothSentOnReconnect_theCorrectionStands`.
 - **Spec:** rule 6 / §3: a guest may edit, rescan and reset its own entries of the running round;
@@ -35,8 +37,13 @@ wrong behaviour with a workaround; **low** = latent (no UI path today) or cosmet
   changed it; the guest's own first intent (applied in between) makes its second one stale.
 - **Steps:** JVM test above (exact interleaving). On devices: put the guest offline
   (`fault refuse+drop`), score Anna twice, reconnect.
-- **Fix idea:** remember who touched each result last (`lastTouchedBy`) and don't count changes
-  made by the same device (or compare against the device's own last applied intent).
+- **Fixed:** `HostSession` keeps who last changed each result next to the seq (`Touch(seq, by)`,
+  saved with the session as `TouchedResult.by`), and an intent is stale only if that change came
+  from another device (the host, another phone, or unknown: `floorSeq` / older saved sessions). A
+  phone's intents arrive in order with growing base seqs, so a foreign change before its own applied
+  one was within that intent's base already. Real conflicts stay refused
+  (`ownEarlierEntry_thenTheHostChangedIt_…`, `anotherPhonesEntryInBetween_isStale_…`); the `by`
+  survives a host restart (`ownOfflineCorrection_survivesAHostRestartInBetween`). MULTI_DEVICE.md §4.2.3.
 
 ### MP-4 · After a host restart, sharing resumes only once the round screen is opened (medium)
 - **Test:** `ConnectionDeviceTest.hostReopensTheAppToHome_sharingResumesWithoutOpeningTheRound`.
@@ -72,15 +79,17 @@ wrong behaviour with a workaround; **low** = latent (no UI path today) or cosmet
 - **Fix idea:** delete the session row (or mark the game "stopped") before publishing / before the
   flush delay, or make the resume effects ignore a game whose stop is in progress.
 
-### MP-2 · "Add me to the game" sent twice seats the player twice (medium)
+### MP-2 · "Add me to the game" sent twice seats the player twice (medium) · fixed 2026-10-25
 - **Test:** `MultiplayerReleaseTest.addMe_seatsTheProfile_once_evenIfSentTwice`.
 - **Spec:** rule 28 (c): Add me seats the profile in the running round as **a** new open player.
 - **Expected:** a second `claim{addMe}` from the same phone (double tap on Done, a resend) doesn't
   seat a second "Dora".
 - **Actual:** two "Dora" players at the table (the second is a new stored player too, because
   `playerFor` excludes the seated one).
-- **Fix idea:** in `HostSession.onAddMe`, if the phone's `me` is already the profile's player
-  (alias), answer with the roster instead of seating again.
+- **Fixed:** `HostSession.onAddMe` seats a profile once: if a seated player is aliased to the
+  profile and no other phone is them, a repeated Add me claims that player again (the phone that
+  already is them just gets the roster) instead of seating a new one. Also
+  `addMe_againAfterAReconnect_claimsTheSeatedPlayer_noSecondSeat`.
 
 ### MP-7 · The host's Close round confirmation doesn't say a guest is still scanning (medium)
 - **Test:** `RoundDeviceTest.hostCloseRoundConfirmation_saysWhoIsStillScanning`.
@@ -90,13 +99,16 @@ wrong behaviour with a workaround; **low** = latent (no UI path today) or cosmet
   for the guest line exists).
 - **Steps:** guest Anna joined (scans Anna, open); host taps Close round.
 
-### MP-3 · Closing and reopening a round takes the guests' entries away from them (low, latent)
+### MP-3 · Closing and reopening a round takes the guests' entries away from them (low, latent) · fixed 2026-10-25
 - **Test:** `MultiplayerReleaseTest.reopenedRound_guestMayEditItsOwnEntryAgain`.
 - **Spec:** rule 6: a guest edits its own entries of the running round.
 - **Actual:** `CloseRound` touches every result as the host (`trackAuthors` with `by = host`), so
   after `ReopenRound` the guest's entry counts as the host's and its edit is refused.
 - **Reachability:** no screen calls `GameRepository.reopenRound` today (the host's round screen
   moves to the next round at once), so this only matters once reopening exists.
+- **Fixed:** `trackAuthors` (host and guests) keeps the author of a result the action left as it was
+  (closing keeps scored / bust entries unchanged; only open players become BUST, and reopening turns
+  those back to open), so after a reopen the guest's entry is its own again on both sides.
 
 ### MP-6 · `GameRepository.addPlayerToGame` hangs while the game is shared (low, latent)
 - **Test:** `GameDeviceTest.addPlayerToGame_whileSharing_doesNotHang`.
@@ -108,14 +120,18 @@ wrong behaviour with a workaround; **low** = latent (no UI path today) or cosmet
   caller today. Fix: build the action outside the transaction like `changePlayers`.
 
 ### Open questions (spec ambiguous)
-- **Q-1 · Same profile on two phones, both "Add me".** `MultiplayerReleaseTest.addMe_sameProfileOnTwoPhones_seatsOnePlayer`
-  (marked `@KnownBug("Q-1")`): today the second phone gets a second "Dora" (new stored player).
-  Should it instead be refused / asked ("Dora is on another phone: take over?"), like a claim of a
-  `me` another phone already is (P1)?
-- **Q-2 · The host takes a guest's `me`.** `MultiplayerReleaseTest.hostTakingAGuestsMe_guestIsAskedWhoItIsNow`
-  (`@KnownBug("Q-2")`): "the host's own claims always win", but the guest is then left without a
-  `me` and without a helper name: it shows as "Joining…" and is not asked again (`formerMe` is only
-  set when the player leaves the game). Should it get "Who are you now?" like rule 30?
+- **Q-1 · Same profile on two phones, both "Add me".** Decided 2026-10-25 (user): the second
+  request is **declined** when a seated player with the profile's name (or aliased to it) already
+  is another phone's `me`: `ClaimProblem.ALREADY_PLAYING` with the name ("Dora is already in the
+  game on another phone." / "Dora spielt schon auf einem anderen Handy mit."); the phone can still
+  pick "I'm one of these" or Just helping. Implemented in `HostSession.onAddMe`; tests
+  `addMe_sameProfileOnTwoPhones_secondIsRefused_andMayPickSomeoneElse`,
+  `addMe_otherProfileWithTheNameOfAnotherPhonesMe_isRefused`. MULTI_DEVICE.md rule 28.
+- **Q-2 · The host takes a guest's `me`.** Decided 2026-10-25 (user): the share sheet's "You are"
+  doesn't offer a player who already is a guest's `me` (UI: separate change), and
+  `HostSession.claim` refuses such a `me` anyway (returns `false`, nothing changes; the host's
+  claims still win for scans), so no guest is left a nameless "Joining…" phone. Test
+  `MultiplayerReleaseTest.hostTakingAGuestsMe_isRefused_theGuestStaysThatPlayer`. MULTI_DEVICE.md §4.3.
 - **Q-3 · What does "reopening Scan7" resume (U12)?** Today only opening the shared game's round
   (or Game over) screen shares again (MP-4). Should the app resume a saved host session on start,
   from Home, too?

@@ -86,7 +86,8 @@ data class Claim(
     /**
      * "Add me to the game" ([me] `null`): the host seats the phone's [Hello.profile] as a new player
      * (or the stored player aliased to it / with its name) in the running round and claims them as
-     * `me` (+ [scans]). Refused with [ClaimProblem.NO_PROFILE] / [ClaimProblem.CANNOT_ADD].
+     * `me` (+ [scans]). Refused with [ClaimProblem.NO_PROFILE] / [ClaimProblem.CANNOT_ADD] /
+     * [ClaimProblem.ALREADY_PLAYING]; sent again, it claims the player it seated (seated once per profile).
      */
     val addMe: Boolean = false,
 ) : ClientMessage
@@ -183,10 +184,13 @@ data class Roster(val devices: List<DeviceInfo>) : HostMessage
 @SerialName("ended")
 data object SessionEnded : HostMessage
 
-/** A [Claim] was refused; nothing was claimed. [conflicts] can be overridden with `force`, [problem] can't. */
+/**
+ * A [Claim] was refused; nothing was claimed. [conflicts] can be overridden with `force`, [problem] can't.
+ * [name]: the player the [problem] is about ([ClaimProblem.ALREADY_PLAYING]).
+ */
 @Serializable
 @SerialName("claim_rejected")
-data class ClaimRejected(val conflicts: List<ClaimConflict> = emptyList(), val problem: ClaimProblem? = null) : HostMessage
+data class ClaimRejected(val conflicts: List<ClaimConflict> = emptyList(), val problem: ClaimProblem? = null, val name: String? = null) : HostMessage
 
 /** [playerId] is another phone's `me` ([isMe]) or among its scans; the UI names the phone from the roster. */
 @Serializable
@@ -204,6 +208,9 @@ enum class ClaimProblem {
 
     /** "Add me to the game" while players can't join (game over, the table is full, …). */
     CANNOT_ADD,
+
+    /** "Add me to the game", but a player with the profile's name already plays on another phone ([ClaimRejected.name]). */
+    ALREADY_PLAYING,
 }
 
 /** A [SetAvatar] was refused; nothing changed. */

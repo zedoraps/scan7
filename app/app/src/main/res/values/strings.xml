@@ -849,6 +849,7 @@
     <string name="claim_add_me">Add me to the game</string>
     <string name="claim_add_me_note">You join the running round as a new player</string>
     <string name="claim_one_of_these">Or I\'m one of these</string>
+    <string name="claim_add_me_already_playing">%1$s is already in the game on another phone. Pick who you are instead, or just help.</string>
     <string name="claim_add_me_failed">You can\'t be added to this game right now (the table is full or the game is over). Pick who you are instead.</string>
     <string name="claim_add_me_no_profile">Set up My profile first (Home ⋮ → My profile), then join again.</string>
     <string name="share_player_added">%1$s joined the game</string>

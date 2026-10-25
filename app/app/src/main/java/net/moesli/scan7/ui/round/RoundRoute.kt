@@ -628,9 +628,9 @@ fun RoundRoute(
             },
         )
     }
-    // "Add me to the game" refused (game over, table full, no profile): say so, then "Who are you?" again.
-    guest?.claimRejection?.problem?.let { problem ->
-        ShareText.claimProblem(problem)?.let { text ->
+    // "Add me to the game" refused (game over, table full, no profile, already on another phone): say so, then "Who are you?" again.
+    guest?.claimRejection?.let { rejection ->
+        rejection.problem?.let { ShareText.claimProblem(it, rejection.name) }?.let { text ->
             Scan7ConfirmDialog(
                 title = text.resolve(),
                 confirmLabel = stringResource(R.string.refusal_ok),

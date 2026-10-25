@@ -33,7 +33,13 @@ data class HostSessionState(
 }
 
 @Serializable
-data class TouchedResult(val round: Int, val playerId: Long, val seq: Long)
+data class TouchedResult(
+    val round: Int,
+    val playerId: Long,
+    val seq: Long,
+    /** Device that made that change ([HOST_DEVICE] for the host; `null` = unknown, counts as another phone's). */
+    val by: String? = null,
+)
 
 /**
  * A guest's state worth keeping when its app is killed mid-game: the outbox (scans not yet

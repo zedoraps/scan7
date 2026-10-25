@@ -814,6 +814,7 @@
     <string name="claim_add_me">Mich zum Spiel hinzufügen</string>
     <string name="claim_add_me_note">Du spielst ab der laufenden Runde neu mit</string>
     <string name="claim_one_of_these">Oder ich bin …</string>
+    <string name="claim_add_me_already_playing">%1$s spielt schon auf einem anderen Handy mit. Wähl stattdessen, wer du bist, oder hilf einfach mit.</string>
     <string name="claim_add_me_failed">Du kannst gerade nicht hinzugefügt werden (der Tisch ist voll oder das Spiel ist vorbei). Wähl stattdessen, wer du bist.</string>
     <string name="claim_add_me_no_profile">Richte zuerst Mein Profil ein (Startseite ⋮ → Mein Profil) und tritt dann erneut bei.</string>
     <string name="share_player_added">%1$s spielt jetzt mit</string>

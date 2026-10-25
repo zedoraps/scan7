@@ -72,9 +72,13 @@ object ShareText {
         return ShareNotice(title, text, ShareNotice.Action.LEAVE)
     }
 
-    /** A refused claim that the user can't override ("Add me to the game" failed); `null` = none to explain. */
-    fun claimProblem(problem: ClaimProblem): UiText? = when (problem) {
+    /**
+     * A refused claim that the user can't override ("Add me to the game" failed); `null` = none to
+     * explain. [name]: the player it is about ([net.moesli.scan7.multiplayer.ClaimRejected.name]).
+     */
+    fun claimProblem(problem: ClaimProblem, name: String? = null): UiText? = when (problem) {
         ClaimProblem.CANNOT_ADD -> uiText(R.string.claim_add_me_failed)
+        ClaimProblem.ALREADY_PLAYING -> uiText(R.string.claim_add_me_already_playing, name.orEmpty())
         ClaimProblem.NO_PROFILE -> uiText(R.string.claim_add_me_no_profile)
         // The claim screen never sends these (it needs a name / a seated player).
         ClaimProblem.HELPER_NAME_MISSING, ClaimProblem.UNKNOWN_PLAYER -> null

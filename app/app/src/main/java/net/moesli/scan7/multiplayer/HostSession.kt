@@ -13,7 +13,8 @@ import java.security.MessageDigest
  * Rules for intents, in this order: a retried intent id is never applied twice ([IntentAck]);
  * host-only actions are refused ([RejectReason.NOT_ALLOWED]); a player action is
  * [RejectReason.STALE] when its result changed after the guest's [Intent.baseSeq] (someone else
- * scored that player, or the round was closed); then the [GuestRules] (only the running round,
+ * scored that player, or the round was closed; the phone's own changes in between don't count, so a
+ * quick correction or a second offline scan of the same player goes through); then the [GuestRules] (only the running round,
  * only your own entries: NOT_ALLOWED); anything [GameState] throws on is [RejectReason.INVALID].
  * The host itself ([perform]) is never limited.
  *
@@ -65,11 +66,12 @@ class HostSession(
     private val players = players.associateBy { it.id }.toMutableMap()
 
     /**
-     * Last seq that changed each result (staleness check). Results not touched in this session (or
-     * this game) count as changed at [floorSeq]: after a host restart, intents based on older state are stale.
+     * Last seq that changed each result, and by which device (staleness check: a phone's own changes
+     * never make its next intent stale). Results not touched in this session (or this game) count as
+     * changed at [floorSeq] by nobody: after a host restart, intents based on older state are stale.
      */
-    private val lastTouched: MutableMap<ResultKey, Long> =
-        restored?.touched.orEmpty().associate { ResultKey(it.round, it.playerId) to it.seq }.toMutableMap()
+    private val lastTouched: MutableMap<ResultKey, Touch> =
+        restored?.touched.orEmpty().associate { ResultKey(it.round, it.playerId) to Touch(it.seq, it.by) }.toMutableMap()
     private var floorSeq = restored?.floorSeq ?: seq
 
     /** Guest device that entered each result of the running round (absent = host / open). */
@@ -114,7 +116,7 @@ class HostSession(
         roster = roster,
         authors = entryAuthors.map { (k, d) -> ResultAuthor(k.round, k.playerId, d) },
         outcomes = seenIntents.values.toList(),
-        touched = lastTouched.map { (k, s) -> TouchedResult(k.round, k.playerId, s) },
+        touched = lastTouched.map { (k, t) -> TouchedResult(k.round, k.playerId, t.seq, t.by) },
         floorSeq = floorSeq,
     )
 
@@ -138,10 +140,16 @@ class HostSession(
         return state
     }
 
-    /** The host's own "who am I · who do I scan" (always wins: takes the players over). */
-    fun claim(me: Long?, scans: List<Long>) {
+    /**
+     * The host's own "who am I · who do I scan" (wins over the guests' scans: takes those players
+     * over). Refused (returns `false`, nothing changes) when [me] already is another phone's `me`:
+     * that guest would be left a nameless phone (Q-2; the share sheet's "You are" doesn't offer them).
+     */
+    fun claim(me: Long?, scans: List<Long>): Boolean {
         val ids = state.playerIds.toSet()
+        if (me != null && devices.values.any { it.deviceId != HOST_DEVICE && it.me == me }) return false
         applyClaim(HOST_DEVICE, me?.takeIf { it in ids }, scans.filter { it in ids }.distinct(), helperName = null)
+        return true
     }
 
     /**
@@ -361,9 +369,24 @@ class HostSession(
      * "Add me to the game": the phone's profile joins the running round as a new player (stored in the
      * host's Players list, or the stored player aliased to it / with its name), as an ordinary
      * [ChangeLineup] event, and becomes the phone's `me`. [onPlayerAdded] tells the host's UI.
+     *
+     * Seated once per profile: if the profile's player (alias) is already at the table and no other
+     * phone is them, a repeated request (double tap, a resend after a reconnect) claims them again
+     * instead (MP-2). If a player with the profile's name (or alias) already is another phone's `me`,
+     * it is refused with [ClaimProblem.ALREADY_PLAYING] (decided for Q-1: the same person on two phones).
      */
     private fun onAddMe(peer: PeerId, device: String, claim: Claim) {
         val profile = profiles[device] ?: return send(peer, ClaimRejected(problem = ClaimProblem.NO_PROFILE))
+        val aliases = directory.aliases(profile.id)
+        val seated = state.playerIds.mapNotNull { players[it] }
+        val othersMe = devices.values.filter { it.deviceId != device }.mapNotNull { it.me }.toSet()
+        seated.firstOrNull { it.id in aliases && it.id !in othersMe }?.let { already ->
+            if (devices[device]?.me == already.id) return send(peer, Roster(roster))
+            return claimAdded(device, already, claim)
+        }
+        seated.firstOrNull { it.id in othersMe && (it.id in aliases || JoinMatch.sameName(it.name, profile.name)) }?.let { taken ->
+            return send(peer, ClaimRejected(problem = ClaimProblem.ALREADY_PLAYING, name = taken.name))
+        }
         val now = clock()
         // Dry run first: a full table or a finished game must not leave a stored player behind.
         val fits = runCatching { state.addPlayer(Long.MIN_VALUE, now) }.isSuccess
@@ -374,12 +397,17 @@ class HostSession(
         }.isSuccess
         if (player == null || !added) return send(peer, ClaimRejected(problem = ClaimProblem.CANNOT_ADD))
         rememberAlias(profile.id, player.id)
+        claimAdded(device, player, claim)
+        onPlayerAdded(player)
+    }
+
+    /** [player] (just seated by "Add me", or seated before) becomes [device]'s `me`, scanned by it unless another phone does. */
+    private fun claimAdded(device: String, player: Player, claim: Claim) {
         val ids = state.playerIds.toSet()
         val others = devices.values.filter { it.deviceId != device }
         // Extra players another phone scans stay with it (no taking over in the same step).
-        val scans = (listOf(player.id) + claim.scans.filter { p -> p in ids && others.none { p in it.scans } }).distinct()
+        val scans = (listOf(player.id) + claim.scans).filter { p -> p in ids && others.none { p in it.scans } }.distinct()
         applyClaim(device, player.id, scans, helperName = null)
-        onPlayerAdded(player)
     }
 
     /** "Add me to the game" seated this [Player] (the host's UI shows a short note). */
@@ -433,7 +461,7 @@ class HostSession(
             ?.takeIf { k -> k.round in 1..state.rounds.size && k.playerId in state.playerIds }
             ?.let { k -> entryAuthors[k] ?: if (state.result(k.playerId, k.round).isOpen) null else HOST_DEVICE }
         if (action.hostOnly) return rejectIntent(peer, intent, RejectReason.NOT_ALLOWED, "Only the host can do this", null)
-        if (keys.any { (lastTouched[it] ?: floorSeq) > intent.baseSeq }) return rejectIntent(peer, intent, RejectReason.STALE, null, author)
+        if (keys.any { isStale(it, intent.baseSeq, device) }) return rejectIntent(peer, intent, RejectReason.STALE, null, author)
         GuestRules.refusal(action, state, entryAuthors, device)?.let { return rejectIntent(peer, intent, RejectReason.NOT_ALLOWED, it, author) }
         try {
             apply(action, intent.intentId, device)
@@ -442,6 +470,17 @@ class HostSession(
         } catch (e: IllegalStateException) {
             rejectIntent(peer, intent, RejectReason.INVALID, e.message, null)
         }
+    }
+
+    /**
+     * [key] changed after [baseSeq] by another device (the host, another phone, or unknown: before a
+     * restart / [floorSeq]). The device's own later change doesn't count (MP-1): its intents arrive in
+     * order with growing base seqs, so any foreign change before its own applied one was already
+     * within that intent's base (else that intent was stale itself).
+     */
+    private fun isStale(key: ResultKey, baseSeq: Long, device: String): Boolean {
+        val t = lastTouched[key] ?: return floorSeq > baseSeq
+        return t.seq > baseSeq && t.by != device
     }
 
     private fun rejectIntent(peer: PeerId, intent: Intent, reason: RejectReason, detail: String?, author: String?) {
@@ -458,11 +497,11 @@ class HostSession(
         val next = store?.invoke(state, action, now, seq + 1) ?: action.apply(state, now, seq + 1)
         val sent = action.withAssignedIds(state, next)
         val touched = action.touches(state)
-        val roundBefore = state.currentRound.number
+        val before = state
         seq += 1
         state = next
-        touched.forEach { lastTouched[it] = seq }
-        trackAuthors(entryAuthors, touched, by, roundBefore, next)
+        touched.forEach { lastTouched[it] = Touch(seq, by) }
+        trackAuthors(entryAuthors, touched, by, before, next)
         val event = Event(seq, now, sent, intentId, by.takeIf { it != HOST_DEVICE })
         if (intentId != null) seenIntents[intentId] = IntentAck(intentId, seq)
         onApplied(event, next)
@@ -492,6 +531,9 @@ class HostSession(
     /** Called after each change of the game, roster or authors (the app refreshes the host's share UI). */
     var onChange: () -> Unit = {}
 
+    /** [seq] changed a result, [by] which device (`null` = unknown, e.g. saved by an older version). */
+    private data class Touch(val seq: Long, val by: String?)
+
     private companion object {
         const val SEEN_INTENTS = 1024
 
@@ -500,17 +542,25 @@ class HostSession(
 }
 
 /**
- * Updates who entered which result after an applied action (host and guests run the same code).
- * Guest entries are recorded, host entries and resets to open clear them; a new round starts empty.
+ * Updates who entered which result after an applied action on [before] (host and guests run the same
+ * code). Guest entries are recorded, host entries and resets to open clear them; a new round starts
+ * empty. A result the action left as it was keeps its author (closing and reopening a round must not
+ * take a guest's entries away from it, MP-3).
  */
-internal fun trackAuthors(authors: MutableMap<ResultKey, String>, touched: Set<ResultKey>, by: String?, roundBefore: Int, next: GameState) {
-    if (next.currentRound.number != roundBefore) {
+internal fun trackAuthors(authors: MutableMap<ResultKey, String>, touched: Set<ResultKey>, by: String?, before: GameState, next: GameState) {
+    if (next.currentRound.number != before.currentRound.number) {
         authors.clear()
         return
     }
     for (key in touched) {
         val gone = key.playerId !in next.playerIds || key.round > next.rounds.size
         val open = gone || next.result(key.playerId, key.round).isOpen
-        if (by == null || by == HOST_DEVICE || open) authors.remove(key) else authors[key] = by
+        val unchanged = !open && key.playerId in before.playerIds && key.round <= before.rounds.size &&
+            before.result(key.playerId, key.round) == next.result(key.playerId, key.round)
+        when {
+            unchanged -> Unit
+            by == null || by == HOST_DEVICE || open -> authors.remove(key)
+            else -> authors[key] = by
+        }
     }
 }

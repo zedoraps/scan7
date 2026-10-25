@@ -10,7 +10,6 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
-import net.moesli.scan7.testing.KnownBug
 import org.junit.Test
 import kotlin.random.Random
 
@@ -146,20 +145,27 @@ class MultiplayerReleaseTest {
     }
 
     @Test
-    @KnownBug("Q-2")
-    fun hostTakingAGuestsMe_guestIsAskedWhoItIsNow() {
-        // §4.3 "The host's own claims always win" + rule 30: a phone left without a `me` (and no helper
-        // name) must not stay a silent nameless phone ("Joining…"); it is asked again.
+    fun hostTakingAGuestsMe_isRefused_theGuestStaysThatPlayer() {
+        // Decided (Q-2): the host's "You are" never takes a player who already is another phone's `me`
+        // (that guest would be left a nameless "Joining…" phone); the share sheet doesn't offer them.
         val t = Table()
         val a = t.phone("a")
         t.settle()
         a.claimMe(anna)
         t.settle()
-        t.host.claim(anna.id, listOf(anna.id))
+        assertTrue(t.host.claim(philip.id, listOf(philip.id)))
+        assertEquals(false, t.host.claim(anna.id, listOf(anna.id)))
         t.settle()
-        assertNull(a.me?.me)
-        assertEquals(DeviceLabel.Joining, a.me!!.label(players.associateBy { it.id }))
-        assertEquals("Anna", a.view.value.formerMe)
+        assertEquals(anna.id, a.me?.me)
+        assertEquals(anna.id, t.deviceOf("a").me)
+        assertEquals(philip.id, t.deviceOf(HOST_DEVICE).me)
+        assertEquals(DeviceLabel.OfPlayer("Anna"), t.deviceOf("a").label(players.associateBy { it.id }))
+        // Scans still follow "the host's claims win": taking Anna over for scanning is fine.
+        assertTrue(t.host.claim(philip.id, listOf(philip.id, anna.id)))
+        t.settle()
+        assertEquals(anna.id, a.me?.me)
+        assertEquals(listOf(philip.id, anna.id), t.deviceOf(HOST_DEVICE).scans)
+        t.assertConverged(a)
     }
 
     @Test
@@ -181,7 +187,6 @@ class MultiplayerReleaseTest {
     }
 
     @Test
-    @KnownBug("MP-2")
     fun addMe_seatsTheProfile_once_evenIfSentTwice() {
         val t = Table()
         val d = t.phone("d", profile = profile("Dora"))
@@ -191,13 +196,35 @@ class MultiplayerReleaseTest {
         t.settle()
         assertEquals("one Dora at the table", 1, t.host.state.playerIds.count { id -> t.directory.players.firstOrNull { it.id == id }?.name == "Dora" })
         assertEquals(5, t.host.state.playerIds.size)
+        assertEquals(t.host.state.playerIds.last(), d.me?.me)
+        assertNull(d.view.value.claimRejection)
         t.assertConverged(d)
     }
 
     @Test
-    @KnownBug("Q-1")
-    fun addMe_sameProfileOnTwoPhones_seatsOnePlayer() {
-        // Rule 28: "A player who already is another phone is never matched": the second phone must not get a second "Dora".
+    fun addMe_againAfterAReconnect_claimsTheSeatedPlayer_noSecondSeat() {
+        val t = Table()
+        val d = t.phone("d", profile = profile("Dora"))
+        t.settle()
+        d.addMe()
+        t.settle()
+        val dora = d.me?.me
+        assertNotNull(dora)
+        t.drop(d)
+        t.connect(d)
+        t.settle()
+        d.addMe() // the claim screen's Done again
+        t.settle()
+        assertEquals(5, t.host.state.playerIds.size)
+        assertEquals(dora, d.me?.me)
+        assertEquals(dora, t.deviceOf("d").me)
+        t.assertConverged(d)
+    }
+
+    @Test
+    fun addMe_sameProfileOnTwoPhones_secondIsRefused_andMayPickSomeoneElse() {
+        // Decided (Q-1): a player with the profile's name already plays on another phone → the second
+        // "Add me" is refused (ALREADY_PLAYING, with the name), no second "Dora"; it can still claim.
         val t = Table()
         val d1 = t.phone("d1", profile = profile("Dora"))
         val d2 = t.phone("d2", profile = profile("Dora"))
@@ -207,6 +234,30 @@ class MultiplayerReleaseTest {
         d2.addMe()
         t.settle()
         assertEquals(5, t.host.state.playerIds.size)
+        assertEquals(ClaimProblem.ALREADY_PLAYING, d2.view.value.claimRejection?.problem)
+        assertEquals("Dora", d2.view.value.claimRejection?.name)
+        assertNull(d2.me?.me)
+        d2.claimMe(cleo)
+        t.settle()
+        assertEquals(cleo.id, d2.me?.me)
+        assertNull(d2.view.value.claimRejection)
+        t.assertConverged(d1, d2)
+    }
+
+    @Test
+    fun addMe_otherProfileWithTheNameOfAnotherPhonesMe_isRefused() {
+        val t = Table()
+        val a = t.phone("a")
+        t.settle()
+        a.claimMe(anna)
+        t.settle()
+        val d = t.phone("d", profile = profile("anna ", id = "p-other"))
+        t.settle()
+        d.addMe()
+        t.settle()
+        assertEquals(ClaimProblem.ALREADY_PLAYING, d.view.value.claimRejection?.problem)
+        assertEquals("Anna", d.view.value.claimRejection?.name)
+        assertEquals(4, t.host.state.playerIds.size)
     }
 
     @Test
@@ -235,7 +286,6 @@ class MultiplayerReleaseTest {
     // ---- Scoring races -------------------------------------------------------------------------
 
     @Test
-    @KnownBug("MP-1")
     fun ownCorrectionBeforeTheFirstEchoArrives_isNotStale() {
         // Rule 6 / §3: a guest may change its own entries of the running round. Scanning Anna and
         // correcting it right away (or twice while offline) must not be refused as "already scored".
@@ -252,7 +302,6 @@ class MultiplayerReleaseTest {
     }
 
     @Test
-    @KnownBug("MP-1")
     fun offlineScanThenOfflineCorrection_bothSentOnReconnect_theCorrectionStands() {
         val t = Table()
         val a = t.phone("a")
@@ -264,6 +313,62 @@ class MultiplayerReleaseTest {
         t.settle()
         assertEquals(12, t.result(anna).points)
         assertEquals(emptyList<IntentRejected>(), a.view.value.rejections)
+    }
+
+    @Test
+    fun ownEarlierEntry_thenTheHostChangedIt_ownLateCorrectionIsStillStale() {
+        // MP-1 fix keeps real conflicts: the guest's own change doesn't count, the host's later one does.
+        val t = Table()
+        val a = t.phone("a")
+        t.settle()
+        a.perform(ScorePoints(anna.id, 1, 10))
+        t.settle()
+        val base = a.view.value.seq
+        t.host.perform(ScorePoints(anna.id, 1, 15))
+        a.perform(ScorePoints(anna.id, 1, 20), baseSeq = base) // camera opened before the host's change arrived
+        t.settle()
+        assertEquals(15, t.result(anna).points)
+        val r = a.view.value.rejections.single()
+        assertEquals(RejectReason.STALE, r.reason)
+        assertEquals(HOST_DEVICE, r.author)
+    }
+
+    @Test
+    fun ownOfflineCorrection_survivesAHostRestartInBetween() {
+        // The device that last changed a result is part of the saved session (TouchedResult.by).
+        val t = Table()
+        val a = t.phone("a")
+        t.settle()
+        val base = a.view.value.seq
+        a.perform(ScorePoints(anna.id, 1, 10))
+        t.settle()
+        t.drop(a)
+        a.perform(ScorePoints(anna.id, 1, 12), baseSeq = base)
+        t.restartHost()
+        t.connect(a)
+        t.settle()
+        assertEquals(12, t.result(anna).points)
+        assertEquals(emptyList<IntentRejected>(), a.view.value.rejections)
+    }
+
+    @Test
+    fun anotherPhonesEntryInBetween_isStale_evenIfThisPhoneTouchedItFirst() {
+        val t = Table()
+        val a = t.phone("a")
+        val b = t.phone("b")
+        t.settle()
+        val base = a.view.value.seq
+        a.perform(ScorePoints(cleo.id, 1, 10))
+        t.settle()
+        t.host.perform(ResetToOpen(cleo.id, 1))
+        t.settle()
+        b.perform(ScorePoints(cleo.id, 1, 30))
+        t.settle()
+        a.perform(ScorePoints(cleo.id, 1, 11), baseSeq = base)
+        t.settle()
+        assertEquals(30, t.result(cleo).points)
+        assertEquals(RejectReason.STALE, a.view.value.rejections.last().reason)
+        assertEquals("b", a.view.value.rejections.last().author)
     }
 
     @Test
@@ -405,7 +510,6 @@ class MultiplayerReleaseTest {
     }
 
     @Test
-    @KnownBug("MP-3")
     fun reopenedRound_guestMayEditItsOwnEntryAgain() {
         val t = Table()
         val a = t.phone("a")
@@ -415,9 +519,12 @@ class MultiplayerReleaseTest {
         t.host.perform(CloseRound(1))
         t.host.perform(ReopenRound(1))
         t.settle()
+        assertTrue(a.mayEdit(anna.id))
+        assertEquals("a", t.host.authors[ResultKey(1, anna.id)])
         a.perform(ScorePoints(anna.id, 1, 19))
         t.settle()
         assertEquals(19, t.result(anna).points)
+        t.assertConverged(a)
     }
 
     @Test

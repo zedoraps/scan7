@@ -253,7 +253,7 @@ class ClientSession(
         }
         (event.action as? ChangeLineup)?.newPlayers?.forEach { names[it.id] = it.name }
         val authors = v.authors.toMutableMap()
-        trackAuthors(authors, event.action.touches(game), event.by ?: HOST_DEVICE, game.currentRound.number, next)
+        trackAuthors(authors, event.action.touches(game), event.by ?: HOST_DEVICE, game, next)
         _view.update {
             it.copy(
                 game = next,
