@@ -5,7 +5,9 @@
     uv run python scripts/import_app_scans.py --no-prelabel    # skip model pre-labels
 
 Steps:
-1. Copy new scan7_*.jpg (+ .json sidecars) into data/app_scans/ (raw archive, never edited).
+1. Copy new scan7_*.jpg (+ .json sidecars) into data/app_scans/ (raw archive, never edited). Scans of
+   the other games (sidecar model_version: veng… / skyjo…) go to data/app_scans_vengeance/<day>/ or
+   data/app_scans_skyjo/<day>/ instead and never into the Flip 7 set.
 2. Split new scans deterministically (hash of the file name) ~80/20 into data/real_photos/train and
    data/real_photos/test as app_<name>.jpg, and append them to data/manifest.csv.
 3. Sync the Label Studio projects (Label Studio must be running: ml/labeling/start.sh).
@@ -97,6 +99,23 @@ def upload_reviews(images: list[Path], review_all: bool = False) -> None:
         print(f"  {counts['match']} train scans matched the confirmed cards and were accepted automatically.")
 
 
+# Scans of the other games (by the sidecar's detector model) go to their own raw archives.
+OTHER_ARCHIVES = {"vengeance": "app_scans_vengeance", "skyjo": "app_scans_skyjo"}
+
+
+def game_of(sidecar: Path) -> str:
+    """"flip7", "vengeance" or "skyjo" from the sidecar's model_version (no sidecar: Flip 7)."""
+    try:
+        model = str(json.loads(sidecar.read_text()).get("model_version", "")).lower()
+    except (OSError, ValueError):
+        return "flip7"
+    if "veng" in model:
+        return "vengeance"
+    if "skyjo" in model:
+        return "skyjo"
+    return "flip7"
+
+
 def split_for(name: str) -> str:
     h = int(hashlib.sha1(name.encode()).hexdigest(), 16) % 100
     return "test" if h < TEST_PERCENT else "train"
@@ -118,14 +137,26 @@ def main():
         else:
             pull_from_phone(src)
         found = sorted(p for p in src.rglob("scan7_*") if p.suffix.lower() in {".jpg", ".json"})
-        new_images = []
+        new_images, other = [], Counter()
         for p in found:
+            game = game_of(p.with_suffix(".json"))
+            if game != "flip7":
+                # Another game's scan (With a Vengeance / Skyjo): its own raw archive, never the Flip 7 set.
+                archive = DATA / OTHER_ARCHIVES[game] / p.stem[6:14]
+                if not any((DATA / OTHER_ARCHIVES[game]).rglob(p.name)):
+                    archive.mkdir(parents=True, exist_ok=True)
+                    shutil.copy2(p, archive / p.name)
+                    if p.suffix.lower() == ".jpg":
+                        other[game] += 1
+                continue
             target = RAW / p.name
             if target.exists():
                 continue
             shutil.copy2(p, target)
             if p.suffix.lower() == ".jpg":
                 new_images.append(target)
+    for game, n in sorted(other.items()):
+        print(f"{n} new {game} scans -> data/{OTHER_ARCHIVES[game]}/ (not in the Flip 7 set)")
     print(f"{len(new_images)} new scans ({len(found)} files found)")
     if not new_images:
         return
