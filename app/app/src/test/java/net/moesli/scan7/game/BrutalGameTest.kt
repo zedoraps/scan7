@@ -198,4 +198,48 @@ class BrutalGameTest {
         assertEquals(listOf(1L, 3L), game().flip7BonusTargets(2))
         assertEquals(emptyList<Long>(), game(BrutalOptions(negativePoints = true)).flip7BonusTargets(1))
     }
+
+    // GQ-2 (decided 2026-10-26): "−15 for someone else" without "Allow negative points".
+
+    @Test
+    fun minus15_withoutNegativePoints_stopsTheTotalAt0() {
+        val steal = BrutalOptions(stealBonus = true)
+        // Ben 8, Anna's Flip 7 gives him −15: the total stops at 0 (8 − 8), the choice stays −15.
+        val given = game(steal).scoreCards(2, cards(N8), ResultSource.SCAN, 1).scoreCards(1, flip7, ResultSource.SCAN, now = 2, bonusTarget = 2)
+        val r = given.currentRound
+        assertEquals(0, given.total(2))
+        assertEquals(0, given.roundPoints(r, 2))
+        assertEquals(-15, given.bonusPenalty(r, 2))
+        assertEquals(2L, given.result(1).bonusTarget)
+        assertEquals(34, given.total(1))
+        // An open target at 0 stays at 0.
+        assertEquals(0, game(steal).scoreCards(1, flip7, ResultSource.SCAN, now = 1, bonusTarget = 3).total(3))
+        // Next round: Ben 20 before the −15 (0 + 20) → 5; the earlier rounds count as they were.
+        val round2 = given.closeAndStartNext(3)
+            .scoreCards(2, cards(N8, N6, N5, N1), ResultSource.SCAN, 4)
+            .scoreCards(1, flip7, ResultSource.SCAN, now = 5, bonusTarget = 2)
+        assertEquals(5, round2.total(2))
+        assertEquals(listOf(0, 5), (1..2).map { round2.totalsThrough(it).getValue(2) })
+        assertEquals(5, round2.roundPoints(2, 2))
+        // An adjustment of the same round counts before the −15: +10 → 0, not −5.
+        val adjusted = game(steal).adjustTotal(3, 10, null, now = 1).scoreCards(1, flip7, ResultSource.SCAN, now = 2, bonusTarget = 3)
+        assertEquals(0, adjusted.total(3))
+        // With "Allow negative points" the full −15 counts.
+        val negative = game(BrutalOptions(negativePoints = true, stealBonus = true))
+            .scoreCards(2, cards(N8), ResultSource.SCAN, 1).scoreCards(1, flip7, ResultSource.SCAN, now = 2, bonusTarget = 2)
+        assertEquals(-7, negative.total(2))
+    }
+
+    // F-3: the best total leads once anybody has points, also when every total is ≤ 0.
+
+    @Test
+    fun allNegative_theHighestLeads_andWinsAtEndGame() {
+        val g = GameState.newGame(players.take(2), kind = GameKind.VENGEANCE, brutal = BrutalOptions(negativePoints = true))
+            .scoreCards(1, cards(N3, MINUS_10), ResultSource.MANUAL, now = 1)
+            .scoreCards(2, cards(N2, MINUS_4), ResultSource.MANUAL, now = 1)
+        assertEquals(mapOf(1L to -7, 2L to -2), g.totals)
+        assertTrue(g.hasPoints)
+        assertEquals(listOf(2L), g.leaders)
+        assertEquals(listOf(2L), g.endGame(now = 2).winners)
+    }
 }

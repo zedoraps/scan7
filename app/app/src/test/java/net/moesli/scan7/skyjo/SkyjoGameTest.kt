@@ -186,4 +186,20 @@ class SkyjoGameTest {
     fun ender_notInFlip7() {
         GameState.newGame(listOf(anna, ben)).withRoundEnder(1, 1)
     }
+
+    // GQ-3 (decided 2026-10-26): the round ender's penalty counts for "closing ends the game".
+
+    @Test
+    fun closingEndsGame_countsAPossibleEnderPenalty() {
+        // Anna 60 after round 1; round 2 Anna 30: 90 < 100, but as the doubled ender 60 + 60 = 120.
+        val r2 = game().playRound(60, 10, 10).nextRound().scorePoints(1, 30, 2).scorePoints(2, 5, 2).scorePoints(3, 5, 2)
+        assertFalse(r2.closeRound(3).isOver)
+        assertTrue(r2.closingEndsGame())
+        // Without a penalty, or with the ender already known (Ben, strictly lowest: nobody doubled), it doesn't.
+        assertFalse(game(EnderPenalty.OFF).playRound(60, 10, 10).nextRound().scorePoints(1, 30, 2).scorePoints(2, 5, 2).scorePoints(3, 6, 2).closingEndsGame())
+        val benEnded = game().playRound(60, 10, 10).nextRound().scorePoints(1, 30, 2).scorePoints(2, 5, 2).scorePoints(3, 6, 2).withRoundEnder(2, 3)
+        assertFalse(benEnded.closingEndsGame())
+        // Nobody's penalty can reach 100: the countdown may run.
+        assertFalse(game().playRound(10, 10, 10).nextRound().scorePoints(1, 30, 2).scorePoints(2, 5, 2).scorePoints(3, 5, 2).closingEndsGame())
+    }
 }

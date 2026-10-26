@@ -175,7 +175,6 @@ class RoundFlowScenarios : ScenarioTest() {
     }
 
     @Test
-    @KnownBug("F-1", "blank screen after back, the next round never starts")
     fun finishedGame_editBelowTheTarget_isNoLongerOver() {
         seed(Game.FLIP7, "Anna", "Ben", target = 50, open = false)
         seedRounds(mapOf("Anna" to 30, "Ben" to 10))

@@ -1,6 +1,7 @@
 package net.moesli.scan7.ui.components
 
 import androidx.compose.foundation.background
+import net.moesli.scan7.ui.text.formatPoints
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -45,7 +46,7 @@ fun PlayerStatus.tagText(): String = when (this) {
 @Composable
 private fun PlayerStatus.tagDescription(): String = when (this) {
     PlayerStatus.Open -> stringResource(R.string.status_open)
-    is PlayerStatus.Scored -> stringResource(R.string.status_scored, points)
+    is PlayerStatus.Scored -> stringResource(R.string.status_scored, formatPoints(points))
     is PlayerStatus.Bust -> if (points < 0) stringResource(R.string.status_bust_points, -points) else stringResource(R.string.status_bust)
 }
 

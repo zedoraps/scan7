@@ -153,6 +153,27 @@ class BrutalModeScenarios : ScenarioTest() {
     }
 
     @Test
+    fun stealBonus_withoutNegativePoints_theTargetStopsAt0() {
+        // GQ-2 (decided 2026-10-26): without "Allow negative points" the −15 can't take a total below 0.
+        newGame(Game.VENGEANCE, "Anna", "Ben", brutal = stealOnly)
+        type("Ben", N9)
+        type("Anna", N1, N2, N3, N4, N5, N6, N7, bonus = Bonus.GiveTo("Ben"))
+        // Ben: 9 − 15 would be −6, the total stops at 0; Anna's row without the +15 = 28.
+        expectTotal("Ben", 0)
+        expectTotal("Anna", 28)
+        assertStoredTotals("Anna" to 28, "Ben" to 0)
+        // The choice itself is kept as made (−15 for Ben), the scoreboard still marks it.
+        assertEquals(idOf("Ben"), state().result(idOf("Anna")).bonusTarget)
+        openScoreboard()
+        waitFor(
+            androidx.compose.ui.test.hasContentDescription(
+                str(R.string.scoreboard_cell_points, 1, "Ben", pts(0)) + ", " + str(R.string.scoreboard_cell_bonus_hit, fmt(-15)),
+            ),
+        )
+        expectScoreboardTotal("Ben", 0)
+    }
+
+    @Test
     fun stealBonus_targetLeaves_theFlip7TakesItsBonusBack() {
         newGame(Game.VENGEANCE, "Anna", "Ben", "Cleo", brutal = BRUTAL_ALL)
         type("Anna", N1, N2, N3, N4, N5, N6, N7, bonus = Bonus.GiveTo("Ben"))

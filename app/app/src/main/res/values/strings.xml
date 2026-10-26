@@ -68,7 +68,7 @@
     <string name="tag_scored">✓ +%1$d</string>
     <string name="tag_scored_negative">✓ −%1$d</string>
     <string name="status_open">Not scored yet</string>
-    <string name="status_scored">Scored %1$d</string>
+    <string name="status_scored">Scored %1$s</string>
     <string name="status_bust">Bust</string>
     <!-- Progress strip: "2 of 4 scored · to 200". -->
     <string name="progress_scored_lowest">%1$d/%2$d · lowest wins · ends at %3$d</string>
@@ -107,6 +107,9 @@
     <string name="confirm_close_round_one">%1$s hasn\'t been scored. They\'ll be marked BUST.</string>
     <string name="confirm_close_round_some">%1$s haven\'t been scored. They\'ll be marked BUST.</string>
     <string name="confirm_close_round_nobody">Nobody has been scored yet – mark everyone BUST?</string>
+    <string name="confirm_close_round_one_zero">%1$s hasn\'t been scored. They\'ll get 0 points.</string>
+    <string name="confirm_close_round_some_zero">%1$s haven\'t been scored. They\'ll get 0 points.</string>
+    <string name="confirm_close_round_nobody_zero">Nobody has been scored yet – give everyone 0 points?</string>
     <string name="confirm_close_round_still_scanning">%1$s is still scanning %2$s.</string>
     <string name="confirm_end_game_title">End the game now?</string>
     <string name="confirm_end_game_body">The round is closed as it is; open players count as BUST. The leader wins.</string>
@@ -314,12 +317,12 @@
     <string name="scoreboard_bonus_legend">† incl. −15 from someone else\'s Flip 7</string>
     <string name="ender_points_doubled" translatable="false">%1$s → %2$s</string>
     <plurals name="ender_row_spoken">
-        <item quantity="one">%1$s, %2$d point</item>
-        <item quantity="other">%1$s, %2$d points</item>
+        <item quantity="one">%1$s, %2$s point</item>
+        <item quantity="other">%1$s, %2$s points</item>
     </plurals>
     <plurals name="ender_row_doubled_spoken">
-        <item quantity="one">%1$s, %2$d point, counts %3$d</item>
-        <item quantity="other">%1$s, %2$d points, counts %3$d</item>
+        <item quantity="one">%1$s, %2$s point, counts %3$s</item>
+        <item quantity="other">%1$s, %2$s points, counts %3$s</item>
     </plurals>
     <string name="skyjo_your_cards">Your cards</string>
     <string name="skyjo_empty">Tap the values below, once per card</string>
@@ -364,7 +367,7 @@
     <string name="scoreboard_now">NOW</string>
     <string name="scoreboard_total_label">TOTAL</string>
     <string name="scoreboard_total">Total</string>
-    <string name="scoreboard_total_description">%1$s, total %2$d</string>
+    <string name="scoreboard_total_description">%1$s, total %2$s</string>
     <string name="scoreboard_adjustments_title">Total edits · %1$s</string>
     <string name="scoreboard_adjustments_show">Show total edits</string>
     <string name="scoreboard_adjusted_legend">± Total edits per player (tap one to see them)</string>
@@ -622,8 +625,8 @@
     <string name="camera_permission_body_settings">Camera access is turned off for Scan7. Turn it on in the app settings under Permissions → Camera.</string>
     <string name="a11y_player_open">not scored yet</string>
     <plurals name="a11y_player_scored">
-        <item quantity="one">scored %d this round</item>
-        <item quantity="other">scored %d this round</item>
+        <item quantity="one">scored %1$s this round</item>
+        <item quantity="other">scored %1$s this round</item>
     </plurals>
     <string name="a11y_player_bust">bust this round</string>
     <string name="a11y_player_leading">leading</string>

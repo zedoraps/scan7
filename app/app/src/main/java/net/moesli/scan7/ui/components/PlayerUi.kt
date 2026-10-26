@@ -1,7 +1,6 @@
 package net.moesli.scan7.ui.components
 
 import net.moesli.scan7.ui.text.pointsPlural
-import net.moesli.scan7.ui.text.uiPlural
 import net.moesli.scan7.ui.text.uiText
 import net.moesli.scan7.ui.text.UiText
 import net.moesli.scan7.R
@@ -130,7 +129,7 @@ enum class RowSize(
 internal fun PlayerUi.accessibilityLabel(): UiText {
     val state = when (val s = status) {
         PlayerStatus.Open -> uiText(R.string.a11y_player_open)
-        is PlayerStatus.Scored -> uiPlural(R.plurals.a11y_player_scored, s.points)
+        is PlayerStatus.Scored -> pointsPlural(R.plurals.a11y_player_scored, s.points)
         is PlayerStatus.Bust -> if (s.points < 0) uiText(R.string.a11y_player_bust_points, pointsPlural(R.plurals.points, s.points)) else uiText(R.string.a11y_player_bust)
     }
     val parts = listOfNotNull(UiText.Raw(name), pointsPlural(R.plurals.points, total), adjustmentText(), state)

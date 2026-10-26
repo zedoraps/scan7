@@ -53,15 +53,22 @@ object Confirmations {
 
     /**
      * Close round while [openNames] (in seating order) are still open; [playerCount] players play.
-     * Nobody open → `null` (closes at once). Some open → a normal confirm (they become BUST).
-     * Nobody scored at all → destructive (marking everyone BUST is most likely an accident).
+     * Nobody open → `null` (closes at once). Some open → a normal confirm (they become BUST; in a
+     * game without bust, [hasBust] `false` = Skyjo, they score 0). Nobody scored at all →
+     * destructive (closing the round for everyone is most likely an accident).
      * While sharing, every guest phone with open players to scan adds a line ([stillScanning]:
      * "Anna's phone is still scanning Ben.", docs/dev/MULTI_DEVICE.md §2).
      */
-    fun closeRound(round: Int, openNames: List<String>, playerCount: Int, stillScanning: List<StillScanning> = emptyList()): ConfirmSpec? {
+    fun closeRound(
+        round: Int,
+        openNames: List<String>,
+        playerCount: Int,
+        stillScanning: List<StillScanning> = emptyList(),
+        hasBust: Boolean = true,
+    ): ConfirmSpec? {
         if (openNames.isEmpty()) return null
         val nobodyScored = openNames.size >= playerCount
-        val lines = listOfNotNull(unscoredWarning(openNames, nobodyScored)) +
+        val lines = listOfNotNull(unscoredWarning(openNames, nobodyScored, hasBust)) +
             stillScanning.map { uiText(R.string.confirm_close_round_still_scanning, it.phone, UiText.Names(it.names)) }
         return ConfirmSpec(
             title = uiText(R.string.confirm_close_round_title, round),
@@ -153,11 +160,12 @@ data class StillScanning(val phone: UiText, val names: List<String>)
 /**
  * Close-round warning: "Anna and David haven't been scored. They'll be marked BUST." (one player:
  * "Anna hasn't been scored. They'll be marked BUST."). `null` when nobody is open. With
- * [nobodyScored] (everyone still open, likely an accident) it asks explicitly instead.
+ * [nobodyScored] (everyone still open, likely an accident) it asks explicitly instead. Without
+ * bust ([hasBust] `false`, Skyjo) the open players score 0: "… They'll get 0 points."
  */
-fun unscoredWarning(names: List<String>, nobodyScored: Boolean = false): UiText? = when {
+fun unscoredWarning(names: List<String>, nobodyScored: Boolean = false, hasBust: Boolean = true): UiText? = when {
     names.isEmpty() -> null
-    nobodyScored -> uiText(R.string.confirm_close_round_nobody)
-    names.size == 1 -> uiText(R.string.confirm_close_round_one, names[0])
-    else -> uiText(R.string.confirm_close_round_some, UiText.Names(names))
+    nobodyScored -> uiText(if (hasBust) R.string.confirm_close_round_nobody else R.string.confirm_close_round_nobody_zero)
+    names.size == 1 -> uiText(if (hasBust) R.string.confirm_close_round_one else R.string.confirm_close_round_one_zero, names[0])
+    else -> uiText(if (hasBust) R.string.confirm_close_round_some else R.string.confirm_close_round_some_zero, UiText.Names(names))
 }

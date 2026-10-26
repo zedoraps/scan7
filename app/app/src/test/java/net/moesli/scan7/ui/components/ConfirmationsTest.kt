@@ -67,6 +67,21 @@ class ConfirmationsTest {
     }
 
     @Test
+    fun closeRoundWithoutBust_saysTheOpenPlayersGetZero() {
+        // F-2: Skyjo has no bust, an open player scores 0.
+        val one = Confirmations.closeRound(1, listOf("Ben"), 2, hasBust = false)!!
+        assertEquals("Ben hasn't been scored. They'll get 0 points.", one.body!!.en)
+        assertEquals("Ben ist noch nicht gewertet und bekommt dann 0 Punkte.", one.body!!.de)
+        val some = Confirmations.closeRound(1, listOf("Anna", "Ben"), 3, hasBust = false)!!
+        assertEquals("Anna and Ben haven't been scored. They'll get 0 points.", some.body!!.en)
+        assertEquals("Anna und Ben sind noch nicht gewertet und bekommen dann 0 Punkte.", some.body!!.de)
+        val all = Confirmations.closeRound(1, listOf("Anna", "Ben"), 2, hasBust = false)!!
+        assertEquals("Nobody has been scored yet – give everyone 0 points?", all.body!!.en)
+        assertEquals("Noch niemand ist gewertet – allen 0 Punkte geben?", all.body!!.de)
+        assertTrue(all.destructive)
+    }
+
+    @Test
     fun closeRoundSaysWhichGuestPhoneIsStillScanning() {
         val phone = net.moesli.scan7.share.ShareText.phone(net.moesli.scan7.multiplayer.DeviceLabel.OfPlayer("Anna"))
         val spec = Confirmations.closeRound(2, listOf("Anna", "Ben"), 4, listOf(StillScanning(phone, listOf("Anna", "Ben"))))!!

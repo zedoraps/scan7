@@ -135,9 +135,9 @@ private fun EnderRow(choice: EnderChoice, onClick: () -> Unit) {
         formatPoints(choice.points)
     }
     val spoken = if (choice.doubled) {
-        pluralStringResource(R.plurals.ender_row_doubled_spoken, choice.points, choice.player.name, choice.points, choice.penalty ?: 0)
+        pluralStringResource(R.plurals.ender_row_doubled_spoken, choice.points, choice.player.name, formatPoints(choice.points), formatPoints(choice.penalty ?: 0))
     } else {
-        pluralStringResource(R.plurals.ender_row_spoken, choice.points, choice.player.name, choice.points)
+        pluralStringResource(R.plurals.ender_row_spoken, choice.points, choice.player.name, formatPoints(choice.points))
     }
     Row(
         horizontalArrangement = Arrangement.spacedBy(Scan7Spacing.m),

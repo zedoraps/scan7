@@ -615,4 +615,30 @@ class GameStateTest {
     fun targetMustBePositive() {
         start.withTarget(0, now = 1)
     }
+
+    // F-3 / GQ-1 (decided 2026-10-26): leaders once anybody has points; End game without any → no winner.
+
+    @Test
+    fun leaders_bestTotalOnceAnybodyHasPoints_alsoAtOrBelowZero() {
+        assertFalse(start.hasPoints)
+        assertEquals(emptyList<Long>(), start.leaders)
+        // Anna −50, Ben and Cleo 0: the 0s lead.
+        val minus = start.adjustTotal(1, -50, null, now = 1)
+        assertTrue(minus.hasPoints)
+        assertEquals(listOf(2L, 3L), minus.leaders)
+        // Everyone scored 0 (or busted): still nobody has points.
+        val zeros = start.playRound(0, 0, 0)
+        assertFalse(zeros.hasPoints)
+        assertEquals(emptyList<Long>(), zeros.leaders)
+    }
+
+    @Test
+    fun endGame_nobodyHasPoints_noWinner() {
+        val g = start.endGame(now = 3)
+        assertTrue(g.isOver)
+        assertEquals(emptyList<Long>(), g.winners)
+        assertEquals(emptyList<Long>(), start.playRound(0, 0, 0).endGame(now = 3).winners)
+        // Somebody has points: the best wins, also below 0.
+        assertEquals(listOf(2L, 3L), start.adjustTotal(1, -5, null, now = 1).endGame(now = 3).winners)
+    }
 }

@@ -49,7 +49,6 @@ class AdjustTotalScenarios : ScenarioTest() {
     }
 
     @Test
-    @KnownBug("F-4", "TalkBack reads negative numbers with a hyphen")
     fun negativeTotal_scoreboardSaysItWithTheMinusSign() {
         newGame(Game.FLIP7, "Anna", "Ben")
         adjustTotal("Anna", -50)

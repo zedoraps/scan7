@@ -67,9 +67,10 @@ class AdjustmentTest {
         assertEquals(mapOf(1L to 1, 2L to 1, 3L to 3), tie.standings())
         val overtaken = tie.adjustTotal(1, -1, null, 3)
         assertEquals(listOf(2L), overtaken.leaders)
-        // Everyone at or below 0: nobody leads.
+        // Everyone at or below 0: the best total still leads once anybody has points (F-3, APP_FLOW
+        // "the current leader"; was "nobody leads" before the 2026-10-26 release-suite fix).
         val negative = start.adjustTotal(1, -5, null, 1)
-        assertEquals(emptyList<Long>(), negative.leaders)
+        assertEquals(listOf(2L, 3L), negative.leaders)
         assertEquals(-5, negative.total(1))
     }
 

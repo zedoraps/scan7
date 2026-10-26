@@ -124,6 +124,9 @@ class BackStack(val entries: NavBackStack<Route>) {
 private class EntryNav(private val stack: BackStack, private val route: Route) {
     private val current: Boolean get() = stack.top == route
 
+    /** This screen is the top entry (a snapshot read: composition reading it follows the stack). */
+    val isCurrent: Boolean get() = current
+
     fun push(route: Route) {
         if (current) stack.push(route)
     }
@@ -438,7 +441,10 @@ private fun GameOverRoute(gameId: Long, nav: EntryNav) {
     val snap = game ?: return Loading()
     if (!snap.state.isOver) {
         // An edit on the scoreboard took the game below the target again: back to the round.
-        LaunchedEffect(gameId) { nav.replaceTop(Route.Round(gameId)) }
+        // Navigation 3 may compose this entry while it is still under the Scoreboard (where the edit
+        // happened), and replaceTop acts only on the top entry: wait until it is the top.
+        val onTop = nav.isCurrent
+        LaunchedEffect(gameId, onTop) { if (onTop) nav.replaceTop(Route.Round(gameId)) }
         return Loading()
     }
     // A solo game: its rounds and the best result so far (this phone's own past solo games).

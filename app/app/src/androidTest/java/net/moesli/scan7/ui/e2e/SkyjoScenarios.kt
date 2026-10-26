@@ -7,6 +7,7 @@ import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import net.moesli.scan7.R
+import net.moesli.scan7.ui.round.AUTO_NEXT_MS
 import net.moesli.scan7.game.EnderPenalty
 import net.moesli.scan7.game.ResultStatus
 import org.junit.Assert.assertEquals
@@ -74,7 +75,6 @@ class SkyjoScenarios : ScenarioTest() {
     }
 
     @Test
-    @KnownBug("F-2", "the Skyjo close-round question says open players will be marked BUST")
     fun closeRoundDialog_doesNotPromiseABust() {
         skyjo("Anna", "Ben")
         skyjoTotal("Anna", 7)
@@ -82,6 +82,22 @@ class SkyjoScenarios : ScenarioTest() {
         waitForText(str(R.string.confirm_close_round_title, 1))
         // Skyjo has no bust: an open player scores 0 (GameState.closeRound), so the question must not say BUST.
         assertEquals(false, exists(hasText(str(R.string.bust_word), substring = true) and hasAnyAncestor(isDialog())))
+    }
+
+    @Test
+    fun autoNext_notWhenTheEndersPenaltyCouldEndTheGame() {
+        // GQ-3 (decided 2026-10-26): the round ender's ×2 counts for "closing ends the game".
+        autoNextOff = false
+        seed(Game.SKYJO, "Anna", "Ben", ender = EnderPenalty.OFFICIAL, open = false)
+        seedRounds(mapOf("Anna" to 60, "Ben" to 10))
+        resumeFromHome()
+        roundTotals("Anna" to 30, "Ben" to 5)
+        // Anna 90 < 100, but as the (doubled) round ender 60 + 60 = 120: no countdown.
+        staysAbsent(countdown, AUTO_NEXT_MS + 1_000)
+        assertEquals(false, state().currentRound.isClosed)
+        closeRound()
+        pickRoundEnder(2, "Anna")
+        expectGameOver("Ben", points = 15)
     }
 
     @Test

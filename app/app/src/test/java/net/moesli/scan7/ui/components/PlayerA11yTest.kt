@@ -19,6 +19,14 @@ class PlayerA11yTest {
     }
 
     @Test
+    fun negativeNumbersAreSpokenWithTheMinusSign() {
+        // F-4: the typographic minus (ui/text/Numbers.kt), as on the screen, never a hyphen.
+        val negative = PlayerUi("Mia", sampleAvatar("Mia"), -7, PlayerStatus.Scored(-7))
+        assertEquals("Mia, \u22127 points, scored \u22127 this round", negative.accessibilityLabel().en)
+        assertEquals("Mia, \u22127 Punkte, diese Runde \u22127 Punkte", negative.accessibilityLabel().de)
+    }
+
+    @Test
     fun adjustedTotalIsSpoken() {
         val minus = p(PlayerStatus.Open).copy(adjustment = -5)
         assertEquals("Mia, 96 points, adjusted by minus 5, not scored yet", minus.accessibilityLabel().en)

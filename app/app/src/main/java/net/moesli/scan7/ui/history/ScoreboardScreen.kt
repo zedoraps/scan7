@@ -515,7 +515,7 @@ private fun TotalsRow(table: ScoreTable, rowIndex: Int, players: List<PlayerUi>)
                     .weight(1f)
                     .padding(horizontal = if (narrow) 2.dp else Scan7Spacing.xxs)
                     .clearAndSetSemantics {
-                        contentDescription = totalFormat.format(players[i].name, total) +
+                        contentDescription = totalFormat.format(players[i].name, formatPoints(total)) +
                             adjustedText +
                             if (leader) leadingText else ""
                     }

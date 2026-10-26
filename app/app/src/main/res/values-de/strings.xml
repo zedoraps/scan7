@@ -62,7 +62,7 @@
     <string name="tag_scored">✓ +%1$d</string>
     <string name="tag_scored_negative">✓ −%1$d</string>
     <string name="status_open">Noch nicht gewertet</string>
-    <string name="status_scored">%1$d Punkte</string>
+    <string name="status_scored">%1$s Punkte</string>
     <string name="status_bust">Raus</string>
     <string name="progress_scored_lowest">%1$d/%2$d · niedrigste gewinnt · Ende bei %3$d</string>
     <plurals name="progress_scored">
@@ -98,6 +98,9 @@
     <string name="confirm_close_round_one">%1$s ist noch nicht gewertet und gilt dann als RAUS.</string>
     <string name="confirm_close_round_some">%1$s sind noch nicht gewertet und gelten dann als RAUS.</string>
     <string name="confirm_close_round_nobody">Noch niemand ist gewertet – alle auf RAUS setzen?</string>
+    <string name="confirm_close_round_one_zero">%1$s ist noch nicht gewertet und bekommt dann 0 Punkte.</string>
+    <string name="confirm_close_round_some_zero">%1$s sind noch nicht gewertet und bekommen dann 0 Punkte.</string>
+    <string name="confirm_close_round_nobody_zero">Noch niemand ist gewertet – allen 0 Punkte geben?</string>
     <string name="confirm_close_round_still_scanning">%1$s scannt noch %2$s.</string>
     <string name="confirm_end_game_title">Spiel jetzt beenden?</string>
     <string name="confirm_end_game_body">Die Runde endet so, wie sie ist; wer noch offen ist, gilt als RAUS. Wer vorne liegt, gewinnt.</string>
@@ -298,12 +301,12 @@
     <string name="scoreboard_cell_bonus_hit">%1$s durch einen Flip 7</string>
     <string name="scoreboard_bonus_legend">† inkl. −15 durch den Flip 7 von jemand anderem</string>
     <plurals name="ender_row_spoken">
-        <item quantity="one">%1$s, %2$d Punkt</item>
-        <item quantity="other">%1$s, %2$d Punkte</item>
+        <item quantity="one">%1$s, %2$s Punkt</item>
+        <item quantity="other">%1$s, %2$s Punkte</item>
     </plurals>
     <plurals name="ender_row_doubled_spoken">
-        <item quantity="one">%1$s, %2$d Punkt, zählt %3$d</item>
-        <item quantity="other">%1$s, %2$d Punkte, zählt %3$d</item>
+        <item quantity="one">%1$s, %2$s Punkt, zählt %3$s</item>
+        <item quantity="other">%1$s, %2$s Punkte, zählt %3$s</item>
     </plurals>
     <string name="skyjo_your_cards">Deine Karten</string>
     <string name="skyjo_empty">Tippe unten die Werte an, einmal pro Karte</string>
@@ -346,7 +349,7 @@
     <string name="scoreboard_now">JETZT</string>
     <string name="scoreboard_total_label">SUMME</string>
     <string name="scoreboard_total">Summe</string>
-    <string name="scoreboard_total_description">%1$s, Summe %2$d</string>
+    <string name="scoreboard_total_description">%1$s, Summe %2$s</string>
     <string name="scoreboard_adjustments_title">Korrekturen · %1$s</string>
     <string name="scoreboard_adjustments_show">Korrekturen anzeigen</string>
     <string name="scoreboard_adjusted_legend">± Korrekturen pro Person (antippen für Details)</string>
@@ -593,8 +596,8 @@
     <string name="camera_permission_body_settings">Der Kamerazugriff ist für Scan7 ausgeschaltet. Schalte ihn in den App-Einstellungen unter Berechtigungen → Kamera ein.</string>
     <string name="a11y_player_open">noch nicht gewertet</string>
     <plurals name="a11y_player_scored">
-        <item quantity="one">diese Runde %d Punkt</item>
-        <item quantity="other">diese Runde %d Punkte</item>
+        <item quantity="one">diese Runde %1$s Punkt</item>
+        <item quantity="other">diese Runde %1$s Punkte</item>
     </plurals>
     <string name="a11y_player_bust">diese Runde raus</string>
     <string name="a11y_player_leading">führt</string>

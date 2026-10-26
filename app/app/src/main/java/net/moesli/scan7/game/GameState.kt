@@ -154,21 +154,45 @@ data class GameState(
     /** Totals after rounds 1..[round] plus the adjustments made up to that round, in seating order. */
     fun totalsThrough(round: Int): Map<Long, Int> {
         require(round in 0..rounds.size) { "No round $round" }
-        val counted = rounds.take(round)
-        val adjusted = adjustments.filter { it.round <= round }
-        return everyoneIds.associateWith { p -> counted.sumOf { roundPoints(it, p) } + adjusted.filter { it.playerId == p }.sumOf { it.delta } }
+        return everyoneIds.associateWith { p -> runningTotals.getValue(p)[round] }
     }
+
+    /**
+     * Per player: the total after rounds 1..k plus the adjustments made up to round k, for k =
+     * 0..[rounds].size. Built round by round, because Brutal mode's −15 without negative points
+     * depends on the total before it ([roundPoints]). Not part of the state (computed once per copy).
+     */
+    private val runningTotals: Map<Long, IntArray> by lazy {
+        everyoneIds.associateWith { p ->
+            val totals = IntArray(rounds.size + 1)
+            for (r in rounds) totals[r.number] = totals[r.number - 1] + roundPoints(r, p, totals[r.number - 1]) + adjustmentsIn(r.number, p)
+            totals
+        }
+    }
+
+    /** Sum of [playerId]'s adjustments made in [round]. */
+    private fun adjustmentsIn(round: Int, playerId: Long): Int =
+        adjustments.filter { it.playerId == playerId && it.round == round }.sumOf { it.delta }
 
     /**
      * [playerId]'s counted points in [round]: as entered, or the [EnderPenalty] for a penalised round
      * ender ([isDoubled]); Brutal mode's Flip 7 choice moves its bonus: without the +15 they gave
      * away ([PlayerResult.bonusTarget]) and −15 for each Flip 7 that named them ([bonusPenalty]).
-     * Every total uses this.
+     * Without "Allow negative points" that −15 never takes the total below 0: it counts only down to
+     * 0 (the stored choice stays −15). Every total uses this.
      */
-    fun roundPoints(round: RoundState, playerId: Long): Int {
+    fun roundPoints(round: RoundState, playerId: Long): Int =
+        roundPoints(round, playerId, if (round.number in 1..rounds.size) runningTotals.getValue(playerId)[round.number - 1] else 0)
+
+    /** [roundPoints] with [before] = [playerId]'s total after the rounds before [round]. */
+    private fun roundPoints(round: RoundState, playerId: Long, before: Int): Int {
         val entered = round.points(playerId)
         val own = if (isDoubled(round, playerId)) enderPenalty.enderPoints(entered, othersPoints(round, playerId)) else round.result(playerId).ownPoints
-        return own + bonusPenalty(round, playerId)
+        val penalty = bonusPenalty(round, playerId)
+        if (penalty == 0 || brutal.negativePoints) return own + penalty
+        // The total before the −15: earlier rounds, this round's own points and its adjustments.
+        val running = before + own + adjustmentsIn(round.number, playerId)
+        return own - minOf(-penalty, running.coerceAtLeast(0))
     }
 
     /**
@@ -212,7 +236,20 @@ data class GameState(
     private val seatedTotals: Map<Long, Int> get() = totals.filterKeys { it in playerIds }
 
     /**
-     * Seated player(s) with the best total, in seating order; empty while nobody has points. Lowest
+     * Somebody has points: highest wins, a seated player's total isn't 0 (also a negative one, Brutal
+     * mode or an adjustment); lowest wins (where a 0 is a real score), a round was closed or someone
+     * has a result in the running one. Before that nobody leads and End game has no winner.
+     */
+    val hasPoints: Boolean
+        get() = if (rules.lowestWins) {
+            rounds.any { it.isClosed } || currentRound.results.any { (p, r) -> p in playerIds && r.isDone }
+        } else {
+            seatedTotals.values.any { it != 0 }
+        }
+
+    /**
+     * Seated player(s) with the best total, in seating order; empty while nobody has points
+     * ([hasPoints]; once somebody has, the best total leads, also when every total is ≤ 0). Lowest
      * wins: by the totals of the closed rounds (an open player's 0 in the running round would lead
      * otherwise), empty before the first round is closed.
      */
@@ -224,9 +261,10 @@ data class GameState(
                 val t = totalsThrough(closed).filterKeys { it in playerIds }
                 return t.filterValues { it == t.values.min() }.keys.toList()
             }
+            if (!hasPoints) return emptyList()
             val t = seatedTotals
             val best = t.values.max()
-            return if (best <= 0) emptyList() else t.filterValues { it == best }.keys.toList()
+            return t.filterValues { it == best }.keys.toList()
         }
 
     /** Open players of [round], in seating order. */
@@ -297,20 +335,27 @@ data class GameState(
         }
 
     /**
-     * Closing the running round now would end the game ([isOver] after [closeRound]; a Skyjo round
-     * ender's penalty is not known yet and not counted). `false` once the round is closed or the
-     * game was abandoned.
+     * Closing the running round now could end the game ([isOver] after [closeRound]). A Skyjo round
+     * ender is asked only on closing: if the [enderPenalty] of any player who might be named would
+     * end it, this is `true` too (no auto-next countdown, the player closes the round). `false` once
+     * the round is closed or the game was abandoned.
      */
-    fun closingEndsGame(): Boolean = !currentRound.isClosed && !abandoned && closeRound(now = 0L).isOver
+    fun closingEndsGame(): Boolean {
+        if (currentRound.isClosed || abandoned) return false
+        val closed = closeRound(now = 0L)
+        if (closed.isOver) return true
+        if (!rules.hasRoundEnder || enderPenalty == EnderPenalty.OFF || currentRound.endedBy != null) return false
+        return playerIds.any { closed.withRoundEnder(it, now = 0L).isOver }
+    }
 
     /**
      * Best total of the seated players once [isOver] (several on an exact tie = shared win: with
      * [TieRule.SHARED_WIN], or a game [endedEarly] on a tie), in seating order. A player who left
-     * can't win.
+     * can't win. Ended early before anybody had points ([hasPoints]): no winner.
      */
     val winners: List<Long>
         get() {
-            if (!isOver) return emptyList()
+            if (!isOver || !hasPoints) return emptyList()
             val t = seatedTotals
             val best = if (rules.lowestWins) t.values.min() else t.values.max()
             return t.filterValues { it == best }.keys.toList()

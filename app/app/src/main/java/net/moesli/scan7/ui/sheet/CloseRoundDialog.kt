@@ -44,7 +44,8 @@ private val ChipAvatar = avatarSizeForHeight(21.dp)
  * BUST." Cancel / Close round. If nobody is scored ([playerCount] players, all open): "Nobody has
  * been scored yet – mark everyone BUST?" with the destructive (warning) button. Shows nothing
  * when nobody is open (the round then closes at once). While sharing, [stillScanning] adds
- * "Anna's phone is still scanning Ben." per guest phone with open players.
+ * "Anna's phone is still scanning Ben." per guest phone with open players. A game without bust
+ * ([hasBust] `false`, Skyjo) says the open players get 0 points instead.
  */
 @Composable
 fun CloseRoundDialog(
@@ -55,8 +56,9 @@ fun CloseRoundDialog(
     onConfirm: () -> Unit,
     modifier: Modifier = Modifier,
     stillScanning: List<StillScanning> = emptyList(),
+    hasBust: Boolean = true,
 ) {
-    val spec = Confirmations.closeRound(round, openPlayers.map { it.name }, playerCount, stillScanning) ?: return
+    val spec = Confirmations.closeRound(round, openPlayers.map { it.name }, playerCount, stillScanning, hasBust) ?: return
     Scan7ConfirmDialog(spec, onConfirm, onCancel, modifier) { NameChips(openPlayers) }
 }
 

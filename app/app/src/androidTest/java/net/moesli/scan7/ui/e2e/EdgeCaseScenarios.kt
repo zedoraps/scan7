@@ -26,7 +26,6 @@ class EdgeCaseScenarios : ScenarioTest() {
     private val negative = BrutalOptions(negativePoints = true)
 
     @Test
-    @KnownBug("F-4", "TalkBack reads negative numbers with a hyphen")
     fun brutal_negativeRound_cardSaysItWithTheMinusSign() {
         newGame(Game.VENGEANCE, "Anna", "Ben", brutal = negative)
         type("Anna", N3, MINUS_10)
@@ -35,7 +34,6 @@ class EdgeCaseScenarios : ScenarioTest() {
     }
 
     @Test
-    @KnownBug("F-3", "nobody leads while every total is ≤ 0")
     fun brutal_allNegative_theHighestStillLeads() {
         newGame(Game.VENGEANCE, "Anna", "Ben", brutal = negative)
         type("Anna", N3, MINUS_10)
@@ -55,7 +53,6 @@ class EdgeCaseScenarios : ScenarioTest() {
     }
 
     @Test
-    @KnownBug("GQ-1", "spec question: End game at 0 : 0 is a shared win in the app")
     fun endGame_nobodyHasPoints_noWinner() {
         newGame(Game.FLIP7, "Anna", "Ben")
         endGame()

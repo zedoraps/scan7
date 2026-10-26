@@ -576,6 +576,7 @@ fun RoundRoute(
             onCancel = { flags.confirmClose = false },
             onConfirm = controller::closeRound,
             stillScanning = stillScanning(host, snap.state.openPlayers(), snap.players),
+            hasBust = snap.state.rules.hasBust,
         )
     }
     if (flags.pickEnder) {
