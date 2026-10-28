@@ -116,6 +116,16 @@ class Phone(val serial: String, val pkg: String, val name: String) {
     // ---- UI ----------------------------------------------------------------------------------
 
     fun dump(): List<UiNode> {
+        val nodes = dumpOnce()
+        // A loaded emulator (mini during training) shows the system's ANR dialog for System UI,
+        // not for our app: wait it out instead of failing the test. Our own app's ANR still fails.
+        if (nodes.any { it.label.startsWith("System UI isn") }) {
+            nodes.firstOrNull { it.label == "Wait" }?.let { tap(it); Thread.sleep(1000); return dumpOnce() }
+        }
+        return nodes
+    }
+
+    private fun dumpOnce(): List<UiNode> {
         val xml = Adb.run("-s", serial, "exec-out", "uiautomator", "dump", "/dev/tty", timeoutS = 30)
         val start = xml.indexOf("<?xml")
         val end = xml.lastIndexOf("</hierarchy>")
