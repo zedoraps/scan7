@@ -32,6 +32,21 @@ private fun vector(name: String, d: String, strokeWidth: Float?, autoMirror: Boo
         strokeLineJoin = StrokeJoin.Round,
     ).build()
 
+/**
+ * One vector with a stroked part [stroke] ([strokeWidth] grid units) and a filled part [fill], for
+ * icons that need both (the single-path [vector] is either stroked or filled).
+ */
+private fun mixedVector(name: String, stroke: String, strokeWidth: Float, fill: String): ImageVector =
+    ImageVector.Builder(name, GRID.dp, GRID.dp, GRID, GRID)
+        .addPath(pathData = PathParser().parsePathString(fill).toNodes(), fill = SolidColor(Color.Black))
+        .addPath(
+            pathData = PathParser().parsePathString(stroke).toNodes(),
+            stroke = SolidColor(Color.Black),
+            strokeLineWidth = strokeWidth,
+            strokeLineCap = StrokeCap.Round,
+            strokeLineJoin = StrokeJoin.Round,
+        ).build()
+
 /** Circle of radius [r] at ([cx], [cy]) as SVG path data. */
 private fun circle(cx: Float, cy: Float, r: Float): String =
     "M${cx - r} ${cy}a$r $r 0 1 0 ${2 * r} 0a$r $r 0 1 0 ${-2 * r} 0z"
@@ -103,7 +118,20 @@ private object Vectors {
     val scoreboard by lazy { vector("Scoreboard", roundRect(4f, 5f, 16f, 14f, 2f) + "M4 10h16M10 5v14", 2f) }
     val flag by lazy { vector("Flag", "M6 21V4M6 4h11l-2.5 4L17 12H6", 2f) }
     val home by lazy { vector("Home", "M3.5 11.5L12 4l8.5 7.5M6 9.5V20h12V9.5", 2f) }
-    val rotate by lazy { vector("Rotate", "M19.5 12a7.5 7.5 0 1 1-2.2-5.3M19.5 4v4h-4", 2f) }
+    /**
+     * Joined game "turn the table": a round table (filled) with four seat dots, and a clockwise
+     * quarter-turn arrow from 9 to 12 o'clock around it (r 9), so it reads as turning the seating,
+     * not the screen. Centre (13.5, 14.5): with the arrow head the drawing spans x 3.5–20, y 1.7–21.
+     */
+    val turnTable by lazy {
+        val seats = listOf(13.5f to 9.5f, 18.5f to 14.5f, 13.5f to 19.5f, 8.5f to 14.5f).joinToString("") { (x, y) -> circle(x, y, 1.5f) }
+        mixedVector(
+            "TurnTable",
+            stroke = "M4.5 14.5A9 9 0 0 1 13.5 5.5M10.7 2.7L13.5 5.5 10.7 8.3",
+            strokeWidth = 2f,
+            fill = circle(13.5f, 14.5f, 2.4f) + seats,
+        )
+    }
     val person by lazy { vector("Person", circle(12f, 8f, 3.6f) + "M5 20c0-3.9 3.1-6.5 7-6.5s7 2.6 7 6.5", 2f) }
     val palette by lazy {
         vector(
@@ -243,9 +271,9 @@ fun FlagIcon(color: Color, modifier: Modifier = Modifier, size: Dp = 20.dp) = Ve
 @Composable
 fun HomeIcon(color: Color, modifier: Modifier = Modifier, size: Dp = 20.dp) = VectorIcon(Vectors.home, color, size, modifier)
 
-/** Circular arrow (round menu "Scan direction"). */
+/** Round table with four seats and a clockwise quarter-turn arrow around it (joined game: turn the table). */
 @Composable
-fun RotateIcon(color: Color, modifier: Modifier = Modifier, size: Dp = 20.dp) = VectorIcon(Vectors.rotate, color, size, modifier)
+fun TurnTableIcon(color: Color, modifier: Modifier = Modifier, size: Dp = 20.dp) = VectorIcon(Vectors.turnTable, color, size, modifier)
 
 /** Globe (Home: app language). */
 @Composable

@@ -61,9 +61,6 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
-import net.moesli.scan7.ui.components.IconButton
-import net.moesli.scan7.ui.components.RotateIcon
 import net.moesli.scan7.ui.components.scan7Clickable
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Density
@@ -190,6 +187,7 @@ fun RoundScreen(
                     actions = actions,
                     modifier = Modifier.offset(y = m.headerTop),
                     share = state.share,
+                    tableTurns = state.tableTurns,
                 )
             }
 
@@ -387,14 +385,11 @@ private fun TableView(state: RoundUiState, actions: RoundActions, m: RoundMetric
                     Text(stringResource(R.string.round_label), color = colors.textMuted, style = Scan7Type.capsLabel, modifier = Modifier.clearAndSetSemantics {})
                     Text(state.round.toString(), color = colors.text, style = Scan7Type.roundNumberTable, modifier = main)
                 }
-                // Guest: turn the table so the seats match where the players really sit.
-                if (state.share?.guest == true) TurnTableButton(turns, actions::onTurnTable)
             },
         ) { measurables, constraints ->
             val loose = constraints.copy(minWidth = 0, minHeight = 0)
             val label = measurables[0].measure(loose)
             val number = measurables[1].measure(loose)
-            val turn = measurables.getOrNull(2)?.measure(loose)
             val width = constraints.maxWidth
             val height = constraints.maxHeight
             val top = (height - (label.height + gap + number.height)) / 2
@@ -405,12 +400,9 @@ private fun TableView(state: RoundUiState, actions: RoundActions, m: RoundMetric
                     y < s.y + geometry.cardHeight && y + label.height > s.y
             }
             val labelY = listOf(top, numberY + number.height + gap).firstOrNull(::free)
-            // The turn button goes below the number (and below the label when that went below).
-            val turnY = maxOf(numberY + number.height, if (labelY != null && labelY > numberY) labelY + label.height else 0) + gap
             layout(width, height) {
                 number.place((width - number.width) / 2, numberY)
                 if (labelY != null) label.place(labelX, labelY)
-                turn?.place((width - turn.width) / 2, turnY)
             }
         }
     }
@@ -427,23 +419,6 @@ private val AutoNextRingPadding = 14.dp
 
 /** Smallest ring around the table's round number, in multiples of its font size. */
 private const val AUTO_NEXT_RING_SCALE = 1.5f
-
-/**
- * Joined game: the table's turn button (one quarter turn clockwise per tap); cyan once turned.
- * TalkBack: "Turn the table", "Turned 90°".
- */
-@Composable
-private fun TurnTableButton(turns: Int, onTurn: () -> Unit) {
-    val colors = Scan7Theme.colors
-    val state = if (turns == 0) stringResource(R.string.table_turn_none) else stringResource(R.string.table_turn_state, tableTurnDegrees(turns))
-    IconButton(
-        onClick = onTurn,
-        contentDescription = stringResource(R.string.table_turn),
-        modifier = Modifier.semantics { stateDescription = state },
-    ) {
-        RotateIcon(if (turns == 0) colors.text else colors.accent)
-    }
-}
 
 @Composable
 private fun TableSeat(

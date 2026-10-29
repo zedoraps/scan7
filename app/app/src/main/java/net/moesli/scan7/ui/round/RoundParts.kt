@@ -7,6 +7,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import net.moesli.scan7.ui.components.FitText
 import net.moesli.scan7.ui.components.ShareIcon
+import net.moesli.scan7.ui.components.TurnTableIcon
 import net.moesli.scan7.R
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -17,7 +18,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -37,12 +37,14 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -68,6 +70,7 @@ internal fun RoundHeader(
     actions: RoundActions,
     modifier: Modifier = Modifier,
     share: RoundShareUi? = null,
+    tableTurns: Int = 0,
 ) {
     val colors = Scan7Theme.colors
     Row(
@@ -106,8 +109,13 @@ internal fun RoundHeader(
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
-                    // 48 dp touch target, the 32 dp logo stays on the screen margin.
-                    .offset(x = -(Scan7Spacing.minTouch - 32.dp) / 2)
+                    // 48 dp touch target, the 32 dp logo stays on the screen margin. The 8 dp it
+                    // reaches into the margin take no room in the row (a guest's header is tight).
+                    .layout { measurable, constraints ->
+                        val target = measurable.measure(constraints)
+                        val shift = ((Scan7Spacing.minTouch - 32.dp) / 2).roundToPx()
+                        layout(target.width - shift, target.height) { target.place(-shift, 0) }
+                    }
                     .size(Scan7Spacing.minTouch)
                     .clip(RoundedCornerShape(Scan7Radii.iconButton))
                     .scan7Clickable(actions::onHome)
@@ -126,7 +134,13 @@ internal fun RoundHeader(
                     actions.onToggleView(it)
                 },
             )
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Scan7Spacing.s)) {
+            // Guest in table view: three icon buttons. 40 logo + 124 toggle + 3 × 48 + 2 × 6 = 320 dp
+            // of the 328 dp a 360 dp phone has, so their gap shrinks to xs there (s elsewhere).
+            val turnButton = share != null && share.guest && view == RoundView.Table
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(if (turnButton) Scan7Spacing.xs else Scan7Spacing.s),
+            ) {
                 // Multiplayer (host): share this game; cyan while phones are connected.
                 if (share != null && !share.guest) {
                     IconButton(
@@ -141,6 +155,9 @@ internal fun RoundHeader(
                         ShareIcon(if (share.phones > 0) colors.accent else colors.text)
                     }
                 }
+                // Multiplayer (guest), table view: turn the table so the seats match where the players
+                // really sit (one quarter turn clockwise per tap, this phone only); cyan once turned.
+                if (turnButton) TurnTableButton(tableTurns, actions::onTurnTable)
                 // Multiplayer (guest): where the host has Share, the joined mark; cyan while linked.
                 if (share != null && share.guest) {
                     IconButton(
@@ -156,6 +173,20 @@ internal fun RoundHeader(
                 }
             }
         }
+    }
+}
+
+/** Joined game: the header's turn-table button. TalkBack: "Turn the table", "Turned 90°" / "Not turned". */
+@Composable
+private fun TurnTableButton(turns: Int, onTurn: () -> Unit) {
+    val colors = Scan7Theme.colors
+    val state = if (turns == 0) stringResource(R.string.table_turn_none) else stringResource(R.string.table_turn_state, tableTurnDegrees(turns))
+    IconButton(
+        onClick = onTurn,
+        contentDescription = stringResource(R.string.table_turn),
+        modifier = Modifier.semantics { stateDescription = state },
+    ) {
+        TurnTableIcon(if (turns == 0) colors.text else colors.accent)
     }
 }
 

@@ -4,6 +4,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -17,13 +18,15 @@ import net.moesli.scan7.game.GameState
 import net.moesli.scan7.game.Player
 import net.moesli.scan7.ui.components.RoundView
 import net.moesli.scan7.ui.theme.Scan7Theme
+import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 
-/** The guest's table turn button and the auto-next countdown ring, rendered on the JVM (Robolectric). */
+/** The guest's table turn button (in the header) and the auto-next countdown ring, rendered on the JVM (Robolectric). */
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [34], qualifiers = "w411dp-h891dp")
 class RoundScreenTurnAutoNextUiTest {
@@ -53,6 +56,27 @@ class RoundScreenTurnAutoNextUiTest {
         repeat(3) { button.performClick() }
         assertEquals(0, turns)
         button.assert(state("Not turned"))
+    }
+
+    /**
+     * The turn button sits in the header's icon group, before the joined mark and ⋮, and the
+     * whole header fits a 360 dp phone (logo, view toggle, three icon buttons inside the margins).
+     */
+    @Test
+    @Config(qualifiers = "w360dp-h780dp")
+    fun guest_turnButtonInHeader_beforeJoinedMark_fitsAt360dp() {
+        compose.setContent { Scan7Theme { RoundScreen(base.copy(share = RoundShareUi(guest = true, connected = true)), NoRoundActions) } }
+        val toggle = compose.onNodeWithContentDescription("List view").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val turn = compose.onNodeWithContentDescription("Turn the table").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val joined = compose.onNodeWithContentDescription("Joined the host's game · who you are and scan").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val menu = compose.onNodeWithContentDescription("Menu").assertIsDisplayed().getUnclippedBoundsInRoot()
+        // One header row: same vertical position as the ⋮ button.
+        assertEquals(menu.top, turn.top)
+        assertEquals(menu.top, joined.top)
+        assertTrue("toggle before turn, with a gap: ${turn.left - toggle.right}", turn.left - toggle.right >= 3.dp)
+        assertTrue("turn before joined", turn.right < joined.left)
+        assertTrue("joined before menu", joined.right < menu.left)
+        assertTrue("menu inside the 16 dp margin: ${menu.right}", menu.right <= 360.dp - 16.dp)
     }
 
     @Test
