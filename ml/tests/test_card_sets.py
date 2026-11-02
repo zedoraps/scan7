@@ -67,5 +67,46 @@ class SynthConfigTest(unittest.TestCase):
                 gs.cutout_files(classes, {"cutouts": [str(b)]})
 
 
+class BarSynthTest(unittest.TestCase):
+    """synth_v6 / synth_vengeance_5 (bar look): confusable pairs, steep camera, depth scale."""
+
+    def test_configs_and_pairs_name_known_classes(self):
+        for name in ("synth_v6.yaml", "synth_vengeance_5.yaml"):
+            cfg = gs.load_synth_config(ML / "config" / name)
+            classes = gs.load_yaml(gs.cards_config_path(cfg))["classes"]
+            gs.check_pairs(classes, cfg)
+            gs.class_probs(classes, cfg)
+        veng = gs.load_synth_config(ML / "config" / "synth_vengeance_5.yaml")
+        self.assertEqual(veng["far_row"], gs.load_synth_config(ML / "config" / "synth_v6.yaml")["far_row"])
+        self.assertEqual(gs.cards_config_path(veng), ML / "config" / "cards_vengeance.yaml")
+        with self.assertRaises(ValueError):
+            gs.check_pairs(["04", "05"], {"pairs": {"p": 1, "sets": [["05", "08"]]}})
+
+    def test_put_pair_makes_neighbours(self):
+        import numpy as np
+        rng = np.random.default_rng(0)
+        for _ in range(20):
+            cards = [["01", 0, 0, 1, 0] for _ in range(5)]
+            gs.put_pair(rng, {"p": 1.0, "sets": [["08", "05"]]}, cards)
+            cls = [c[0] for c in cards]
+            i = next(k for k, c in enumerate(cls) if c != "01")
+            self.assertEqual(sorted(cls[i:i + 2]), ["05", "08"])
+            self.assertEqual(cls.count("01"), 3)
+        cards = [["01", 0, 0, 1, 0]]
+        gs.put_pair(rng, {"p": 1.0, "sets": [["08", "05"]]}, cards)  # a single card stays
+        self.assertEqual(cards[0][0], "01")
+
+    def test_steep_camera_keeps_horizon_out(self):
+        import numpy as np
+        cfg = gs.load_synth_config(ML / "config" / "synth_v6.yaml")
+        cfg["camera"] = dict(cfg["camera"], p_steep=1.0)
+        w, h = 960, 1280
+        for k in range(30):
+            hs = gs.camera_homography(np.random.default_rng(k), cfg, w, h)
+            sc = gs.local_scale(hs, w, h)
+            self.assertGreater(float(sc.min()), 0.03)  # no corner at / beyond the horizon
+            self.assertAlmostEqual(float(sc[h // 2, w // 2]), 1.0, places=2)
+
+
 if __name__ == "__main__":
     unittest.main()

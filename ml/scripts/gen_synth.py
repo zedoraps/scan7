@@ -4,7 +4,9 @@ Each image is composed top-down (row / scattered / pile / large-card layouts fro
 config/synth.yaml; Skyjo's 3 x 4 grid layout from config/synth_skyjo.yaml), then rendered through a whole-scene phone-camera perspective (tilt 0-45°),
 with per-card and whole-image photometric augmentation, banner-text randomization and
 occluders. Labels are the axis-aligned bounds of each card's *visible* pixels in the final
-image; cards hidden more than ~70% (occluded or outside the frame) get no label.
+image; cards hidden more than ~70% (occluded or outside the frame) get no label, and so (when the
+config sets labels.min_card_w / max_blur_rel / noisy_sigma / key_region) do cards too small, blurred
+or noisy to read and cards whose printed value is mostly covered: they stay as unlabelled clutter.
 
     uv run python scripts/gen_synth.py --count 200            # -> ml/out/synth
     uv run python scripts/gen_synth.py --count 5000 --seed 1 --workers 10
@@ -165,18 +167,47 @@ def poly_area(q):
 def camera_homography(rng, cfg, w, h):
     """Scene (top-down, w x h px) -> image of a phone orbiting the scene centre at a tilt."""
     c = cfg["camera"]
-    f = 0.5 * max(w, h) / np.tan(np.deg2rad(U(rng, c["fov_long"])) / 2)
+    fov = U(rng, c["fov_long"])
+    f = 0.5 * max(w, h) / np.tan(np.deg2rad(fov) / 2)
     lo, hi = c["tilt"]
-    tilt = np.deg2rad(lo + (hi - lo) * rng.random() ** c.get("tilt_power", 1.0))
+    tilt = lo + (hi - lo) * rng.random() ** c.get("tilt_power", 1.0)
+    steep = bool(c.get("p_steep")) and rng.random() < c["p_steep"]
+    if steep:
+        tilt = U(rng, c["steep_tilt"])  # a steep look across the table
     phi = rng.uniform(0, 2 * np.pi)
-    q, _ = cv2.Rodrigues(np.array([np.cos(phi), np.sin(phi), 0.0]) * tilt)
-    qt = q.T
-    # camera at distance f from the plane centre (unit scale at the centre), looking at it
-    hcam = np.diag([f, f, 1.0]) @ np.c_[qt[:, 0], qt[:, 1], [0, 0, f]]
-    hcam /= hcam[2, 2]
+
+    def cam(tilt_deg):
+        q, _ = cv2.Rodrigues(np.array([np.cos(phi), np.sin(phi), 0.0]) * np.deg2rad(tilt_deg))
+        qt = q.T
+        # camera at distance f from the plane centre (unit scale at the centre), looking at it
+        hc = np.diag([f, f, 1.0]) @ np.c_[qt[:, 0], qt[:, 1], [0, 0, f]]
+        return hc / hc[2, 2]
+
+    hcam = cam(tilt)
+    if steep:
+        # Flatten until no image corner (with some room for shift) shrinks below min_far_scale of
+        # the centre's scale: keeps the horizon (and the background's edge) out of the frame. (The
+        # plain tilt range can reach further at a corner; a steep view only goes as far as this.)
+        corners = np.array([[-1, -1], [1, -1], [1, 1], [-1, 1]], np.float64) * [w * 0.55, h * 0.55]
+        while tilt > lo:
+            wz = np.c_[corners, np.ones(4)] @ np.linalg.inv(hcam)[2]
+            if wz.min() > 0 and (wz.min() / np.linalg.inv(hcam)[2, 2]) ** 1.5 >= c.get("min_far_scale", 0.3):
+                break
+            tilt -= 1.0
+            hcam = cam(tilt)
     post = T(w / 2 + U(rng, [-1, 1]) * c["shift"] * w, h / 2 + U(rng, [-1, 1]) * c["shift"] * h)
     post = post @ R(U(rng, [-c["roll"], c["roll"]])) @ S(U(rng, c["scale"]))
     return post @ hcam @ T(-w / 2, -h / 2)
+
+
+def local_scale(hs, w, h):
+    """Image-per-scene linear scale of every pixel relative to the image centre (h x w float32):
+    < 1 where the table is farther away than at the centre."""
+    hi = np.linalg.inv(hs)
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+    wz = hi[2, 0] * xx + hi[2, 1] * yy + hi[2, 2]
+    wc = hi[2, 0] * w / 2 + hi[2, 1] * h / 2 + hi[2, 2]
+    return (np.clip(wz / wc, 1e-3, None) ** 1.5).astype(np.float32)
 
 
 # ---------------------------------------------------------------- assets
@@ -477,9 +508,32 @@ def make_row(rng, c, aspect, w, h, center, theta, n, card_w=None, span=None):
         if rng.random() < c["p_card_flip180"]:
             ang += 180
         cards.append([sample_class(rng), p[0], p[1], card_w, ang])
+    put_pair(rng, (G.get("cfg") or {}).get("pairs"), cards)
     if rng.random() < 0.5:
         cards.reverse()  # which neighbour lies on top when overlapping
     return cards, card_w
+
+
+def put_pair(rng, pc, cards):
+    """synth config `pairs`: with probability p, two neighbouring cards of a row become one of the
+    confusable pairs in `sets` (e.g. 8 next to 5), in random order."""
+    if not pc or len(cards) < 2 or rng.random() >= pc["p"]:
+        return
+    sets = pc["sets"]
+    pair = [str(v) for v in sets[int(rng.integers(len(sets)))]]
+    if rng.random() < 0.5:
+        pair.reverse()
+    i = int(rng.integers(len(cards) - 1))
+    cards[i][0], cards[i + 1][0] = pair
+
+
+def check_pairs(classes, cfg):
+    """pairs.sets must name known classes, two per set."""
+    pc = cfg.get("pairs")
+    for st in (pc or {}).get("sets", []):
+        st = [str(v) for v in st]
+        if len(st) != 2 or set(st) - set(classes):
+            raise ValueError(f"pairs: {st} is not a pair of known classes")
 
 
 def layout_row(rng, cfg, aspect, w, h):
@@ -615,6 +669,117 @@ def layout_grid(rng, cfg, aspect, w, h):
         p = np.array([rng.uniform(0.05, 0.95) * w, rng.uniform(0.05, 0.95) * h])
         cards = [[sample_class(rng), p[0], p[1], card_w * U(rng, d["scale"]), rng.uniform(0, 360)]] + cards
     return cards
+
+
+def far_row(rng, cfg, aspect, w, h, hs, card_w):
+    """far_row: another player's row near the far image edge (the edge where the table is farthest
+    away, so its cards come out small under a steep camera), often cut by the frame. Same physical
+    card size as the layout's cards (times far_row.scale); placed in scene coordinates."""
+    fr = cfg["far_row"]
+    mids = np.array([[w / 2, 0], [w, h / 2], [w / 2, h], [0, h / 2]], np.float64)
+    hi = np.linalg.inv(hs)
+    wz = np.c_[mids, np.ones(4)] @ hi[2]
+    e = int(np.argmin(wz)) if rng.random() < fr["p_far_edge"] else int(rng.integers(4))
+    along, inset = rng.uniform(0.15, 0.85), U(rng, fr["inset"])
+    pt = [(along * w, inset * h), (w - inset * w, along * h), (along * w, h - inset * h), (inset * w, along * h)][e]
+    if np.r_[pt, 1.0] @ hi[2] <= 1e-6:
+        return []
+    center = apply_h(hi, [pt])[0]
+    theta = rng.uniform(0, 360)
+    cards, _ = make_row(rng, cfg["row"], aspect, w, h, center, theta, RI(rng, fr["n_cards"]),
+                        card_w=card_w * U(rng, fr["scale"]))
+    return cards
+
+
+def draw_distractor(rng, dc, img, targets, ref_w):
+    """distractors: one glass (clear or beer), phone or tea light drawn into img (float32, in
+    place), seen from above with some perspective squash. Returns the bool mask of what hides the
+    table (a clear glass only by its rim)."""
+    h, w = img.shape[:2]
+    s = min(h, w)
+    kind = pick(rng, dc["weights"])
+    if len(targets) and rng.random() < dc["p_near_card"]:
+        c = np.asarray(targets[int(rng.integers(len(targets)))], np.float64) + rng.normal(0, 0.9, 2) * ref_w
+    else:
+        c = np.array([rng.uniform(0, w), rng.uniform(0, h)])
+    ci = (int(c[0]), int(c[1]))
+    squash, ang = rng.uniform(0.55, 1.0), rng.uniform(0, 180)
+
+    def ell(r, f=1.0, thick=-1):
+        m = np.zeros((h, w), np.float32)
+        cv2.ellipse(m, ci, (max(1, int(r * f)), max(1, int(r * f * squash))), ang, 0, 360, 1.0, thick, cv2.LINE_AA)
+        return m
+
+    def blend(m, tex, a=1.0):
+        img[:] = img + (tex - img) * (m * a)[..., None]
+
+    if kind == "glass":
+        r = U(rng, dc["glass_r"]) * s
+        inner = soft_blur(ell(r, 0.97), max(0.5, r * 0.02))
+        mag = rng.uniform(1.04, 1.15)  # the base and liquid magnify the table a little
+        refr = cv2.warpAffine(img, cv2.getRotationMatrix2D((float(c[0]), float(c[1])), 0, mag), (w, h),
+                              borderMode=cv2.BORDER_REFLECT_101)
+        beer = rng.random() < dc["p_beer"]
+        if beer:
+            tint = np.array([0.45, 0.85, 1.05], np.float32) * rng.uniform(0.85, 1.1)
+            a = rng.uniform(0.25, 0.6)
+            refr = refr * (1 - a) + (refr * tint + np.array([0, 20, 40], np.float32)) * a
+        else:
+            refr = refr * rng.uniform(1.0, 1.08)
+        blend(inner, refr)
+        rim_w = max(2, int(r * rng.uniform(0.04, 0.1)))
+        rim = soft_blur(ell(r, 1.0, rim_w), max(0.5, rim_w * 0.4))
+        blend(rim, np.full(3, 235, np.float32), rng.uniform(0.35, 0.7))
+        dark = soft_blur(ell(r, 0.9, max(1, rim_w // 2)), max(0.5, rim_w * 0.3))
+        img *= (1 - 0.25 * dark)[..., None]
+        hl = np.zeros((h, w), np.float32)  # a curved highlight on the rim
+        a0 = rng.uniform(0, 360)
+        cv2.ellipse(hl, ci, (max(1, int(r * 0.93)), max(1, int(r * 0.93 * squash))), ang, a0, a0 + rng.uniform(30, 90),
+                    1.0, max(1, rim_w), cv2.LINE_AA)
+        blend(soft_blur(hl, max(0.5, rim_w * 0.5)), np.full(3, 252, np.float32), 0.8)
+        return (inner >= 0.5) if beer and a >= 0.5 else (rim >= 0.5)
+    if kind == "phone":
+        L = U(rng, dc["phone_len"]) * s
+        W = L * rng.uniform(0.45, 0.5)
+        squash = max(squash, 0.8)
+        box = cv2.boxPoints(((float(c[0]), float(c[1])), (W, L * squash), ang)).astype(np.float32)
+        m = np.zeros((h, w), np.float32)
+        cv2.fillPoly(m, [box.astype(np.int32)], 1.0, cv2.LINE_AA)
+        m = np.clip(soft_blur(m, W * 0.06) * 2 - 0.5, 0, 1)  # rounded corners
+        sh = np.roll(soft_blur(m, W * 0.12), (int(W * 0.06), int(W * 0.06)), axis=(0, 1))
+        img *= (1 - 0.4 * sh)[..., None]
+        tex = np.empty((h, w, 3), np.float32)
+        tex[:] = np.array([rng.uniform(15, 45)] * 3, np.float32) * (1 + rng.uniform(-0.1, 0.1, 3)).astype(np.float32)
+        if rng.random() < dc["p_screen"]:  # lit screen with some coloured blocks
+            scr = np.zeros((h, w), np.float32)
+            sb = cv2.boxPoints(((float(c[0]), float(c[1])), (W * 0.88, L * squash * 0.9), ang)).astype(np.int32)
+            cv2.fillPoly(scr, [sb], 1.0)
+            base = np.array(rng.uniform(60, 200, 3), np.float32)
+            tex = tex + (base - tex) * scr[..., None]
+            for _ in range(int(rng.integers(2, 7))):
+                q = box.mean(axis=0) + rng.uniform(-0.3, 0.3, 2) * [W, L * squash]
+                bl = np.zeros((h, w), np.float32)
+                bb = cv2.boxPoints(((float(q[0]), float(q[1])), (W * rng.uniform(0.2, 0.7), L * squash * rng.uniform(0.05, 0.2)),
+                                    ang)).astype(np.int32)
+                cv2.fillPoly(bl, [bb], 1.0)
+                tex = tex + (np.array(rng.uniform(0, 255, 3), np.float32) - tex) * (bl * scr)[..., None]
+        refl = capsule_mask((h, w), box[0], box[2], W * 0.25).astype(np.float32) / 255  # glass reflection
+        tex = tex + (255 - tex) * (soft_blur(refl, W * 0.1) * rng.uniform(0.05, 0.2))[..., None]
+        blend(m, tex)
+        return m >= 0.5
+    # tea light in a ribbed glass: glass ring, metal cup, wax, a flame and its warm glow
+    r = U(rng, dc["candle_r"]) * s
+    blend(soft_blur(ell(r), r * 0.05), img * 1.12 + 12)
+    for k in range(3):
+        blend(soft_blur(ell(r, 0.95 - 0.08 * k, max(1, int(r * 0.04))), 1.0), np.full(3, 230, np.float32), 0.35)
+    cup = soft_blur(ell(r, 0.7), r * 0.03)
+    blend(cup, np.full(3, rng.uniform(150, 200), np.float32))
+    blend(soft_blur(ell(r, 0.6), r * 0.03), np.array([215, 230, 240], np.float32))
+    if rng.random() < 0.8:
+        glow = soft_blur(ell(r, 0.6), r * 0.5) * rng.uniform(0.15, 0.4)
+        img += (np.array([150, 215, 255], np.float32) * glow[..., None])
+        blend(soft_blur(ell(r, 0.12), r * 0.04), np.array([200, 245, 255], np.float32))
+    return cup >= 0.5
 
 
 LAYOUTS = {"row": layout_row, "scattered": layout_scattered, "pile": layout_pile, "large": layout_large,
@@ -797,7 +962,48 @@ def soft_shadow(rng, cfg, h, w):
     return soft_blur(m, s * rng.uniform(0.02, 0.08))
 
 
-def photometric(rng, cfg, img):
+def glare_streaks(rng, sc, img, targets=()):
+    """photo.streaks: specular reflections of a lamp on a varnished table / glossy cards: long soft
+    bands with a brighter core (or elliptical blobs), often across a card, partly washing out its
+    print. Blended towards warm white (in place)."""
+    h, w = img.shape[:2]
+    s = min(h, w)
+    col = np.array([228, 242, 255], np.float32)  # BGR, warm lamp white
+    total = np.zeros((h, w), np.float32)
+    for _ in range(RI(rng, sc["n"])):
+        if len(targets) and rng.random() < sc["on_card"]:
+            c = np.asarray(targets[int(rng.integers(len(targets)))], np.float64) + rng.normal(0, 0.04 * s, 2)
+        else:
+            c = np.array([rng.uniform(0, w), rng.uniform(0, h)])
+        ang = rng.uniform(0, np.pi)
+        d = np.array([np.cos(ang), np.sin(ang)])
+        if rng.random() < sc["p_blob"]:
+            r = U(rng, sc["blob_size"]) * s
+            ax = (max(1, int(r)), max(1, int(r * rng.uniform(0.25, 0.8))))
+            halo, core = np.zeros((h, w), np.float32), np.zeros((h, w), np.float32)
+            cv2.ellipse(halo, (int(c[0]), int(c[1])), ax, float(np.rad2deg(ang)), 0, 360, 1.0, -1)
+            cv2.ellipse(core, (int(c[0]), int(c[1])), (max(1, ax[0] // 2), max(1, ax[1] // 2)),
+                        float(np.rad2deg(ang)), 0, 360, 1.0, -1)
+            g = 0.5 * soft_blur(halo, r * 0.5) + 0.5 * soft_blur(core, r * 0.12)
+        else:
+            L, wd = U(rng, sc["length"]) * s, U(rng, sc["width"]) * s
+            p0, p1 = c - d * L / 2, c + d * L / 2
+            halo = capsule_mask((h, w), p0, p1, wd).astype(np.float32) / 255
+            core = capsule_mask((h, w), p0, p1, max(1.0, wd * 0.3)).astype(np.float32) / 255
+            g = 0.65 * soft_blur(halo, wd * 0.7) + 0.35 * soft_blur(core, max(0.5, wd * 0.25))
+            yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+            t = ((xx - c[0]) * d[0] + (yy - c[1]) * d[1]) / (L / 2)
+            g *= np.exp(-(t ** 2) * rng.uniform(0.5, 2.5))  # fades out towards the ends
+        g *= U(rng, sc["strength"]) / max(float(g.max()), 1e-6)
+        total = np.maximum(total, g)
+    img += (col - img) * total[..., None]
+
+
+def photometric(rng, cfg, img, hs=None, targets=(), info=None):
+    """Whole-image light and camera effects (in place, also returned). `hs` (scene -> image) and
+    `targets` (card centres in the image) are used by depth_blur and streaks when configured. `info`
+    (a dict) receives what blurs / dims the image, for readability_ok()."""
+    info = {} if info is None else info
     p = cfg["photo"]
     h, w = img.shape[:2]
     if rng.random() < p["p_shadow"]:
@@ -809,9 +1015,20 @@ def photometric(rng, cfg, img):
                     rng.uniform(0, 180), 0, 360, 1.0, -1)
         g = soft_blur(g, r * 0.5) * rng.uniform(0.3, 0.85)
         img += (255 - img) * g[..., None]
+    sc = p.get("streaks")
+    if sc and rng.random() < sc["p"]:
+        glare_streaks(rng, sc, img, targets)
+    # photo.bar: a dim, warm (yellow/orange) bar or restaurant light; its keys replace photo's
+    bar = p.get("bar")
+    if bar and rng.random() < bar["p"]:
+        green = U(rng, bar.get("green", [1.0, 1.0]))
+        p = {**p, **{k: v for k, v in bar.items() if k not in ("p", "green")}}
+    else:
+        green = 1.0
     t = U(rng, p["temperature"]) * p["temp_gain"]
-    img *= np.array([1 - t, 1 - 0.1 * abs(t), 1 + t], np.float32)  # BGR: warm = more red, less blue
-    img *= U(rng, p["brightness"])
+    img *= np.array([1 - t, (1 - 0.1 * abs(t)) * green, 1 + t], np.float32)  # BGR: warm = more red, less blue
+    info["brightness"] = U(rng, p["brightness"])
+    img *= info["brightness"]
     mean = float(img.mean())
     img[:] = (img - mean) * U(rng, p["contrast"]) + mean
     gray = img.mean(axis=2, keepdims=True)
@@ -820,21 +1037,55 @@ def photometric(rng, cfg, img):
         yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
         r2 = ((xx - w / 2) / (w / 2)) ** 2 + ((yy - h / 2) / (h / 2)) ** 2
         img *= (1 - U(rng, p["vignette"]) * np.clip(r2 / 2, 0, 1))[..., None]
+    db = p.get("depth_blur")
+    if db and hs is not None and rng.random() < db["p"]:
+        # shallow depth of field: sharp where the table is as far as at the centre (focus), blurrier
+        # the more nearer / farther it is (full blur at full_at x / 1/full_at x the centre's scale)
+        amount = np.clip(np.abs(np.log(local_scale(hs, w, h))) / np.log(db["full_at"]), 0, 1)
+        info["depth_sigma"] = U(rng, db["sigma"])
+        info["depth_amount"] = amount
+        blurred = cv2.GaussianBlur(img, (0, 0), info["depth_sigma"])
+        img[:] = img + (blurred - img) * amount[..., None]
     if rng.random() < p["p_defocus"]:
-        img[:] = cv2.GaussianBlur(img, (0, 0), U(rng, p["defocus_sigma"]))
+        info["defocus_sigma"] = U(rng, p["defocus_sigma"])
+        img[:] = cv2.GaussianBlur(img, (0, 0), info["defocus_sigma"])
     if rng.random() < p["p_motion"]:
         n = RI(rng, p["motion_len"])
+        info["motion_len"] = n
         k = np.zeros((n, n), np.float32)
         k[n // 2, :] = 1
         k = cv2.warpAffine(k, cv2.getRotationMatrix2D((n / 2 - 0.5, n / 2 - 0.5), rng.uniform(0, 180), 1), (n, n))
         img[:] = cv2.filter2D(img, -1, k / max(k.sum(), 1e-6))
     sigma = U(rng, p["noise_sigma"])
+    info["noise_sigma"] = sigma
     if sigma > 0:
         noise = rng.normal(0, sigma, (h, w, 1)).astype(np.float32)
         if rng.random() < p["p_chroma_noise"]:
             noise = noise + rng.normal(0, sigma * 0.5, (h, w, 3)).astype(np.float32)
         img += noise
     return img
+
+
+def readability_ok(lab, info, center, width_px) -> bool:
+    """labels: is a card of this width (image px) at `center` readable after the photometric
+    effects in `info`? Too small (min_card_w), too blurred for its size (effective blur sigma >
+    max_blur_rel x width; defocus, depth blur at its place and motion add up) or too small for a
+    dim, noisy image (noise / brightness > noisy_sigma needs noisy_min_card_w): no label, the card
+    stays in the image as unlabelled clutter, as in the real labels."""
+    if width_px < lab.get("min_card_w", 0):
+        return False
+    if lab.get("max_blur_rel"):
+        var = info.get("defocus_sigma", 0.0) ** 2 + (info.get("motion_len", 0) / 3.0) ** 2
+        amt = info.get("depth_amount")
+        if amt is not None:
+            hh, ww = amt.shape
+            x, y = (int(np.clip(round(v), 0, m - 1)) for v, m in zip(center, (ww, hh)))
+            var += (float(amt[y, x]) * info["depth_sigma"]) ** 2
+        if np.sqrt(var) > lab["max_blur_rel"] * width_px:
+            return False
+    if lab.get("noisy_sigma") and info.get("noise_sigma", 0.0) / max(info.get("brightness", 1.0), 1e-3) > lab["noisy_sigma"]:
+        return width_px >= lab["noisy_min_card_w"]
+    return True
 
 
 # ---------------------------------------------------------------- one image
@@ -859,6 +1110,9 @@ def generate(task):
     cards = LAYOUTS[mode](rng, cfg, aspect, w, h)
 
     hs = camera_homography(rng, cfg, w, h)
+    fr = cfg.get("far_row")
+    if fr and mode in fr.get("layouts", ["row"]) and cards and rng.random() < fr["p"]:
+        cards = far_row(rng, cfg, aspect, w, h, hs, float(np.median([c_[3] for c_ in cards]))) + cards
     bg, photo = background(rng, cfg, hs, w, h)
     img = bg.astype(np.float32)
 
@@ -903,21 +1157,37 @@ def generate(task):
         y1 = min(h, int(np.ceil(quad[:, 1].max())) + margin + 1)
         center = apply_h(hf, [[rgba.shape[1] / 2, rgba.shape[0] / 2]])[0]
         if x1 - x0 < 2 or y1 - y0 < 2:
-            rendered.append((cls, 0, 0, None, area_full, center, width_px))
+            rendered.append((cls, 0, 0, None, area_full, center, width_px, None))
             continue
         warped = cv2.warpPerspective(rgba, T(-x0, -y0) @ hf, (x1 - x0, y1 - y0), flags=cv2.INTER_LINEAR,
                                      borderMode=cv2.BORDER_CONSTANT, borderValue=0)
         alpha = warped[..., 3] / 255.0
+        key = None
+        kr = cfg["labels"].get("key_region")
+        if kr:  # where the card's value is printed (the big digit / the action's name)
+            km = np.zeros(rgba.shape[:2], np.float32)
+            kh, kw = km.shape
+            km[int(kr[1] * kh) : int(kr[3] * kh), int(kr[0] * kw) : int(kr[2] * kw)] = 1.0
+            key = cv2.warpPerspective(km, T(-x0, -y0) @ hf, (x1 - x0, y1 - y0), flags=cv2.INTER_LINEAR,
+                                      borderMode=cv2.BORDER_CONSTANT, borderValue=0) >= 0.5
         sh = soft_blur(alpha, width_px * shadow_k[2])
         off = (ldir * width_px * shadow_k[1]).round().astype(int)
         sh = np.roll(sh, (off[1], off[0]), axis=(0, 1))
         roi = img[y0:y1, x0:x1]
         roi *= (1 - shadow_k[0] * sh)[..., None]
         roi[:] = roi * (1 - alpha[..., None]) + warped[..., :3] * alpha[..., None]
-        rendered.append((cls, x0, y0, alpha >= thr, area_full, center, width_px))
+        rendered.append((cls, x0, y0, alpha >= thr, area_full, center, width_px, key))
+
+    occupied = np.zeros((h, w), bool)
+    # table clutter (glasses, phones, tea lights) on top of the cards
+    dc = cfg.get("distractors")
+    if dc and rng.random() < dc["p_image"]:
+        targets = [r_[5] for r_ in rendered if r_[3] is not None]
+        ref_w = float(np.median([r_[6] for r_ in rendered])) if rendered else 0.1 * min(w, h)
+        for _ in range(RI(rng, dc["n"])):
+            occupied |= draw_distractor(rng, dc, img, targets, ref_w)
 
     # occluders on top of everything
-    occupied = np.zeros((h, w), bool)
     oc = cfg["occluders"]
     inside = [r_ for r_ in rendered if r_[3] is not None]
     if inside and rng.random() < oc["p_image"]:
@@ -928,18 +1198,25 @@ def generate(task):
     # visible masks, top card first
     lab = cfg["labels"]
     labels, dropped = [], 0
-    for cls, x0, y0, mask, area_full, _, _ in reversed(rendered):
+    for cls, x0, y0, mask, area_full, center, width_px, key in reversed(rendered):
         if mask is None:
             dropped += 1
             continue
         mh, mw = mask.shape
         occ = occupied[y0 : y0 + mh, x0 : x0 + mw]
         vis = mask & ~occ
+        key_vis = int((key & ~occ).sum()) if key is not None else None
         occ |= mask
         n_vis = int(vis.sum())
         if n_vis < lab["min_visible"] * area_full:
             dropped += 1
             continue
+        if key is not None:
+            # the printed value must show: its area (key_region share of the full card) visible enough
+            kr = lab["key_region"]
+            if key_vis < lab["min_key_visible"] * area_full * (kr[2] - kr[0]) * (kr[3] - kr[1]):
+                dropped += 1
+                continue
         ys = np.flatnonzero(vis.any(axis=1))
         xs = np.flatnonzero(vis.any(axis=0))
         bx0, bx1 = x0 + xs[0], x0 + xs[-1] + 1
@@ -947,9 +1224,13 @@ def generate(task):
         if min(bx1 - bx0, by1 - by0) < lab["min_box"]:
             dropped += 1
             continue
-        labels.append((G["classes"].index(cls), bx0, by0, bx1, by1))
+        labels.append((G["classes"].index(cls), bx0, by0, bx1, by1, center, width_px))
 
-    img = photometric(rng, cfg, img)
+    info = {}
+    img = photometric(rng, cfg, img, hs, [r_[5] for r_ in rendered if r_[3] is not None], info)
+    readable = [lb for lb in labels if readability_ok(lab, info, lb[5], lb[6])]
+    dropped += len(labels) - len(readable)
+    labels = [lb[:5] for lb in readable]
     q = RI(rng, cfg["jpeg_quality"])
     ok, buf = cv2.imencode(".jpg", np.clip(img, 0, 255).astype(np.uint8), [cv2.IMWRITE_JPEG_QUALITY, q])
     if not ok:
@@ -1003,6 +1284,7 @@ def main():
     seed = args.seed if args.seed is not None else int(cfg["seed"])
 
     load_cutouts(classes, cfg)  # fail early
+    check_pairs(classes, cfg)
     vp, _ = variant_table(classes, cfg)
     cp = class_probs(classes, cfg)
     if cp.max() - cp.min() > 1e-9:

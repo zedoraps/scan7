@@ -1,0 +1,48 @@
+# With a Vengeance, round 5: the bar game night (2026-10-31, out/eval/FT_V7_REPORT.md): green 8
+# (ACHT) read as 5, 5 as 4, upside-down 2 as 8, 10 as 3 under glare. Same bar look as synth_v6.yaml
+# (warm dim light, glare streaks, steep views, far rows, table clutter, bar-table backgrounds), with
+# the Vengeance cards (cards_config / cutouts / variants as synth_vengeance.yaml) and its own pairs.
+#   uv run python scripts/gen_synth.py --config config/synth_vengeance_5.yaml --workers 6   # -> out/synth_vengeance_5
+base: synth_v6.yaml
+out: out/synth_vengeance_5
+seed: 55
+count: 2400
+
+# ---- the Vengeance card set (copied from synth_vengeance.yaml; keep in sync)
+cards_config: config/cards_vengeance.yaml   # class list (28 Vengeance classes)
+cutouts:
+  - dir: out/cutouts_vengeance
+    text_inner: [0.055, 0.733, 0.945, 0.820]
+variants:
+  weights:
+    back_en_render: 0.4
+    06_en_render: 0.4
+    09_en_render: 0.4
+    zero_en_render: 0.4
+    lucky13_en_render: 0.4
+    unlucky7_en_render: 0.4
+    div2_en_render: 0.4
+    minus2_en_render: 0.4
+    minus4_en_render: 0.4
+    minus6_en_render: 0.4
+    minus8_en_render: 0.4
+    minus10_en_render: 0.4
+    swap_en_render: 0.4
+    just_one_more_en_render: 0.2
+    just_one_more_en_scan: 0.2
+    flip4_en_render: 0.2
+    flip4_en_scan: 0.2
+    steal_en_render: 0.2
+    steal_en_scan: 0.2
+    discard_en_render: 0.2
+    discard_en_scan: 0.2
+  text_inner:
+    06_en_render: [0.075, 0.725, 0.925, 0.806]
+    09_en_render: [0.075, 0.725, 0.925, 0.806]
+
+# relative pick rate per class (default 1.0); 28 classes
+class_weights: {"08": 3.0, "05": 3.0, "04": 2.0, "02": 2.0, "10": 1.5, "03": 1.5, "13": 1.2}
+
+pairs:
+  p: 0.5
+  sets: [["08", "05"], ["08", "05"], ["05", "04"], ["05", "04"], ["02", "08"], ["10", "03"]]

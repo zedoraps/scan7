@@ -1,0 +1,135 @@
+# scan7 synthetic data generator settings, synth_v6: targeted at the game night in a bar
+# (2026-10-31, out/eval/FT_V7_REPORT.md, per-photo errors in out/eval/ft_v7/review_20261031_decisions.txt):
+# warm dim light, a glossy varnished table with glare streaks across the cards, steep views with
+# small far rows and cards cut by the frame, glasses / tea lights / phones on the table; and the
+# pairs the models confuse there (5 vs 4, 3 vs 10, 12 vs 4, 9 next to 6) drawn more often, also
+# side by side and upside down. Backgrounds now include data/backgrounds/PRIVATE_bar_table_* (crops
+# of the train-split photos of that evening). Everything else as synth_v5.yaml.
+#   uv run python scripts/gen_synth.py --config config/synth_v6.yaml --workers 6        # -> out/synth_v6
+# Distances called "card widths" are relative to the card's width (short side).
+# [a, b] = uniform range, p_* = probability. A section set here replaces synth_v5's whole section.
+base: synth_v5.yaml
+out: out/synth_v6
+seed: 6
+count: 2500
+
+# relative pick rate per class (default 1.0); 23 classes
+class_weights: {"05": 2.5, "04": 2.5, "03": 1.8, "10": 1.8, "12": 1.8, "06": 1.6, "09": 1.6, "11": 1.3,
+                back: 1.5, second_chance: 1.5, plus6: 1.3, plus8: 1.3}
+
+# Confusable pairs side by side: with probability p, two neighbouring cards of a row (main, neighbour
+# or far row) become one of these pairs, in random order (a pair listed twice is drawn twice as often).
+pairs:
+  p: 0.5
+  sets: [["05", "04"], ["05", "04"], ["03", "10"], ["12", "04"], ["09", "06"], ["09", "06"]]
+
+row:
+  n_cards: [1, 10]
+  span: [0.35, 0.95]          # row length as fraction of the frame extent along the row
+  max_card_long: 0.55         # cap: card height <= this * min(W, H)
+  min_card_w: 34              # px (scene)
+  p_overlap: 0.45             # row uses overlapping cards (else small gaps)
+  gap: [0.02, 0.15]           # card widths
+  overlap: [0.0, 0.4]         # card widths
+  spacing_jitter: 0.03        # card widths, per card
+  rot_jitter: 5.0             # degrees, per card
+  offset_jitter: 0.04         # card widths, per card perpendicular/along the row
+  p_card_flip180: 0.3         # single card placed upside down (synth_v5 0.15)
+  center_jitter: 0.12         # fraction of W/H the row centre may move from the image centre
+  p_neighbour: 0.35           # add a partial neighbouring row at an image edge (synth_v5 0.3)
+  neighbour_n: [2, 8]
+  neighbour_scale: [0.8, 1.2]
+  neighbour_angle: 12.0       # degrees offset from the main row (plus 180 with p 0.5)
+  neighbour_edge_offset: [-0.7, 0.35]  # card heights: row centre relative to the frame edge (neg = inside)
+
+# Another player's row at the far edge of the image (row layouts only): with a steep camera its
+# cards come out small; often cut by the frame (labels: labels.min_visible as for every card).
+far_row:
+  p: 0.35
+  layouts: [row]
+  p_far_edge: 0.8             # at the edge where the table is farthest (else a random edge)
+  inset: [-0.04, 0.12]        # row centre: fraction of W/H inside that edge (neg = beyond it)
+  n_cards: [2, 6]
+  scale: [0.85, 1.05]         # card width relative to the layout's cards (same table, same cards)
+
+# Table clutter drawn over the scene (clear glass / beer glass, phone, tea light in a ribbed glass);
+# what it hides counts like an occluder for the labels (a clear glass only by its rim).
+distractors:
+  p_image: 0.35
+  n: [1, 3]
+  weights: {glass: 0.55, phone: 0.2, candle: 0.25}
+  p_near_card: 0.4            # placed next to / over a card (else anywhere)
+  glass_r: [0.06, 0.16]       # fraction of min(W, H)
+  p_beer: 0.4
+  phone_len: [0.3, 0.55]
+  p_screen: 0.4
+  candle_r: [0.05, 0.1]
+
+# ------------------------------------------------------------ whole-scene perspective (phone pose)
+camera:
+  tilt: [0, 45]               # degrees off top-down
+  tilt_power: 1.4             # tilt = lo + (hi-lo) * u**power (>1 favours near top-down)
+  p_steep: 0.2                # a steep look across the table instead ...
+  steep_tilt: [45, 65]        # ... at this tilt, flattened until no corner shrinks below min_far_scale
+  min_far_scale: 0.15         # (of the scale at the image centre; keeps the horizon out of the frame)
+  fov_long: [60, 75]          # degrees, horizontal FOV across the long side
+  roll: 10.0                  # extra in-plane rotation, degrees
+  scale: [0.85, 1.15]
+  shift: 0.08                 # fraction of W/H
+
+# ------------------------------------------------------------ photometric (whole image)
+photo:
+  brightness: [0.7, 1.25]
+  contrast: [0.75, 1.25]
+  saturation: [0.7, 1.25]
+  temperature: [-1.0, 1.0]    # -1 cool daylight .. +1 warm lamp
+  temp_gain: 0.18
+  p_shadow: 0.35              # soft large shadow (gradient / blob / hand / phone)
+  shadow_strength: [0.2, 0.55]
+  p_glare: 0.2                # glare spot anywhere in the image
+  # specular lamp reflections on the varnished table / glossy cards, often across a card
+  streaks:
+    p: 0.4
+    n: [1, 2]
+    on_card: 0.7              # through a card (else anywhere)
+    p_blob: 0.35              # an elliptical reflection instead of a long band
+    blob_size: [0.04, 0.15]   # fraction of min(W, H)
+    length: [0.3, 1.1]        # fraction of min(W, H)
+    width: [0.04, 0.14]
+    strength: [0.45, 0.9]     # blend towards warm white at the core
+  # dim warm bar light: these keys replace the photo keys above for that image
+  bar:
+    p: 0.4
+    temperature: [0.4, 1.3]   # x temp_gain: warm cast (synth_v5 at most 1.0)
+    green: [1.02, 1.08]       # extra green gain: yellow rather than orange
+    brightness: [0.5, 0.9]
+    contrast: [0.75, 1.1]
+    saturation: [0.65, 1.0]   # bar light washes colours out a little
+    noise_sigma: [4.0, 12.0]
+    p_chroma_noise: 0.6
+  # shallow depth of field: sharp at the centre's distance, blurred towards near / far table
+  depth_blur:
+    p: 0.3
+    sigma: [1.0, 2.5]         # px, full blur
+    full_at: 3.0              # full blur where the table is 3x nearer / farther than at the centre
+  p_vignette: 0.4
+  vignette: [0.15, 0.45]
+  p_defocus: 0.25
+  defocus_sigma: [0.6, 2.2]
+  p_motion: 0.2
+  motion_len: [3, 11]
+  noise_sigma: [0.0, 7.0]
+  p_chroma_noise: 0.3
+
+# ------------------------------------------------------------ labels
+labels:
+  min_visible: 0.3            # drop label if less than this fraction of the card is visible
+  min_box: 6                  # px, drop smaller boxes
+  # Readability (the real labels leave out cards a human can't read; they stay as unlabelled clutter):
+  min_card_w: 40              # px (output image), narrower cards: no label
+  max_blur_rel: 0.025         # no label when the blur sigma at the card (defocus, depth blur, motion/3) > this x its width
+  noisy_sigma: 10.0           # noise sigma / brightness above this (dim, noisy bar light) ...
+  noisy_min_card_w: 60        # ... needs this card width
+  key_region: [0.12, 0.12, 0.88, 0.72]  # where the value is printed (fractions of the card, upright)
+  min_key_visible: 0.6        # no label when less than this share of it is visible (overlap, occluders)
+  alpha_threshold: 0.5        # card pixel counts as card when alpha >= this
