@@ -581,6 +581,11 @@
     <!-- Round number with the auto-next countdown ring (TalkBack) and its tap action -->
     <string name="round_auto_next">Next round starts automatically</string>
     <string name="round_auto_next_cancel">Stop the countdown</string>
+    <!-- Round list view: order of the rows (Seats | Points in the list header). -->
+    <string name="list_sort_seats">Seats</string>
+    <string name="list_sort_points">Points</string>
+    <string name="list_sort_seats_spoken">Sort by seats</string>
+    <string name="list_sort_points_spoken">Sort by points</string>
     <!-- Joined game: turn the table view (seat positions) by a quarter turn per tap -->
     <string name="table_turn">Turn the table</string>
     <string name="table_turn_state">Turned %1$d°</string>

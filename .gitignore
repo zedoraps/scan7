@@ -43,6 +43,8 @@ ml/*.log
 # Raw app scans pulled from the phone (images + JSON sidecars)
 ml/data/app_scans/
 ml/data/app_scans_vengeance/
+# Pulls from a phone: training scans, logs and the app database (private, real names)
+ml/data/phone_pull_*/
 
 # App screenshot matrix (scripts/screen-matrix.sh)
 /out/

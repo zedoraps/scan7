@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -27,6 +28,7 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -41,8 +43,10 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
+import net.moesli.scan7.ui.components.QuietChoice
 import net.moesli.scan7.ui.components.ScanNextButton
 import net.moesli.scan7.ui.text.resolve
+import net.moesli.scan7.ui.text.uiText
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.keepScreenOn
@@ -109,6 +113,9 @@ private val TableSideMargin = 8.dp
 
 /** List view: "ROUND n" row at the area top (y 112), rows from y 168. */
 private val ListRowsOffset = 56.dp
+
+/** Touch height of the list header's Seats | Points control (centred on the 40 dp "ROUND n" row). */
+private val ListSortHeight = Scan7Spacing.minTouch
 
 /** A dragged list row may overshoot the first/last slot by this much (prototype ±20). */
 private val RowOvershoot = 20.dp
@@ -535,6 +542,9 @@ private class DragTracker {
     var startY: Float = 0f
     var slot: Int = -1
     var autoScroll: Job? = null
+
+    /** List view: this drag began in points order and does nothing (see `ListSeat`). */
+    var ignored: Boolean = false
 }
 
 /** The list view's scroll state and visible height (px), for the edge auto-scroll while dragging. */
@@ -564,34 +574,54 @@ private fun ListView(state: RoundUiState, actions: RoundActions, m: RoundMetrics
     val autoNextDescription = stringResource(R.string.round_auto_next)
     val cancelLabel = stringResource(R.string.round_auto_next_cancel)
     if (!state.seating) Row(
-        // With the countdown the ring around the number needs a little more room from the label.
-        horizontalArrangement = Arrangement.spacedBy(if (autoNext != null) 18.dp else 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
-            .offset(y = m.areaTop)
+            .offset(y = m.areaTop - (ListSortHeight - 40.dp) / 2)
             .padding(horizontal = Scan7Spacing.screenMargin)
-            .height(40.dp)
-            .alpha(if (state.arranging) ARRANGE_DIM else 1f)
-            .then(if (autoNext != null) Modifier.scan7Clickable(actions::onCancelAutoNext, onClickLabel = cancelLabel) else Modifier)
-            .clearAndSetSemantics {
-                contentDescription = if (autoNext != null) "$roundDescription, $autoNextDescription" else roundDescription
-                heading()
-                if (autoNext != null) {
-                    onClick(cancelLabel) {
-                        actions.onCancelAutoNext()
-                        true
-                    }
-                }
-            },
+            .fillMaxWidth()
+            .height(ListSortHeight),
     ) {
-        Text(stringResource(R.string.round_label), color = colors.textMuted, style = Scan7Type.capsLabel, modifier = Modifier.alignByBaseline())
-        Text(
-            state.round.toString(),
-            color = colors.text,
-            style = Scan7Type.roundNumberList,
+        Row(
+            // With the countdown the ring around the number needs a little more room from the label.
+            horizontalArrangement = Arrangement.spacedBy(if (autoNext != null) 18.dp else 10.dp),
             modifier = Modifier
-                .alignByBaseline()
-                .then(if (autoNext != null) Modifier.countdownRing(autoNext, 4.dp, colors.line, colors.accent) else Modifier),
-        )
+                .height(40.dp)
+                .alpha(if (state.arranging) ARRANGE_DIM else 1f)
+                .then(if (autoNext != null) Modifier.scan7Clickable(actions::onCancelAutoNext, onClickLabel = cancelLabel) else Modifier)
+                .clearAndSetSemantics {
+                    contentDescription = if (autoNext != null) "$roundDescription, $autoNextDescription" else roundDescription
+                    heading()
+                    if (autoNext != null) {
+                        onClick(cancelLabel) {
+                            actions.onCancelAutoNext()
+                            true
+                        }
+                    }
+                },
+        ) {
+            Text(stringResource(R.string.round_label), color = colors.textMuted, style = Scan7Type.capsLabel, modifier = Modifier.alignByBaseline())
+            Text(
+                state.round.toString(),
+                color = colors.text,
+                style = Scan7Type.roundNumberList,
+                modifier = Modifier
+                    .alignByBaseline()
+                    .then(if (autoNext != null) Modifier.countdownRing(autoNext, 4.dp, colors.line, colors.accent) else Modifier),
+            )
+        }
+        // Seats | Points (ListSort.kt): hidden in arrange mode (it shows seats) and for one player.
+        if (!state.arranging && state.playerCount > 1) {
+            Spacer(Modifier.width(Scan7Spacing.m))
+            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
+                QuietChoice(
+                    options = ListSort.entries,
+                    selected = state.listSort,
+                    label = { uiText(if (it == ListSort.SEATS) R.string.list_sort_seats else R.string.list_sort_points) },
+                    spoken = { uiText(if (it == ListSort.SEATS) R.string.list_sort_seats_spoken else R.string.list_sort_points_spoken) },
+                    onSelect = actions::onListSort,
+                )
+            }
+        }
     }
 
     // Rows scroll when they don't fit (10 rows on a small screen); header, strip and buttons stay put.
@@ -608,7 +638,7 @@ private fun ListView(state: RoundUiState, actions: RoundActions, m: RoundMetrics
             .verticalScroll(scroll),
     ) {
         Box(Modifier.fillMaxWidth().height(contentHeight)) {
-            state.players.forEachIndexed { index, rp ->
+            state.listRows.forEachIndexed { index, rp ->
                 key(rp.id) {
                     ListSeat(rp, index, size, BadgeRoom, viewport, state, actions, onBust)
                 }
@@ -617,6 +647,7 @@ private fun ListView(state: RoundUiState, actions: RoundActions, m: RoundMetrics
     }
 }
 
+/** One list row at slot [index] (top = 0): the player's seat, except in points order ([listSorted]). */
 @Composable
 private fun ListSeat(
     rp: RoundPlayer,
@@ -630,6 +661,7 @@ private fun ListSeat(
 ) {
     val density = LocalDensity.current
     val count = state.playerCount
+    val sorted = state.listSorted
     val topPx = with(density) { rowsTop.toPx() }
     val pitchPx = with(density) { (size.height + size.gap).toPx() }
     val rowHeightPx = with(density) { size.height.toPx() }
@@ -674,6 +706,11 @@ private fun ListSeat(
             }
 
             override fun onDragStart(afterLongPress: Boolean) {
+                // Points order: the long press only enters arrange mode (the rows go back to their
+                // seats); dropping where this row was shown would swap it with a wrong seat. Also
+                // when arrange mode was already composed but the row is still on its way there.
+                drag.ignored = afterLongPress && (sorted || abs(anim.value - targetY) > pitchPx / 2)
+                if (drag.ignored) return
                 if (!afterLongPress) haptics.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
                 drag.rawY = anim.value
                 drag.startY = anim.value
@@ -698,11 +735,13 @@ private fun ListSeat(
             }
 
             override fun onDrag(delta: Offset) {
+                if (drag.ignored) return
                 drag.rawY += delta.y
                 follow()
             }
 
             override fun onDragEnd() {
+                if (drag.ignored) return
                 drag.autoScroll?.cancel()
                 val shown = clampRowDrag(drag.rawY - topPx, pitchPx, count, overshootPx)
                 val to = dropIndex(shown, pitchPx, count)
@@ -748,8 +787,8 @@ private fun ListSeat(
             modifier = Modifier
                 .then(if (state.canArrange) Modifier.arrangeDrag(arranging, anchor, callbacks) else Modifier)
                 .semantics {
-                    // TalkBack reorder without dragging (handoff §6).
-                    if (state.canArrange) customActions = buildList {
+                    // TalkBack reorder without dragging (handoff §6); seating order only.
+                    if (state.canArrange && !sorted) customActions = buildList {
                         if (index > 0) {
                             add(CustomAccessibilityAction(moveUp) { actions.onMoveRow(index, index - 1); true })
                         }

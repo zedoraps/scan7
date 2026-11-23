@@ -552,6 +552,11 @@
     <string name="menu_auto_next">Nächste Runde automatisch starten</string>
     <string name="round_auto_next">Nächste Runde startet automatisch</string>
     <string name="round_auto_next_cancel">Countdown anhalten</string>
+    <!-- Round list view: order of the rows (Seats | Points in the list header). -->
+    <string name="list_sort_seats">Plätze</string>
+    <string name="list_sort_points">Punkte</string>
+    <string name="list_sort_seats_spoken">Nach Plätzen sortieren</string>
+    <string name="list_sort_points_spoken">Nach Punkten sortieren</string>
     <string name="table_turn">Tisch drehen</string>
     <string name="table_turn_state">Um %1$d° gedreht</string>
     <string name="table_turn_none">Nicht gedreht</string>

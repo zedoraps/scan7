@@ -69,6 +69,8 @@ data class RoundUiState(
      * normal round.
      */
     val tieBreak: UiText? = null,
+    /** List view order (this phone's preference, `ListSort.kt`); the table view ignores it. */
+    val listSort: ListSort = ListSort.SEATS,
 ) {
     /** The player for "Scan next", or null when nobody is open. */
     val nextOpen: RoundPlayer?
@@ -184,6 +186,9 @@ interface RoundActions {
 
     /** Multiplayer guest: the table's turn button (one more quarter turn clockwise). */
     fun onTurnTable() {}
+
+    /** List view header: Seats | Points (an app preference of this phone). */
+    fun onListSort(sort: ListSort) {}
 
     /** Tap on the auto-next countdown ring: stop it, the round stays as it is ("Next round" still works). */
     fun onCancelAutoNext() {}

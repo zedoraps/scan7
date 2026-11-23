@@ -54,6 +54,7 @@ class FakeRoundState(
     private var round by mutableIntStateOf(4)
     private var view by mutableStateOf(RoundView.Table)
     private var arranging by mutableStateOf(false)
+    private var listSort by mutableStateOf(ListSort.SEATS)
     private var lastScanned by mutableStateOf<String?>(null)
 
     init {
@@ -72,6 +73,7 @@ class FakeRoundState(
                 view = view,
                 arranging = arranging,
                 nextOpenId = nextOpenIdAfter(rows, lastScanned),
+                listSort = listSort,
             )
         }
 
@@ -140,6 +142,10 @@ class FakeRoundState(
 
     override fun onToggleView(view: RoundView) {
         this.view = view
+    }
+
+    override fun onListSort(sort: ListSort) {
+        listSort = sort
     }
 
     override fun onEnterArrange() {

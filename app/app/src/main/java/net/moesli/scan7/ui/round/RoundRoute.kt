@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -30,6 +31,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import net.moesli.scan7.data.AppGraph
 import net.moesli.scan7.data.GameRepository
@@ -104,6 +106,8 @@ class RoundFlags(
     pickEnder: Boolean = false,
     tableTurns: Int = 0,
     autoNextCancelled: Int? = null,
+    /** The list view order last read from the settings, `null` = not read yet (only the next initial value, not shown from here). */
+    var listSort: ListSort? = null,
 ) {
     var arranging by mutableStateOf(arranging)
     var sheetPlayer by mutableStateOf(sheetPlayer)
@@ -137,6 +141,7 @@ class RoundFlags(
                 listOf(
                     it.arranging, it.sheetPlayer ?: -1L, it.confirmClose,
                     it.shareSheet, it.claimSheet, it.confirmLeave, it.pickEnder, it.tableTurns, it.autoNextCancelled ?: -1,
+                    it.listSort?.name.orEmpty(),
                 )
             },
             restore = {
@@ -150,6 +155,7 @@ class RoundFlags(
                     pickEnder = it[6] as Boolean,
                     tableTurns = it[7] as Int,
                     autoNextCancelled = (it[8] as Int).takeIf { r -> r > 0 },
+                    listSort = (it[9] as String).takeIf { name -> name.isNotEmpty() }?.let(::listSortFromSetting),
                 )
             },
         )
@@ -318,6 +324,8 @@ class RoundController(
         }
     }
 
+    override fun onListSort(sort: ListSort) = run("list sort") { putSetting(LIST_SORT_SETTING_KEY, sort.name) }
+
     override fun onCancelAutoNext() {
         flags.autoNextCancelled = snapshot?.state?.currentRound?.number
     }
@@ -396,6 +404,11 @@ fun RoundRoute(
     // Off while loading: the default (never set) is on, but a stored "off" must not flash a countdown.
     val autoNextSetting by remember { repository.setting(AUTO_NEXT_SETTING_KEY) }
         .collectAsStateWithLifecycle(initialValue = autoNextSettingValue(false))
+    // List view order (this phone's preference). Until it is read the round isn't shown (below), so
+    // the rows don't start in seating order and then move; back from a page on top, the flags have it.
+    val listSort by remember { repository.setting(LIST_SORT_SETTING_KEY).map(::listSortFromSetting) }
+        .collectAsStateWithLifecycle(initialValue = flags.listSort)
+    SideEffect { flags.listSort = listSort }
     val scope = rememberCoroutineScope()
     val controller = remember(gameId, navigator) { RoundController(repository, gameId, scope, navigator, flags, toast) }
     val haptics = LocalHapticFeedback.current
@@ -411,7 +424,8 @@ fun RoundRoute(
     val canShare = shareRuntime.radioAvailable || BuildConfig.DEBUG
 
     val snap = snapshot
-    if (snap == null) {
+    val sort = listSort
+    if (snap == null || sort == null) {
         Box(modifier.fillMaxSize().background(Scan7Theme.colors.ground))
         return
     }
@@ -507,6 +521,7 @@ fun RoundRoute(
             canArrange = !readOnly,
             // Only a joined copy turns its table (this phone's view of the host's seats).
             tableTurns = if (readOnly) flags.tableTurns else 0,
+            listSort = sort,
         )
         val shown = when {
             guest != null -> base.joined(guest)
@@ -681,6 +696,7 @@ fun RoundRoute(
 
 /** Update step of the auto-next ring (≈ 60 fps). */
 private const val AUTO_NEXT_TICK_MS = 16L
+
 
 /** How long a joined game may stay unconnected before the "only a copy" warning. */
 private const val REJOIN_WARNING_MS = 20_000L

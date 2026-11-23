@@ -110,6 +110,7 @@ Shown during the whole round.
     - `✓ +46` (accent),
     - `✕ BUST` (magenta and the word).
   - Optional: a thin progress bar toward 200.
+- List view: **Seats | Points** at the right of "ROUND n" (Points = best total first, lowest first in Skyjo; a phone preference; arrange mode shows seats, docs/dev/APP_FLOW.md § Round screen).
 - Bottom: **Close round** (primary once at least one player is scored; always available).
 - Top right: the menu ⋮, a page of its own (scoreboard 11, rearrange, players, home, end game, settings).
 

@@ -94,4 +94,32 @@ class ArrangeDragTest {
         assertTrue("long press enters arrange mode", fake.state.arranging)
         assertEquals(listOf(before[2], before[1], before[0], before[3]), ids())
     }
+
+    /** Points order shows rows away from their seats: the long press goes to seating order and swaps nobody. */
+    @Test
+    fun pointsOrder_longPressOnlyEntersArrangeMode_thenDragSwapsSeats() {
+        setUp(RoundView.List)
+        fake.onListSort(ListSort.POINTS)
+        rule.waitForIdle()
+        val before = ids()
+        val shown = fake.state.listRows.map { it.id }
+        // A row shown away from its seat, so a drop where it is held would be a swap.
+        val moved = shown.first { shown.indexOf(it) != before.indexOf(it) }
+
+        cardOf(moved).longPressDrag(Offset(0f, 0f), steps = 1)
+        rule.waitForIdle()
+        assertTrue("long press enters arrange mode", fake.state.arranging)
+        assertEquals("nobody swapped", before, ids())
+        assertEquals("rows in seating order", before, before.sortedBy { cardOf(it).center().y })
+
+        // Now in seating order a press drags as usual.
+        val pitch = card(1).center().y - card(0).center().y
+        cardOf(before[0]).performTouchInput {
+            down(center)
+            repeat(6) { moveBy(Offset(0f, pitch / 6f), delayMillis = 50) }
+            up()
+        }
+        rule.waitForIdle()
+        assertEquals(listOf(before[1], before[0], before[2], before[3]), ids())
+    }
 }
