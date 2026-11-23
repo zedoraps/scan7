@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -91,6 +92,15 @@ import net.moesli.scan7.ui.components.bottomButtonsInsets
 import net.moesli.scan7.ui.components.headerInsets
 import net.moesli.scan7.ui.components.centeredMaxWidth
 import net.moesli.scan7.ui.players.AddPlayerRow
+import net.moesli.scan7.ui.players.HiddenHeaderSpace
+import net.moesli.scan7.ui.players.PICKER_SIMPLE_MAX
+import net.moesli.scan7.ui.players.PickedChips
+import net.moesli.scan7.ui.players.PickerSearchRow
+import net.moesli.scan7.ui.players.PlayerPickerList
+import net.moesli.scan7.ui.players.room
+import net.moesli.scan7.ui.players.pickerSections
+import net.moesli.scan7.ui.players.rememberPickerSections
+import net.moesli.scan7.ui.players.rememberRecentPlayers
 import net.moesli.scan7.ui.players.EditorTarget
 import net.moesli.scan7.ui.players.PlayerEditorHost
 import net.moesli.scan7.ui.players.SampleStoredPlayers
@@ -111,10 +121,16 @@ import net.moesli.scan7.ui.theme.Scan7Type
 
 /**
  * New game, step 1 (3): stored players with checkboxes (pick order = initial seating order),
- * "+ New player" inline, [minPlayers]..[MAX_PLAYERS]; the list has the whole screen. Bottom: the
- * hint (too few / the maximum) and full-width **Next** (the game step). Avatar
- * colors may repeat within a game (the editor only marks the colors the selected players already
- * use). [error] shows a failed start.
+ * [minPlayers]..[MAX_PLAYERS]. Bottom: the hint (too few / the maximum) and full-width **Next**
+ * (the game step). Avatar colors may repeat within a game (the editor only marks the colors the
+ * selected players already use). [error] shows a failed start.
+ *
+ * Up to [PICKER_SIMPLE_MAX] stored players it is one plain list with "+ New player" at its end.
+ * A longer list ([pickerSections]) gets a fixed top: the picked players as a row of chips in tick
+ * order (tap = untick) and the search field with "+" ([onNewPlayer] with an empty name); below it
+ * the list scrolls on its own: RECENT ([recent], from the history) then OTHER PLAYERS A–Z, or while
+ * searching ([query]) only the matches and "Add “Zoe” as a new player" ([onNewPlayer] with that
+ * name). Ticking a match keeps the query. The hint stays while typing, the button hides.
  *
  * Also the round menu's "Players" step ([GamePlayersRoute]): there with its own [title] /
  * [subtitle], its own [minPlayers], a [nextLabel] "Done" and a [supporting] line
@@ -125,10 +141,13 @@ fun PickPlayersScreen(
     players: List<Player>,
     selected: List<Long>,
     onToggle: (Long) -> Unit,
-    onNewPlayer: () -> Unit,
+    onNewPlayer: (name: String) -> Unit,
     onNext: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    recent: List<Long> = emptyList(),
+    query: String = "",
+    onQueryChange: (String) -> Unit = {},
     error: String? = null,
     starting: Boolean = false,
     title: String = stringResource(R.string.newgame_title),
@@ -145,60 +164,84 @@ fun PickPlayersScreen(
     val full = selectedPlayers.size >= MAX_PLAYERS
     val hint = error ?: pickPlayersHint(selectedPlayers.size, players.isNotEmpty(), minPlayers)?.resolve()
     val canGo = canContinue(selectedPlayers.size, minPlayers) && !starting
+    val sections = rememberPickerSections(players, recent, query)
+    val room = sections.room()
+    fun toggle(id: Long, checked: Boolean) {
+        haptics.performHapticFeedback(if (checked) HapticFeedbackType.ToggleOff else HapticFeedbackType.ToggleOn)
+        onToggle(id)
+    }
     Column(
         modifier = modifier
             .fillMaxSize()
             .background(colors.ground)
+            .imePadding()
             .centeredMaxWidth()
             .padding(horizontal = Scan7Spacing.screenMargin),
     ) {
-        ScreenHeader(
-            title = title,
-            subtitle = subtitle ?: stringResource(R.string.newgame_subtitle, selectedPlayers.size, MAX_PLAYERS),
-            subtitleDescription = subtitleDescription,
-            onBack = onBack,
-            modifier = Modifier.headerInsets(),
-        )
+        if (room.header) {
+            ScreenHeader(
+                title = title,
+                subtitle = subtitle ?: stringResource(R.string.newgame_subtitle, selectedPlayers.size, MAX_PLAYERS),
+                subtitleDescription = subtitleDescription,
+                onBack = onBack,
+                modifier = Modifier.headerInsets(),
+            )
+        } else {
+            HiddenHeaderSpace()
+        }
+        if (sections.searchable) {
+            // Fixed above the list: who is picked (so nobody gets lost in a long list) and the search.
+            val chips = selectedPlayers.isNotEmpty() && room.chips
+            if (chips) {
+                PickedChips(selectedPlayers, onRemove = { toggle(it.id, checked = true) }, modifier = Modifier.padding(top = Scan7Spacing.xxs))
+            }
+            // The chips' touch target already adds 6 dp below them.
+            PickerSearchRow(query, onQueryChange, onNewPlayer = { onNewPlayer("") }, modifier = Modifier.padding(top = if (chips) Scan7Spacing.xxs else Scan7Spacing.m))
+        }
         ContentWithBottomBar(
             bottomBar = {
                 // Floats over the list end (the list scrolls clear of it, at any font scale).
                 if (hint != null) {
                     Text(hint, color = colors.textMuted, style = Scan7Type.text12, modifier = Modifier.padding(bottom = Scan7Spacing.s))
                 }
-                PrimaryButton(text = nextLabel, onClick = onNext, enabled = canGo, modifier = Modifier.fillMaxWidth())
+                if (room.button) PrimaryButton(text = nextLabel, onClick = onNext, enabled = canGo, modifier = Modifier.fillMaxWidth())
             },
         ) { bottomPadding ->
-            Column(
-                verticalArrangement = Arrangement.spacedBy(Scan7Spacing.s),
-                modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .padding(top = Scan7Spacing.l, bottom = Scan7Spacing.l + bottomPadding),
-            ) {
-                if (players.isEmpty()) {
-                    Text(
-                        stringResource(R.string.newgame_no_players),
-                        color = colors.textMuted,
-                        style = Scan7Type.text13,
-                        modifier = Modifier.padding(bottom = Scan7Spacing.s),
-                    )
-                }
-                players.forEach { p ->
-                    val checked = p.id in selected
-                    SetupPlayerRow(
-                        player = p,
-                        active = checked,
-                        enabled = checked || !full,
-                        onClick = {
-                            haptics.performHapticFeedback(if (checked) HapticFeedbackType.ToggleOff else HapticFeedbackType.ToggleOn)
-                            onToggle(p.id)
-                        },
-                        checked = checked,
-                        supporting = supporting(p),
-                        leading = { Checkbox(checked) },
-                    )
-                }
-                AddPlayerRow(onClick = onNewPlayer, text = stringResource(if (players.isEmpty()) R.string.players_add_first else R.string.players_new))
+            PlayerPickerList(
+                sections = sections,
+                query = query,
+                onNewPlayer = onNewPlayer,
+                bottomPadding = bottomPadding,
+                top = {
+                    if (players.isEmpty()) {
+                        Text(
+                            stringResource(R.string.newgame_no_players),
+                            color = colors.textMuted,
+                            style = Scan7Type.text13,
+                            modifier = Modifier.padding(bottom = Scan7Spacing.s),
+                        )
+                    }
+                },
+                bottom = {
+                    if (!sections.searchable) {
+                        AddPlayerRow(
+                            onClick = { onNewPlayer("") },
+                            text = stringResource(if (players.isEmpty()) R.string.players_add_first else R.string.players_new),
+                        )
+                    }
+                },
+            ) { p, compact ->
+                val checked = p.id in selected
+                SetupPlayerRow(
+                    player = p,
+                    active = checked,
+                    enabled = checked || !full,
+                    onClick = { toggle(p.id, checked) },
+                    checked = checked,
+                    supporting = supporting(p),
+                    compact = compact,
+                    leading = { Checkbox(checked) },
+                )
             }
         }
     }
@@ -379,7 +422,10 @@ private fun OptionCheckRow(title: String, checked: Boolean, onChange: (Boolean) 
     }
 }
 
-/** 24 dp checkbox: cyan with a dark check when on, `line` outline when off. Decorative (row has the state). */
+/**
+ * 24 dp checkbox: cyan with a dark check when on, `textMuted` outline when off (≥ 3:1 on the box
+ * and on a recessed row in every palette). Decorative (row has the state).
+ */
 @Composable
 private fun Checkbox(checked: Boolean) {
     val colors = Scan7Theme.colors
@@ -390,7 +436,7 @@ private fun Checkbox(checked: Boolean) {
             .size(24.dp)
             .clip(shape)
             .background(if (checked) colors.accent else colors.ground)
-            .border(1.5.dp, if (checked) colors.accent else colors.line, shape),
+            .border(1.5.dp, if (checked) colors.accent else colors.textMuted, shape),
     ) {
         if (checked) CheckIcon(colors.onAccent)
     }
@@ -607,6 +653,9 @@ fun NewGameRoute(
     var onTie by rememberSaveable { mutableStateOf(initialTie) }
     // Saved as a key, so an open editor survives rotation / process death.
     var editorKey by rememberSaveable { mutableStateOf<Long?>(null) }
+    // The search of step 1, and a new player's name taken from it ("Add “Zoe” as a new player").
+    var query by rememberSaveable { mutableStateOf("") }
+    var newName by rememberSaveable { mutableStateOf("") }
     var confirming by rememberSaveable { mutableStateOf(false) }
     var starting by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -636,6 +685,8 @@ fun NewGameRoute(
         }
     }
 
+    // Waits for the history too, so RECENT doesn't pop in a frame later.
+    val recent = rememberRecentPlayers(repository, players) ?: return
     val list = players ?: return
     val byId = list.associateBy { it.id }
     // Players deleted meanwhile drop out of the selection and the seats.
@@ -695,7 +746,13 @@ fun NewGameRoute(
             players = list,
             selected = liveSelected,
             onToggle = { selected = toggleSelection(liveSelected, it) },
-            onNewPlayer = { editorKey = EditorTarget.New.key },
+            onNewPlayer = { name ->
+                newName = name
+                editorKey = EditorTarget.New.key
+            },
+            recent = recent,
+            query = query,
+            onQueryChange = { query = it },
             // The game comes next: the smallest minimum of the offered games (step 2 checks the chosen one).
             minPlayers = pickMinPlayers(games),
             onNext = {
@@ -779,8 +836,14 @@ fun NewGameRoute(
             players = liveSelected.map { byId.getValue(it) },
             repository = repository,
             dotPlayers = liveSelected.map { byId.getValue(it) },
+            initialName = newName,
             onClose = { editorKey = null },
-            onSaved = { id -> if (t == EditorTarget.New && id !in selected) selected = toggleSelection(liveSelected, id) },
+            onSaved = { id ->
+                if (t == EditorTarget.New) {
+                    if (id !in selected) selected = toggleSelection(liveSelected, id)
+                    query = ""
+                }
+            },
         )
     }
 }

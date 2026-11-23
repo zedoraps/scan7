@@ -172,6 +172,18 @@
     <string name="players_add_first">Add your first player</string>
     <string name="players_empty_body">Name and a color. They\'re saved on this phone for every game.</string>
     <string name="players_new">New player</string>
+    <string name="picker_search">Search players</string>
+    <string name="picker_search_clear">Clear search</string>
+    <string name="picker_recent">Recent</string>
+    <string name="picker_others">Other players</string>
+    <plurals name="picker_found">
+        <item quantity="one">%d player found</item>
+        <item quantity="other">%d players found</item>
+    </plurals>
+    <string name="picker_none_found">No player called “%1$s”</string>
+    <string name="picker_add_named">Add “%1$s” as a new player</string>
+    <string name="picker_chip">%1$s, playing</string>
+    <string name="picker_chip_remove">remove</string>
     <string name="editor_new_title">New player</string>
     <string name="editor_edit_title">Edit player</string>
     <string name="editor_name">Name</string>

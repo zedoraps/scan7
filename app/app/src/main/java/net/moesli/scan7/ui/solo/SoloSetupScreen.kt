@@ -1,14 +1,18 @@
 package net.moesli.scan7.ui.solo
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -52,9 +56,16 @@ import net.moesli.scan7.ui.newgame.BrutalModeOptions
 import net.moesli.scan7.ui.newgame.TargetStepper
 import net.moesli.scan7.ui.players.AddPlayerRow
 import net.moesli.scan7.ui.players.EditorTarget
+import net.moesli.scan7.ui.players.HiddenHeaderSpace
+import net.moesli.scan7.ui.players.PickerRoom
+import net.moesli.scan7.ui.players.PickerSearchRow
 import net.moesli.scan7.ui.players.PlayerEditorHost
+import net.moesli.scan7.ui.players.PlayerPickerList
 import net.moesli.scan7.ui.players.SampleStoredPlayers
 import net.moesli.scan7.ui.players.SetupPlayerRow
+import net.moesli.scan7.ui.players.room
+import net.moesli.scan7.ui.players.rememberPickerSections
+import net.moesli.scan7.ui.players.rememberRecentPlayers
 import net.moesli.scan7.ui.text.resolve
 import net.moesli.scan7.ui.text.title
 import net.moesli.scan7.ui.theme.Scan7Spacing
@@ -80,7 +91,7 @@ fun SoloSetupScreen(
     best: Int?,
     onSelect: (Long) -> Unit,
     onChangePlayer: () -> Unit,
-    onNewPlayer: () -> Unit,
+    onNewPlayer: (name: String) -> Unit,
     onKind: (GameKind) -> Unit,
     onBrutal: (BrutalOptions) -> Unit,
     onTarget: (Int) -> Unit,
@@ -89,31 +100,57 @@ fun SoloSetupScreen(
     modifier: Modifier = Modifier,
     starting: Boolean = false,
     error: String? = null,
+    recent: List<Long> = emptyList(),
+    query: String = "",
+    onQueryChange: (String) -> Unit = {},
 ) {
     val colors = Scan7Theme.colors
     val chosen = players.firstOrNull { it.id == selected }
     val hint = error ?: soloStartHint(chosen?.id, players.isNotEmpty())?.resolve()
+    val listing = chosen == null || picking
+    val sections = rememberPickerSections(players, recent, query)
+    // A long list gets the screen while picking (search fixed on top, the list scrolls on its own);
+    // the game and target come back once someone is picked.
+    val longList = listing && sections.searchable
+    val room = if (longList) sections.room() else PickerRoom.FULL
     Column(
         modifier = modifier
             .fillMaxSize()
             .background(colors.ground)
+            .imePadding()
             .centeredMaxWidth()
             .padding(horizontal = Scan7Spacing.screenMargin),
     ) {
-        ScreenHeader(title = stringResource(R.string.solo_title), onBack = onBack, modifier = Modifier.headerInsets())
+        if (room.header) {
+            ScreenHeader(title = stringResource(R.string.solo_title), onBack = onBack, modifier = Modifier.headerInsets())
+        } else {
+            HiddenHeaderSpace()
+        }
+        if (longList) {
+            if (room.header) SectionLabel(stringResource(R.string.solo_player), Modifier.padding(top = Scan7Spacing.l))
+            PickerSearchRow(query, onQueryChange, onNewPlayer = { onNewPlayer("") }, modifier = Modifier.padding(top = Scan7Spacing.s))
+        }
         ContentWithBottomBar(
             bottomBar = {
                 if (hint != null) {
                     Text(hint, color = colors.textMuted, style = Scan7Type.text12, modifier = Modifier.padding(bottom = Scan7Spacing.s))
                 }
-                PrimaryButton(
-                    text = stringResource(R.string.seats_start),
-                    onClick = onStart,
-                    enabled = chosen != null && !starting,
-                    modifier = Modifier.fillMaxWidth(),
-                )
+                if (room.button) {
+                    PrimaryButton(
+                        text = stringResource(R.string.seats_start),
+                        onClick = onStart,
+                        enabled = chosen != null && !starting,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
             },
         ) { bottomPadding ->
+            if (longList) {
+                PlayerPickerList(sections = sections, query = query, onNewPlayer = onNewPlayer, bottomPadding = bottomPadding) { p, compact ->
+                    SoloPlayerRow(p, isChosen = p.id == chosen?.id, onSelect = onSelect, compact = compact)
+                }
+                return@ContentWithBottomBar
+            }
             Column(
                 verticalArrangement = Arrangement.spacedBy(Scan7Spacing.xl),
                 modifier = Modifier
@@ -136,18 +173,9 @@ fun SoloSetupScreen(
                             Text(stringResource(R.string.solo_change), color = colors.accent, style = Scan7Type.text13)
                         }
                     } else {
-                        players.forEach { p ->
-                            val isChosen = p.id == chosen?.id
-                            SetupPlayerRow(
-                                player = p,
-                                active = isChosen,
-                                onClick = { onSelect(p.id) },
-                                role = Role.RadioButton,
-                                modifier = Modifier.semantics { this.selected = isChosen },
-                            )
-                        }
+                        players.forEach { p -> SoloPlayerRow(p, isChosen = p.id == chosen?.id, onSelect = onSelect) }
                         AddPlayerRow(
-                            onClick = onNewPlayer,
+                            onClick = { onNewPlayer("") },
                             text = stringResource(if (players.isEmpty()) R.string.players_add_first else R.string.players_new),
                         )
                     }
@@ -163,6 +191,28 @@ fun SoloSetupScreen(
             }
         }
     }
+}
+
+/** A player to pick for the solo game (a radio row: the chosen one is on and pops). */
+@Composable
+private fun SoloPlayerRow(player: Player, isChosen: Boolean, onSelect: (Long) -> Unit, compact: Boolean = false) {
+    val colors = Scan7Theme.colors
+    SetupPlayerRow(
+        player = player,
+        active = isChosen,
+        onClick = { onSelect(player.id) },
+        role = Role.RadioButton,
+        compact = compact,
+        modifier = Modifier.semantics { this.selected = isChosen },
+        leading = {
+            // Decorative: the row is the control.
+            RadioButton(
+                selected = isChosen,
+                onClick = null,
+                colors = RadioButtonDefaults.colors(selectedColor = colors.accent, unselectedColor = colors.textMuted),
+            )
+        },
+    )
 }
 
 /**
@@ -196,6 +246,8 @@ fun SoloSetupRoute(
     var chosenTarget by rememberSaveable { mutableStateOf(initialTarget) }
     var chosenBrutal by rememberSaveable(stateSaver = NullableBrutalSaver) { mutableStateOf(initialBrutal) }
     var picking by rememberSaveable { mutableStateOf(false) }
+    var query by rememberSaveable { mutableStateOf("") }
+    var newName by rememberSaveable { mutableStateOf("") }
     // Saved as a key, so an open editor survives rotation / process death.
     var editorKey by rememberSaveable { mutableStateOf<Long?>(null) }
     var confirming by rememberSaveable { mutableStateOf(false) }
@@ -203,6 +255,7 @@ fun SoloSetupRoute(
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
 
+    val recent = rememberRecentPlayers(repository, players) ?: return Loading(modifier)
     val list = players ?: return Loading(modifier)
     val past = pastGames?.filter { !it.isJoined }?.map { it.state } ?: return Loading(modifier)
     val games = soloGames(Brand.games).ifEmpty { return Loading(modifier) }
@@ -227,6 +280,13 @@ fun SoloSetupRoute(
             starting = false
         }
     }
+    // Back while changing the player closes the list again (keeps the one chosen before).
+    val closesList = picking && playerId != null
+    fun closeList() {
+        picking = false
+        query = ""
+    }
+    BackHandler(enabled = closesList) { closeList() }
     if (confirming && startConfirm != null) {
         Scan7ConfirmDialog(
             startConfirm,
@@ -250,9 +310,16 @@ fun SoloSetupRoute(
         onSelect = {
             chosenPlayer = it
             picking = false
+            query = ""
         },
         onChangePlayer = { picking = true },
-        onNewPlayer = { editorKey = EditorTarget.New.key },
+        onNewPlayer = { name ->
+            newName = name
+            editorKey = EditorTarget.New.key
+        },
+        recent = recent,
+        query = query,
+        onQueryChange = { query = it },
         // Each game starts on its own default target and Brutal mode.
         onKind = {
             if (it != kind) {
@@ -264,7 +331,7 @@ fun SoloSetupRoute(
         onBrutal = { chosenBrutal = it },
         onTarget = { chosenTarget = it },
         onStart = { if (!starting) if (startConfirm == null) start() else confirming = true },
-        onBack = onBack,
+        onBack = { if (closesList) closeList() else onBack() },
         modifier = modifier,
         starting = starting,
         error = error,
@@ -274,11 +341,13 @@ fun SoloSetupRoute(
             target = t,
             players = listOfNotNull(list.firstOrNull { it.id == playerId }),
             repository = repository,
+            initialName = newName,
             onClose = { editorKey = null },
             onSaved = { id ->
                 if (t == EditorTarget.New) {
                     chosenPlayer = id
                     picking = false
+                    query = ""
                 }
             },
         )

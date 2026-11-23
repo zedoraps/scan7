@@ -3,6 +3,7 @@ package net.moesli.scan7.debug
 import android.content.Context
 import android.content.Intent
 import java.io.File
+import kotlin.random.Random
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
@@ -59,6 +60,13 @@ enum class SeedScenario(val players: Int) {
 
     /** 3 players, "On a tie: One more round": Philip and Anna both have 210 after round 5, so round 6 is one more round. */
     TIE(3),
+
+    /**
+     * A long player list for the pickers: 40 stored players (accents, look-alike names), four past
+     * games of the last weeks (so RECENT has content; the last one's 4 players are New game's
+     * preselection) and a running 4-player game (round menu → Players).
+     */
+    MANY(4),
 }
 
 enum class DebugOpen {
@@ -67,6 +75,9 @@ enum class DebugOpen {
 
     /** Home → Solo challenge setup (with `solo_over`: Philip's best, "Your best: 7 rounds"). */
     SOLO_SETUP,
+
+    /** Round menu → Players (the mid-game lineup picker) over the running game. */
+    GAME_PLAYERS,
 }
 
 class DebugSeedLaunch(val scenario: SeedScenario, val open: DebugOpen) {
@@ -91,6 +102,13 @@ private val Names = listOf(
     "Philip", "Anna", "Maximilian-Alexander", "Mia", "Ben", "Lena", "Jonas", "Sophie", "Elias", "Zoë",
 )
 
+/** [SeedScenario.MANY]: 30 more names after [Names] (40 in all), with accents and look-alikes ("Anna" / "Ana" / "Hanna", "Zoë" / "Zoé"). */
+private val ManyNames = listOf(
+    "Ana", "Hanna", "Hannah", "Jana", "Johanna", "Anaïs", "Ann-Kathrin", "Jürgen", "Björn", "Søren",
+    "Émile", "Emil", "Renée", "Zoé", "Çağla", "Lukas", "Lucas", "Luca", "Max", "Noah",
+    "Noa", "Ole", "Paula", "Paul", "Rosa", "Sara", "Sarah", "Timo", "Vera", "Yasmin",
+)
+
 /** Anna's stored row in the running round: a duplicate 7 (bust) with 7 numbers, for `manual`. */
 private val DuplicateRow = listOf(Card.N3, Card.N7, Card.N12, Card.N7, Card.N6, Card.N1, Card.N9, Card.TIMES_2, Card.FREEZE)
 
@@ -101,6 +119,7 @@ suspend fun seedAndOpen(context: Context, launch: DebugSeedLaunch): List<Route> 
     repo.setSaveScansForTraining(false)
     val ids = Names.mapIndexed { i, name -> repo.addPlayer(name, AvatarCatalog.examples[i].second) }
     if (launch.scenario == SeedScenario.HISTORY) seedHistory(context, ids)
+    if (launch.scenario == SeedScenario.MANY) seedMany(context, repo, ids)
     val seated = ids.take(launch.scenario.players)
     val over = launch.scenario == SeedScenario.GAMEOVER
     val gameId = when {
@@ -133,6 +152,7 @@ suspend fun seedAndOpen(context: Context, launch: DebugSeedLaunch): List<Route> 
         DebugOpen.SCOREBOARD -> listOf(Route.Home, Route.Round(gameId), Route.Scoreboard(gameId))
         DebugOpen.GAMEOVER -> listOf(Route.Home, Route.GameOver(gameId))
         DebugOpen.ROUND_MENU -> listOf(Route.Home, Route.Round(gameId), Route.RoundMenu(gameId))
+        DebugOpen.GAME_PLAYERS -> listOf(Route.Home, Route.Round(gameId), Route.GamePlayers(gameId))
         DebugOpen.ROUND_JOINED, DebugOpen.ROUND_JOINED_MENU -> {
             // The same game as a guest's joined copy ("Joined · Philip"), opened in the table view.
             val state = checkNotNull(repo.observeGame(gameId).first()).state
@@ -237,6 +257,37 @@ private suspend fun seedTie(repo: GameRepository, seated: List<Long>): Long {
     }
     repo.scorePoints(gameId, seated.last(), 25)
     return gameId
+}
+
+/**
+ * [SeedScenario.MANY]: the 30 [ManyNames] (avatars from a fixed seed) and four finished games of
+ * the last weeks with a fake clock: 20, 6 and 3 days ago and yesterday (4 players: New game's preselection).
+ */
+private suspend fun seedMany(context: Context, repo: GameRepository, ids: List<Long>) {
+    val random = Random(7)
+    val more = ManyNames.map { name ->
+        repo.addPlayer(name, AvatarCatalog.random(AvatarCatalog.colors[random.nextInt(AvatarCatalog.colors.size)].id, random))
+    }
+    val all = ids + more
+    val now = System.currentTimeMillis()
+    var t = 0L
+    val past = GameRepository(AppGraph.database(context), clock = { t })
+    val games = listOf(
+        20 to listOf(all[12], all[15], all[25], all[30], all[33]),
+        6 to listOf(all[1], all[10], all[11], all[13], all[16], all[20]),
+        3 to listOf(all[3], all[17], all[22]),
+        1 to listOf(all[1], all[4], all[10], all[18]),
+    )
+    for ((days, players) in games) {
+        t = now - days * 86_400_000L
+        val gameId = if (SeedSkyjo) past.startGame(players, target = SKYJO_TARGET, kind = GameKind.SKYJO) else past.startGame(players)
+        repeat(4) {
+            t += 9 * 60_000L
+            players.forEachIndexed { i, id -> past.scorePoints(gameId, id, if (SeedSkyjo) 8 + 4 * i else 60 - i * 5) }
+            past.closeRoundAndStartNext(gameId)
+        }
+        if (!past.observeGame(gameId).first()!!.state.isOver) past.endGame(gameId)
+    }
 }
 
 /** A full grid (12 cards, sum 9) and one with a column cleared (9 cards, sum 21). */

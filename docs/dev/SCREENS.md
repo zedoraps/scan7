@@ -63,6 +63,7 @@ States: no unfinished game (history only, or the intro when there is no game at 
 ## 2 Players
 Manages the stored players.
 - List rows show the avatar (color/emoji) and name. A tap opens 2a. Swipe or the menu deletes a player after a confirmation.
+- More than 8 players: search on top, A–Z below (APP_FLOW.md § Players).
 - **Add player** button.
 
 States: empty list ("Add your first player").
@@ -78,7 +79,8 @@ Note: player colors must stay distinguishable from accent cyan and bust magenta.
 ## 3 New game, pick players
 - Header "New game", subtitle "1/3 · Who's playing? · 3 of 10".
 - All stored players with checkboxes (avatar and name), using the whole screen.
-- **+ New player** inline. It opens 2a, and the new player is selected automatically.
+- More than 8 players: the ticked ones as a row of chips (tap = untick), search with **+** next to it (both fixed), then RECENT and OTHER PLAYERS A–Z in compact rows; a search also offers "Add “Zoe” as a new player".
+- **+ New player** inline (a short list). It opens 2a, and the new player is selected automatically.
 - The hint (pick at least 2 / maximum) above **Next** (primary, full width), enabled with 2–10 players (every game; solo is Home → Solo challenge).
 
 ### 3a Game
@@ -95,7 +97,7 @@ Note: player colors must stay distinguishable from accent cyan and bust magenta.
 ### 3c Solo setup (Home → Solo challenge)
 - Header ← "Solo challenge" (DE "Solo spielen").
 - "How many rounds do you need to reach 200?" and, if any, "Your best: 7 rounds" (muted).
-- **Player**: the chosen player row with "Change"; while changing (or with nobody to default to) every stored player + **New player** (2a).
+- **Player**: the chosen player row with "Change"; while changing (or with nobody to default to) every stored player + **New player** (2a); more than 8 players: a full-height radio list with search, RECENT and OTHER PLAYERS.
 - **Game** Flip 7 | With a Vengeance, **Brutal mode** (With a Vengeance), **Target** (default 200). No seats, no On a tie.
 - **Start game** (primary, full width) → 4 with one player; disabled with "Pick who plays." while nobody is chosen.
 

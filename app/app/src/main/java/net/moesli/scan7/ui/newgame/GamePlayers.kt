@@ -34,6 +34,7 @@ import net.moesli.scan7.ui.components.PlayerStatus
 import net.moesli.scan7.ui.components.Scan7ConfirmDialog
 import net.moesli.scan7.ui.players.EditorTarget
 import net.moesli.scan7.ui.players.PlayerEditorHost
+import net.moesli.scan7.ui.players.rememberRecentPlayers
 import net.moesli.scan7.ui.round.toRoundView
 import net.moesli.scan7.ui.round.toViewMode
 import net.moesli.scan7.ui.theme.Scan7Theme
@@ -97,6 +98,8 @@ fun GamePlayersRoute(
     var selected by rememberSaveable(stateSaver = NullableLongListSaver) { mutableStateOf<List<Long>?>(null) }
     var draft by rememberSaveable(stateSaver = GameDraftSaver) { mutableStateOf<SeatingDraft?>(null) }
     var editorKey by rememberSaveable { mutableStateOf<Long?>(null) }
+    var query by rememberSaveable { mutableStateOf("") }
+    var newName by rememberSaveable { mutableStateOf("") }
     var confirmRemove by rememberSaveable { mutableStateOf<Long?>(null) }
     var saving by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -104,11 +107,12 @@ fun GamePlayersRoute(
 
     val snap: GameSnapshot? = game
     val list = stored
+    val recent = rememberRecentPlayers(repository, list)
     LaunchedEffect(snap != null) {
         if (snap != null && selected == null) selected = snap.state.playerIds
     }
     val picked = selected
-    if (snap == null || list == null || picked == null) {
+    if (snap == null || list == null || picked == null || recent == null) {
         Box(modifier.fillMaxSize().background(Scan7Theme.colors.ground))
         return
     }
@@ -145,7 +149,13 @@ fun GamePlayersRoute(
             onToggle = { id ->
                 if (id in liveSelected && id in state.playerIds) confirmRemove = id else selected = toggleSelection(liveSelected, id)
             },
-            onNewPlayer = { editorKey = EditorTarget.New.key },
+            onNewPlayer = { name ->
+                newName = name
+                editorKey = EditorTarget.New.key
+            },
+            recent = recent,
+            query = query,
+            onQueryChange = { query = it },
             minPlayers = gamePlayersMin(state),
             onNext = {
                 val lineup = pickedLineup(state, liveSelected)
@@ -223,8 +233,14 @@ fun GamePlayersRoute(
             players = selectedPlayers,
             repository = repository,
             dotPlayers = selectedPlayers,
+            initialName = newName,
             onClose = { editorKey = null },
-            onSaved = { id -> if (t == EditorTarget.New && id !in liveSelected) selected = toggleSelection(liveSelected, id) },
+            onSaved = { id ->
+                if (t == EditorTarget.New) {
+                    if (id !in liveSelected) selected = toggleSelection(liveSelected, id)
+                    query = ""
+                }
+            },
         )
     }
 }

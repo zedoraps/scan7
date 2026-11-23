@@ -50,6 +50,16 @@ class PaletteContrastTest {
         }
     }
 
+    /** Player rows that aren't picked (SetupPlayerRow): readable, with a visible empty checkbox / radio. */
+    @Test
+    fun recessedPlayerRowsAreReadable() {
+        for ((name, c) in variants()) {
+            assertAtLeast(4.5, c.text, c.surfaceDone, "$name text/surfaceDone")
+            assertAtLeast(3.0, c.textMuted, c.surfaceDone, "$name empty checkbox/row")
+            assertAtLeast(3.0, c.textMuted, c.ground, "$name empty checkbox/box")
+        }
+    }
+
     @Test
     fun buttonsAndTagsAreReadable() {
         for ((name, c) in variants()) {

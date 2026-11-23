@@ -161,6 +161,18 @@
     <string name="players_add_first">Leg deinen ersten Spieler an</string>
     <string name="players_empty_body">Name und Farbe. Sie bleiben für jedes Spiel auf diesem Handy gespeichert.</string>
     <string name="players_new">Neuer Spieler</string>
+    <string name="picker_search">Spieler suchen</string>
+    <string name="picker_search_clear">Suche löschen</string>
+    <string name="picker_recent">Zuletzt dabei</string>
+    <string name="picker_others">Weitere Spieler</string>
+    <plurals name="picker_found">
+        <item quantity="one">%d Spieler gefunden</item>
+        <item quantity="other">%d Spieler gefunden</item>
+    </plurals>
+    <string name="picker_none_found">Kein Spieler namens „%1$s“</string>
+    <string name="picker_add_named">„%1$s“ als neuen Spieler anlegen</string>
+    <string name="picker_chip">%1$s, spielt mit</string>
+    <string name="picker_chip_remove">entfernen</string>
     <string name="editor_new_title">Neuer Spieler</string>
     <string name="editor_edit_title">Spieler bearbeiten</string>
     <string name="editor_name">Name</string>

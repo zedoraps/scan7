@@ -65,6 +65,7 @@ fun PlayerEditorSheet(
     error: String? = null,
     busy: Boolean = false,
     state: AvatarEditorState = rememberAvatarEditorState(),
+    initialName: String = "",
 ) {
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
     val editing = (target as? EditorTarget.Edit)?.player
@@ -73,7 +74,7 @@ fun PlayerEditorSheet(
     val taken = remember(players, dotPlayers, editing) { (players + dotPlayers).filter { it.id != editing?.id }.map { it.avatar.color } }
     AvatarEditorDialog(
         title = stringResource(if (editing == null) R.string.editor_new_title else R.string.editor_edit_title),
-        initialName = editing?.name.orEmpty(),
+        initialName = editing?.name ?: initialName,
         initialAvatar = initialAvatar,
         onSave = onSave,
         onDismiss = onDismiss,
@@ -102,6 +103,7 @@ fun PlayerEditorSheet(
  * repository archives players that played) and reports errors. A new player gets a
  * color none of [players] uses; [dotPlayers] (the current game or the game being set up) mark their
  * colors with a dot. [onSaved] gets the id of the saved player; [onClose] closes the editor.
+ * [initialName]: a new player's name to start with (a picker's search that found nobody).
  */
 @Composable
 fun PlayerEditorHost(
@@ -111,6 +113,7 @@ fun PlayerEditorHost(
     onClose: () -> Unit,
     onSaved: (Long) -> Unit = {},
     dotPlayers: List<Player> = emptyList(),
+    initialName: String = "",
 ) {
     val scope = rememberCoroutineScope()
     // Save / Delete close the editor with its fade-out once the repository call succeeded.
@@ -127,6 +130,7 @@ fun PlayerEditorHost(
         error = error,
         busy = busy,
         state = state,
+        initialName = initialName,
         onDismiss = onClose,
         onSave = { name, avatar ->
             busy = true

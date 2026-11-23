@@ -65,6 +65,8 @@ private object Vectors {
     val chevronRight by lazy { vector("ChevronRight", "M9 5l7 7-7 7", 2.2f, autoMirror = true) }
     val plus by lazy { vector("Plus", "M12 5v14M5 12h14", 2.4f) }
     val minus by lazy { vector("Minus", "M5 12h14", 2.4f) }
+    val close by lazy { vector("Close", "M6.5 6.5l11 11M17.5 6.5l-11 11", 2.2f) }
+    val search by lazy { vector("Search", circle(10.5f, 10.5f, 6f) + "M15 15l5 5", 2.2f) }
     val check by lazy { vector("Check", "M5 12.5l4.5 4.5L19 7.5", 3f) }
     val pencil by lazy { vector("Pencil", "M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4", 2f) }
     val dragHandle by lazy {
@@ -206,6 +208,14 @@ fun PlusIcon(color: Color, modifier: Modifier = Modifier, size: Dp = 20.dp) = Ve
 
 @Composable
 fun MinusIcon(color: Color, modifier: Modifier = Modifier, size: Dp = 20.dp) = VectorIcon(Vectors.minus, color, size, modifier)
+
+/** ✕: remove a picked player, clear a search field. */
+@Composable
+fun CloseIcon(color: Color, modifier: Modifier = Modifier, size: Dp = 16.dp) = VectorIcon(Vectors.close, color, size, modifier)
+
+/** Magnifier at the start of a search field. */
+@Composable
+fun SearchIcon(color: Color, modifier: Modifier = Modifier, size: Dp = 18.dp) = VectorIcon(Vectors.search, color, size, modifier)
 
 @Composable
 fun CheckIcon(color: Color, modifier: Modifier = Modifier, size: Dp = 16.dp) = VectorIcon(Vectors.check, color, size, modifier)

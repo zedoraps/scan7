@@ -84,7 +84,7 @@ private fun StartOwnGameContent(players: List<Player>, skipped: Set<Long>, takeO
                         Checkbox(
                             checked = checked,
                             onCheckedChange = null,
-                            colors = CheckboxDefaults.colors(checkedColor = colors.accent, checkmarkColor = colors.onAccent, uncheckedColor = colors.line),
+                            colors = CheckboxDefaults.colors(checkedColor = colors.accent, checkmarkColor = colors.onAccent, uncheckedColor = colors.textMuted),
                         )
                     },
                 )
