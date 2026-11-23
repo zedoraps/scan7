@@ -72,6 +72,8 @@ import net.moesli.scan7.ui.components.headerInsets
 import net.moesli.scan7.ui.components.openCardShadow
 import net.moesli.scan7.ui.components.scan7Clickable
 import net.moesli.scan7.ui.players.playerUis
+import net.moesli.scan7.ui.stats.GameHighlightsSection
+import net.moesli.scan7.ui.stats.GameHighlightsUi
 import net.moesli.scan7.ui.theme.Scan7Radii
 import net.moesli.scan7.ui.theme.Scan7Spacing
 import net.moesli.scan7.ui.theme.Scan7Theme
@@ -154,6 +156,10 @@ fun GameOverScreen(
     hostNext: HostNextUi? = null,
     /** A joined game: waiting for the host's next game, or the host is gone ([GuestNextUi]). */
     guestNext: GuestNextUi? = null,
+    /** Race chart and highlights below the standings; `null` while they load. */
+    highlights: GameHighlightsUi? = null,
+    /** "Rewind this game" (the story); `null` hides it. */
+    onRewind: (() -> Unit)? = null,
 ) {
     val colors = Scan7Theme.colors
     Column(
@@ -218,6 +224,15 @@ fun GameOverScreen(
                     SectionLabel(stringResource(R.string.gameover_standings), Modifier.padding(bottom = Scan7Spacing.xxs))
                     state.standings.forEach { StandingRow(it) }
                 }
+                if (onRewind != null && state.rounds > 0) {
+                    SecondaryButton(
+                        stringResource(R.string.gameover_rewind),
+                        onRewind,
+                        Modifier.fillMaxWidth(),
+                        height = Scan7Spacing.minTouch + Scan7Spacing.s,
+                    )
+                }
+                highlights?.let { GameHighlightsSection(it) }
             }
         }
     }

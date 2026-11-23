@@ -126,6 +126,12 @@ import net.moesli.scan7.ui.components.PlayerUi
 import net.moesli.scan7.ui.components.PrimaryButton
 import net.moesli.scan7.ui.components.SecondaryButton
 import net.moesli.scan7.ui.components.SectionLabel
+import net.moesli.scan7.ui.stats.StatsData
+import net.moesli.scan7.ui.stats.StatsTeaserCard
+import net.moesli.scan7.ui.stats.StatsTeaserUi
+import net.moesli.scan7.ui.stats.statsTeaser
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.flowOn
 import net.moesli.scan7.ui.components.headerInsets
 import net.moesli.scan7.ui.components.openCardShadow
 import net.moesli.scan7.ui.components.centeredMaxWidth
@@ -165,6 +171,8 @@ data class HomeUiState(
     val playerCount: Int,
     val past: List<PastGameUi> = emptyList(),
     val now: Long = 0,
+    /** The stats card between the Resume card and the past games, `null` before the first closed round. */
+    val stats: StatsTeaserUi? = null,
 )
 
 /** Resume card data for the repository's active game. */
@@ -219,6 +227,8 @@ fun HomeScreen(
     onProfile: (() -> Unit)? = null,
     /** A joined game's long-press "Save players to my list". */
     onSavePlayers: (gameId: Long) -> Unit = {},
+    /** The stats card: opens Stats. */
+    onStats: () -> Unit = {},
 ) {
     val colors = Scan7Theme.colors
     val dates = rememberHomeDateFormat()
@@ -271,12 +281,15 @@ fun HomeScreen(
                     }
                     state.past.isEmpty() -> item(key = "intro") { Intro(hasPlayers = state.playerCount > 0) }
                 }
+                state.stats?.let { stats ->
+                    item(key = "stats") { StatsTeaserCard(stats, state.now, dates, onStats, Modifier.animateItem(), quiet = resume != null) }
+                }
                 if (state.past.isNotEmpty()) {
                     item(key = "past-label") {
                         SectionLabel(
                             stringResource(R.string.home_past_games),
                             Modifier
-                                .padding(top = if (resume != null) Scan7Spacing.l else 0.dp, bottom = Scan7Spacing.xxs)
+                                .padding(top = if (resume != null || state.stats != null) Scan7Spacing.l else 0.dp, bottom = Scan7Spacing.xxs)
                                 .semantics { heading() },
                         )
                     }
@@ -782,14 +795,15 @@ fun HomeRoute(
     repository: GameRepository = AppGraph.repository(LocalContext.current),
     onJoin: (() -> Unit)? = null,
     onSolo: (() -> Unit)? = null,
+    onStats: () -> Unit = {},
 ) {
     val context = LocalContext.current
     // One loaded state for all three, `null` until the DB answered: an empty initial list would
     // show the "no players" Home for a frame before the Resume card on a cold start.
     val dataFlow = remember(repository) {
         combine(repository.resumeGame, repository.players, repository.pastGames) { active, players, past ->
-            HomeData(active, players, past.map { it.toPastGameUi() })
-        }
+            HomeData(active, players, past.map { it.toPastGameUi() }, statsTeaser(StatsData.of(past)))
+        }.flowOn(Dispatchers.Default)
     }
     val data by dataFlow.collectAsStateWithLifecycle(initialValue = null)
     val scope = rememberCoroutineScope()
@@ -807,7 +821,7 @@ fun HomeRoute(
         Box(modifier.fillMaxSize().background(Scan7Theme.colors.ground))
         return
     }
-    val (active, players, past) = loaded
+    val (active, players, past, stats) = loaded
     HomeScreen(
         state = HomeUiState(
             resume = active?.toResumeUi(),
@@ -819,6 +833,7 @@ fun HomeRoute(
             },
             // Relative dates ("Today") only need to be right when Home is (re)composed.
             now = System.currentTimeMillis(),
+            stats = stats,
         ),
         onResume = onResume,
         onNewGame = onNewGame,
@@ -829,6 +844,7 @@ fun HomeRoute(
         onAbout = onAbout,
         onJoin = onJoin,
         onSolo = onSolo,
+        onStats = onStats,
         onSamePlayers = onSamePlayers,
         onProfile = if (onJoin != null) ({ editProfile = true }) else null,
         onSavePlayers = { savePlayersOf = it },
@@ -858,7 +874,7 @@ object HomeLoading {
 }
 
 /** What Home shows from the DB, loaded together (HomeRoute). */
-private data class HomeData(val active: GameSnapshot?, val players: List<Player>, val past: List<PastGameUi>)
+private data class HomeData(val active: GameSnapshot?, val players: List<Player>, val past: List<PastGameUi>, val stats: StatsTeaserUi?)
 
 internal val SampleResume = ResumeGameUi(
     gameId = 1,

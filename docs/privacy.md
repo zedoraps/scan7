@@ -5,7 +5,7 @@ permalink: /privacy.html
 
 # Scan7 privacy policy
 
-*Last updated: 19 October 2026* · [Deutsch](#scan7-datenschutzerklärung)
+*Last updated: 23 November 2026* · [Deutsch](#scan7-datenschutzerklärung)
 
 Scan7 is an unofficial score keeper for the card game Flip 7. It is free, open-source software
 (GNU AGPL v3.0) made by a private person. Scan7 is not affiliated with The Op Games.
@@ -45,6 +45,10 @@ With *Share this game* one phone (the host) shows a QR code; other phones at the
 - Google Play services, which provides the connection, is part of your phone's system and may send
   its own usage diagnostics to Google according to your device settings. Scan7 adds nothing to it.
 
+## Sharing a Rewind card
+If you tap *Share* on a Rewind card, Android hands that picture (with the players' names and avatars
+on it) to the app you pick. Scan7 itself sends nothing.
+
 ## Backup
 If you have turned on Android backup on your phone, Android may include Scan7's games, players
 and settings in your device backup (for example to your Google account) and restore them on a new
@@ -73,7 +77,7 @@ If you have questions, open an issue in the Scan7 source repository (linked in t
 
 # Scan7 Datenschutzerklärung
 
-*Stand: 19. Oktober 2026* · [English](#scan7-privacy-policy)
+*Stand: 23. November 2026* · [English](#scan7-privacy-policy)
 
 Scan7 ist ein inoffizieller Punktezähler für das Kartenspiel Flip 7. Die App ist kostenlose,
 quelloffene Software (GNU AGPL v3.0) einer Privatperson. Scan7 hat keine Verbindung zu
@@ -117,6 +121,10 @@ mit *Einem Spiel beitreten*. Scan7 tut das nur, wenn du auf einen dieser Knöpfe
 - Die Google-Play-Dienste, die die Verbindung herstellen, gehören zum System deines Handys und
   können nach deinen Geräteeinstellungen eigene Nutzungsdiagnosen an Google senden. Scan7 fügt dem
   nichts hinzu.
+
+## Eine Rückblick-Karte teilen
+Wenn du auf einer Rückblick-Karte auf *Teilen* tippst, gibt Android dieses Bild (mit den Namen und
+Avataren der Spieler darauf) an die App weiter, die du auswählst. Scan7 selbst sendet nichts.
 
 ## Sicherung
 Wenn du die Android-Sicherung auf deinem Handy eingeschaltet hast, kann Android die Spiele,

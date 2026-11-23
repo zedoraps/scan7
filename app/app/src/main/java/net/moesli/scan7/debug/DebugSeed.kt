@@ -3,6 +3,8 @@ package net.moesli.scan7.debug
 import android.content.Context
 import android.content.Intent
 import java.io.File
+import java.time.LocalDate
+import java.time.ZoneId
 import kotlin.random.Random
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -19,6 +21,7 @@ import net.moesli.scan7.game.ConfirmedCard
 import net.moesli.scan7.game.TieRule
 import net.moesli.scan7.game.ViewMode
 import net.moesli.scan7.scoring.Card
+import net.moesli.scan7.stats.StatsPeriod
 import net.moesli.scan7.ui.nav.Route
 import net.moesli.scan7.ui.newgame.NewGameStep
 import net.moesli.scan7.ui.nav.ScanStart
@@ -67,11 +70,21 @@ enum class SeedScenario(val players: Int) {
      * preselection) and a running 4-player game (round menu → Players).
      */
     MANY(4),
+
+    /** 20 invented past games on five game nights (Flip 7 + With a Vengeance; Scanjo: Skyjo), 8 players: Stats, Rewind, highlights. */
+    STATS(8),
+
+    /** [STATS]' players in one finished game of 8 / 10 players (the race chart's worst case). */
+    RACE8(8),
+    RACE10(10),
 }
 
 enum class DebugOpen {
     HOME, PLAYERS, NEWGAME, NEWGAME_OPTIONS, SEATING, ROUND_TABLE, ROUND_LIST, SHEET_OPEN, SHEET_DONE, ADJUST_DIALOG,
     MANUAL, REVIEW, CAMERA, SCOREBOARD, GAMEOVER, ROUND_JOINED, ROUND_MENU, ROUND_JOINED_MENU,
+
+    /** Stats, the first player's page, the Rewind of the last game / the last game night / all games (with `stats`). */
+    STATS, PLAYER_STATS, STORY, STORY_NIGHT, STORY_ALL,
 
     /** Home → Solo challenge setup (with `solo_over`: Philip's best, "Your best: 7 rounds"). */
     SOLO_SETUP,
@@ -125,6 +138,11 @@ suspend fun seedAndOpen(context: Context, launch: DebugSeedLaunch): List<Route> 
     val gameId = when {
         launch.scenario == SeedScenario.SOLO || launch.scenario == SeedScenario.SOLO_OVER ->
             seedSolo(context, repo, seated.single(), over = launch.scenario == SeedScenario.SOLO_OVER)
+        launch.scenario == SeedScenario.STATS -> seedStats(context, seated)
+        launch.scenario == SeedScenario.RACE8 || launch.scenario == SeedScenario.RACE10 -> {
+            val clock = SeedClock(StatsNights.last())
+            playRandomGame(GameRepository(AppGraph.database(context), clock = { clock.now }), clock, seated, seated, GameKind.VENGEANCE, Random(21))
+        }
         launch.scenario == SeedScenario.TIE -> seedTie(repo, seated)
         SeedSkyjo -> seedSkyjo(repo, seated, over)
         else -> seedFlip7(repo, seated, over)
@@ -151,6 +169,11 @@ suspend fun seedAndOpen(context: Context, launch: DebugSeedLaunch): List<Route> 
         DebugOpen.REVIEW, DebugOpen.CAMERA -> listOf(Route.Home, Route.Round(gameId), Route.Scan(gameId, open, ScanStart.CAMERA))
         DebugOpen.SCOREBOARD -> listOf(Route.Home, Route.Round(gameId), Route.Scoreboard(gameId))
         DebugOpen.GAMEOVER -> listOf(Route.Home, Route.GameOver(gameId))
+        DebugOpen.STATS -> listOf(Route.Home, Route.Stats)
+        DebugOpen.PLAYER_STATS -> listOf(Route.Home, Route.Stats, Route.PlayerStats(seated.first()))
+        DebugOpen.STORY -> listOf(Route.Home, Route.GameOver(gameId), Route.Story(gameId))
+        DebugOpen.STORY_NIGHT -> listOf(Route.Home, Route.Stats, Route.Story(period = StatsPeriod.LAST_NIGHT))
+        DebugOpen.STORY_ALL -> listOf(Route.Home, Route.Stats, Route.Story())
         DebugOpen.ROUND_MENU -> listOf(Route.Home, Route.Round(gameId), Route.RoundMenu(gameId))
         DebugOpen.GAME_PLAYERS -> listOf(Route.Home, Route.Round(gameId), Route.GamePlayers(gameId))
         DebugOpen.ROUND_JOINED, DebugOpen.ROUND_JOINED_MENU -> {
@@ -287,6 +310,59 @@ private suspend fun seedMany(context: Context, repo: GameRepository, ids: List<L
             past.closeRoundAndStartNext(gameId)
         }
         if (!past.observeGame(gameId).first()!!.state.isOver) past.endGame(gameId)
+    }
+}
+
+/** The seeded game nights: fixed dates, so screenshots and the story don't change from day to day. */
+private val StatsNights = listOf("2026-09-24", "2026-10-16", "2026-10-31", "2026-11-14", "2026-11-21")
+
+/** The seeds' clock, starting at 20:00 (local time) of [date]. */
+private class SeedClock(date: String) {
+    var now = at(date)
+
+    fun at(date: String): Long = LocalDate.parse(date).atTime(20, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+}
+
+/**
+ * [SeedScenario.STATS]: four games on each of [StatsNights], random but always the same (fixed seed):
+ * each player has their own luck, some rows are Flip 7s with their cards. Returns the last game
+ * (finished; Game over and its Rewind).
+ */
+private suspend fun seedStats(context: Context, ids: List<Long>): Long {
+    val random = Random(21)
+    val clock = SeedClock(StatsNights.first())
+    val repo = GameRepository(AppGraph.database(context), clock = { clock.now })
+    var last = 0L
+    for ((night, date) in StatsNights.withIndex()) {
+        clock.now = clock.at(date)
+        repeat(4) { n ->
+            val seated = ids.shuffled(random).take(3 + (night + n) % (ids.size - 2))
+            val kind = if ((night + n) % 2 == 0) GameKind.FLIP7 else GameKind.VENGEANCE
+            last = playRandomGame(repo, clock, ids, seated, kind, random)
+            clock.now += 5 * 60_000L
+        }
+    }
+    return last
+}
+
+/** Plays one random game of [seated] to its end ([ids] = everyone, the order of their luck; Scanjo plays Skyjo). */
+private suspend fun playRandomGame(repo: GameRepository, clock: SeedClock, ids: List<Long>, seated: List<Long>, kind: GameKind, random: Random): Long {
+    val flip7 = listOf(Card.N1, Card.N3, Card.N5, Card.N8, Card.N9, Card.N11, Card.N12)
+    val gameId = if (SeedSkyjo) repo.startGame(seated, target = SKYJO_TARGET, kind = GameKind.SKYJO) else repo.startGame(seated, kind = kind)
+    while (true) {
+        clock.now += 4 * 60_000L
+        for (id in seated) {
+            val luck = ids.indexOf(id)
+            when {
+                SeedSkyjo -> repo.scorePoints(gameId, id, random.nextInt(-2, 22 + luck * 2))
+                random.nextInt(100) < 22 + luck * 5 -> repo.bust(gameId, id)
+                kind == GameKind.FLIP7 && random.nextInt(100) < 4 -> repo.scoreCards(gameId, id, flip7.map(::ConfirmedCard))
+                random.nextInt(100) < 25 ->
+                    repo.scoreCards(gameId, id, listOf(Card.N12, Card.N10, Card.N7, Card.N4).shuffled(random).take(3).map(::ConfirmedCard))
+                else -> repo.scorePoints(gameId, id, random.nextInt(8, 56))
+            }
+        }
+        if (repo.closeRoundAndStartNext(gameId).isOver) return gameId
     }
 }
 

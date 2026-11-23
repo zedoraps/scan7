@@ -16,11 +16,15 @@ class XmlStrings private constructor(private val locale: Locale, folder: String)
     private val plurals = mutableMapOf<String, Map<String, String>>()
 
     init {
-        val doc = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(resFile(folder))
-        val root = doc.documentElement
-        root.childElements("string").forEach { strings[it.getAttribute("name")] = unescape(it.textContent) }
-        root.childElements("plurals").forEach { p ->
-            plurals[p.getAttribute("name")] = p.childElements("item").associate { it.getAttribute("quantity") to unescape(it.textContent) }
+        // strings.xml plus the feature files next to it (strings_stats.xml, …).
+        val main = resFile(folder)
+        val files = listOf(main) + (main.parentFile.listFiles { f -> f.name.startsWith("strings_") && f.name.endsWith(".xml") }?.sorted().orEmpty())
+        for (file in files) {
+            val root = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(file).documentElement
+            root.childElements("string").forEach { strings[it.getAttribute("name")] = unescape(it.textContent) }
+            root.childElements("plurals").forEach { p ->
+                plurals[p.getAttribute("name")] = p.childElements("item").associate { it.getAttribute("quantity") to unescape(it.textContent) }
+            }
         }
     }
 

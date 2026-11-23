@@ -11,6 +11,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSerializable
@@ -24,8 +25,11 @@ import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import net.moesli.scan7.BuildConfig
 import net.moesli.scan7.game.ScoreAdjustment
 import net.moesli.scan7.game.isSolo
@@ -53,6 +57,12 @@ import net.moesli.scan7.ui.about.LicenseText
 import net.moesli.scan7.ui.about.LicenseTextScreen
 import net.moesli.scan7.ui.components.TextLinkButton
 import net.moesli.scan7.ui.gameover.GameOverScreen
+import net.moesli.scan7.ui.stats.GameHighlightsUi
+import net.moesli.scan7.ui.stats.PlayerStatsRoute
+import net.moesli.scan7.ui.stats.StatsRoute
+import net.moesli.scan7.ui.stats.StoryRoute
+import net.moesli.scan7.ui.stats.toHighlightsUi
+import net.moesli.scan7.stats.StatsFilter
 import net.moesli.scan7.ui.gameover.toGameOverUi
 import net.moesli.scan7.ui.history.ScoreboardScreen
 import net.moesli.scan7.ui.history.toScoreboardUi
@@ -194,7 +204,7 @@ fun AppNavHost(debug: DebugLaunch, models: List<BundledModel>, joinLink: String?
         val top = stack.top
         if (joinedId != null && lastJoinedId != null && joinedId != lastJoinedId &&
             ((top is Route.Round && top.gameId == lastJoinedId) || (top is Route.RoundMenu && top.gameId == lastJoinedId) ||
-                (top is Route.GameOver && top.gameId == lastJoinedId))
+                (top is Route.GameOver && top.gameId == lastJoinedId) || (top is Route.Story && top.gameId == lastJoinedId))
         ) {
             stack.reset(Route.Home, Route.Round(joinedId))
         }
@@ -250,6 +260,7 @@ private fun Screen(route: Route, nav: EntryNav, debug: DebugLaunch, models: List
             },
             // Brands with a solo game only (Scan7: Flip 7 + With a Vengeance; Scanjo has none).
             onSolo = if (soloGames(Brand.games).isNotEmpty()) ({ nav.push(Route.SoloSetup()) }) else null,
+            onStats = { nav.push(Route.Stats) },
         )
         Route.Players -> PlayersRoute(onBack = back)
         is Route.NewGame -> NewGameRoute(
@@ -298,6 +309,13 @@ private fun Screen(route: Route, nav: EntryNav, debug: DebugLaunch, models: List
         )
         is Route.Scoreboard -> ScoreboardRoute(route.gameId, nav)
         is Route.GameOver -> GameOverRoute(route.gameId, nav)
+        Route.Stats -> StatsRoute(
+            onBack = back,
+            onPlayer = { id, f -> nav.push(Route.PlayerStats(id, f.kind, f.period)) },
+            onRewind = { f -> nav.push(Route.Story(null, f.kind, f.period)) },
+        )
+        is Route.PlayerStats -> PlayerStatsRoute(route.playerId, StatsFilter(route.kind, route.period), onBack = back)
+        is Route.Story -> StoryRoute(route.gameId, StatsFilter(route.kind, route.period), onClose = back)
         is Route.About -> when (val license = LicenseText.fromId(route.license)) {
             null -> AboutScreen(models = models, onBack = back, onLicense = { nav.push(Route.About(it.id)) })
             else -> LicenseTextScreen(license, onBack = back)
@@ -457,6 +475,13 @@ private fun GameOverRoute(gameId: Long, nav: EntryNav) {
     } else {
         null
     }
+    // The race chart and highlights (personal bests against this phone's own earlier games).
+    val highlights by produceState<GameHighlightsUi?>(null, snap.state) {
+        value = withContext(Dispatchers.Default) {
+            val others = if (snap.isJoined) emptyList() else repository.pastGames.first().filter { !it.isJoined }.map { it.state }
+            snap.toHighlightsUi(others)
+        }
+    }
     var saving by remember { mutableStateOf(false) }
     // A guest going on without its host: the players sheet (null = closed; true = take over as host).
     var ownGame by rememberSaveable { mutableStateOf<Boolean?>(null) }
@@ -474,6 +499,8 @@ private fun GameOverRoute(gameId: Long, nav: EntryNav) {
         },
         onHome = { nav.reset(Route.Home) },
         onScoreboard = { nav.push(Route.Scoreboard(gameId)) },
+        highlights = highlights,
+        onRewind = { nav.push(Route.Story(gameId)) },
         onSavePlayers = if (snap.isJoined) ({ saving = true }) else null,
         // A guest's Game over (MULTI_DEVICE §2): Leave ends the joined session; the copy stays.
         onLeave = if (snap.isJoined && guest != null) ({

@@ -161,6 +161,11 @@ private object Vectors {
         )
     }
 
+    /** Android's usual share glyph: three dots joined by two lines. */
+    val shareNodes by lazy {
+        vector("ShareNodes", circle(18f, 5f, 2.6f) + circle(6f, 12f, 2.6f) + circle(18f, 19f, 2.6f) + "M8.3 10.7L15.7 6.3M8.3 13.3L15.7 17.7", 2f)
+    }
+
     /** Multiplayer guest: the share icon mirrored, a phone receiving the host's waves. */
     val joined by lazy {
         vector(
@@ -181,6 +186,10 @@ private object Vectors {
 /** Multiplayer: share this game. */
 @Composable
 fun ShareIcon(color: Color, modifier: Modifier = Modifier, size: Dp = 20.dp) = VectorIcon(Vectors.share, color, size, modifier)
+
+/** Share something through Android's share sheet (not a game: that is [ShareIcon]). */
+@Composable
+fun ShareSheetIcon(color: Color, modifier: Modifier = Modifier, size: Dp = 20.dp) = VectorIcon(Vectors.shareNodes, color, size, modifier)
 
 /** Multiplayer guest: this phone joined the host's game. */
 @Composable

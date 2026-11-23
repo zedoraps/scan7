@@ -51,6 +51,7 @@ This is the screen inventory. [APP_FLOW.md](APP_FLOW.md) specifies the behaviour
 The entry point.
 - Scan7 wordmark.
 - **Resume game** (if one is unfinished) with round number, players' avatars and leader.
+- **Stats card** (12): last game night, what was played, who won most.
 - **Past games** (game history): finished, ended-early and abandoned games, newest first, each with date, avatars, winner and points, and rounds. A tap opens 11 Scoreboard of that game (read-only for abandoned games).
 - **New game** (primary).
 - **Players** (manage list).
@@ -175,12 +176,27 @@ Design note: the grid is the most used input. Its cards could echo the card colo
 ## 10 Game over
 - The winner or winners big (avatar, name, total); a shared win if tied.
 - Final standings.
+- **Rewind this game** (12b); below it the race chart and the highlights of the game.
 - **New game** (same players: opens 3a with that game's options, then 3b in the same order) / **Home**.
 - Link to the scoreboard (11).
 
 ## 11 Scoreboard / history
 - A table with one row per round and one column per player (transposed on narrow screens). Cells hold points or BUST, with totals at the bottom.
 - Tapping a cell opens that player's result in that round in 7 (edit). Totals and the game-over state update.
+
+## 12 Stats
+See [STATS.md](STATS.md). From 1.
+- Filters: All time | Last game night (its date below); All | one game (only with more than one).
+- Games, rounds, busts, Flip 7s; **Rewind all games** / **the game night** (12b).
+- Podium and wins ranking, bust rates, records. A ranking row opens 12a.
+
+States: nothing played yet ("Finish a game and your stats show up here.").
+
+### 12a Player page
+Wins, win rate, points per round, bust rate; places of the last games; round results (BUST or points in tens); records; head-to-head.
+
+### 12b Rewind story
+Full-screen cards from 10 or 12: progress bars, avatars, one big number, one line; pause, close, Back, Share, Next. The winner is the last card.
 
 ## D Debug screens (existing)
 Live camera with FPS/inference overlay, detect from photo, and the "Save scans for training" toggle. They are not part of the designed flow but stay reachable for testing.

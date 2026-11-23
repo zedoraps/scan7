@@ -3,6 +3,9 @@ package net.moesli.scan7.ui.theme
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import net.moesli.scan7.Brand
+import net.moesli.scan7.game.AvatarCatalog
+import net.moesli.scan7.stats.StoryTone
+import net.moesli.scan7.ui.stats.strongestBackdrop
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -71,6 +74,19 @@ class PaletteContrastTest {
             assertAtLeast(3.0, c.accent, c.ground, "$name accent/ground")
             assertAtLeast(3.0, c.bust, c.ground, "$name bust/ground")
             assertAtLeast(3.0, c.bust, c.surface, "$name bust/surface")
+        }
+    }
+
+    @Test
+    fun storyTextIsReadableOnItsTintedBackdrop() {
+        for ((name, c) in variants()) {
+            val bust = strongestBackdrop(c.ground, c.bust, StoryTone.BUST)
+            assertAtLeast(4.5, c.text, bust, "$name text/bust backdrop")
+            // Only the big number is magenta there (large text).
+            assertAtLeast(3.0, c.bust, bust, "$name bust/bust backdrop")
+            for (tint in AvatarCatalog.colors.map { Color(it.argb) } + c.accent) {
+                assertAtLeast(4.5, c.text, strongestBackdrop(c.ground, tint, StoryTone.ACCENT), "$name text/backdrop $tint")
+            }
         }
     }
 

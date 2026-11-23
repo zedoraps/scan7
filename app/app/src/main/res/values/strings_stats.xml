@@ -1,0 +1,166 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Stats screen, Game over highlights and the Rewind story (docs/dev/STATS.md). German: values-de/strings_stats.xml. -->
+<resources>
+    <!-- Stats screen -->
+    <string name="stats_title">Stats</string>
+    <string name="stats_open_action">Open stats</string>
+    <string name="stats_kind_all">All</string>
+    <string name="stats_period_all">All time</string>
+    <string name="stats_period_night">Last game night</string>
+    <string name="stats_games">Games</string>
+    <string name="stats_rounds">Rounds</string>
+    <string name="stats_busts">Busts</string>
+    <string name="stats_flip7s">Flip 7s</string>
+    <string name="stats_leaderboard">Wins</string>
+    <string name="stats_wins_of">%1$d of %2$d</string>
+    <string name="stats_percent">%1$d %%</string>
+    <string name="stats_leader_description">%1$s, wins: %2$d, games: %3$d, win rate %4$d %%</string>
+    <string name="stats_records">Records</string>
+    <string name="stats_record_most_wins">Most wins</string>
+    <string name="stats_record_best_round">Best round</string>
+    <string name="stats_record_highest_total">Highest total</string>
+    <string name="stats_record_lowest_total">Lowest total</string>
+    <string name="stats_record_closest">Closest finish</string>
+    <string name="stats_record_comeback">Biggest comeback</string>
+    <string name="stats_record_bust_streak">Bust streak</string>
+    <string name="stats_record_hot_streak">Hot streak</string>
+    <string name="stats_record_flip7s">Most Flip 7s</string>
+    <string name="stats_record_bust_magnet">Bust magnet</string>
+    <string name="stats_record_careful">Most careful</string>
+    <string name="stats_record_rivals">Rivals</string>
+    <string name="stats_record_lucky">Lucky number</string>
+    <string name="stats_value_won_by">won by %1$s</string>
+    <plurals name="stats_value_in_a_row">
+        <item quantity="one">%1$d in a row</item>
+        <item quantity="other">%1$d in a row</item>
+    </plurals>
+    <string name="stats_score">%1$d–%2$d</string>
+    <string name="stats_round_of_game">Round %1$d · %2$s</string>
+    <string name="stats_bust_rate">Bust rate</string>
+    <string name="stats_bust_rate_description">%1$s: bust in %2$d of %3$d rounds, %4$d %%</string>
+    <string name="stats_bust_rate_hint">Players with %1$d rounds or more</string>
+    <string name="stats_empty">Finish a game and your stats show up here.</string>
+    <string name="stats_rewind_night">Rewind the game night</string>
+    <string name="stats_rewind_all">Rewind all games</string>
+    <!-- Player detail -->
+    <string name="stats_player_win_rate">Win rate</string>
+    <string name="stats_player_points_per_round">Points per round</string>
+    <string name="stats_player_form">Last games</string>
+    <string name="stats_player_form_won">won</string>
+    <string name="stats_player_form_description">Last games, newest first: %1$s</string>
+    <string name="stats_player_round_results">Round results</string>
+    <string name="stats_bucket_below">under %1$d</string>
+    <string name="stats_bucket_description">%1$s: %2$d</string>
+    <string name="stats_player_h2h">Head to head</string>
+    <string name="stats_h2h_description">Against %1$s: ahead %2$d, behind %3$d, level %4$d</string>
+    <string name="stats_player_no_games">No finished game with others yet.</string>
+    <string name="stats_player_open">Open %1$s\'s stats</string>
+    <!-- Game over -->
+    <string name="gameover_highlights">Highlights</string>
+    <string name="gameover_rewind">Rewind this game</string>
+    <string name="stats_race">The race</string>
+    <string name="stats_race_description">Race chart over %1$s. %2$s. Final totals: %3$s.</string>
+    <string name="stats_race_target">Target %1$d</string>
+    <!-- Rewind story (tap-through cards). Fun, never mean; %1$s is a player's name. -->
+    <string name="story_close">Close</string>
+    <string name="story_next">Next</string>
+    <string name="story_back">Back</string>
+    <string name="story_pause">Pause</string>
+    <string name="story_play">Play</string>
+    <string name="story_done">Done</string>
+    <string name="story_share">Share</string>
+    <string name="story_position">Card %1$d of %2$d</string>
+    <string name="story_kicker_rewind">Rewind</string>
+    <string name="story_kicker_game_night">Game night</string>
+    <string name="story_kicker_all_time">All your games</string>
+    <string name="story_intro_game">That was the game.</string>
+    <string name="story_intro_night">What a night.</string>
+    <string name="story_intro_all">Your games so far.</string>
+    <plurals name="story_players">
+        <item quantity="one">%d player</item>
+        <item quantity="other">%d players</item>
+    </plurals>
+    <plurals name="story_games">
+        <item quantity="one">%d game</item>
+        <item quantity="other">%d games</item>
+    </plurals>
+    <string name="story_kicker_best_round">Biggest round</string>
+    <string name="story_best_round_1">%1$s cashed in big.</string>
+    <string name="story_best_round_2">%1$s, that was no accident.</string>
+    <string name="story_best_round_3">Everyone else: taking notes.</string>
+    <string name="story_detail_round">Round %1$d</string>
+    <string name="story_kicker_busts">Bust of the game</string>
+    <string name="story_bust_count">%1$d× BUST</string>
+    <string name="story_busts_1">%1$s likes to live dangerously.</string>
+    <string name="story_busts_2">One more card, %1$s? Always.</string>
+    <string name="story_busts_3">%1$s: brave, every single time.</string>
+    <string name="story_bust_streak_1">%1$s, rounds %2$d to %3$d were… a learning experience.</string>
+    <string name="story_bust_streak_2">The cards just didn\'t like %1$s.</string>
+    <string name="story_hot_streak_1">%1$s didn\'t bust for %2$d rounds straight.</string>
+    <string name="story_hot_streak_2">%1$s: %2$d rounds, zero busts. Nerves of steel.</string>
+    <plurals name="story_flip7_count">
+        <item quantity="one">%1$d Flip 7</item>
+        <item quantity="other">%1$d Flip 7s</item>
+    </plurals>
+    <string name="story_flip7_1">%1$s: seven different numbers. Chef\'s kiss.</string>
+    <string name="story_flip7_2">Seven at one blow for %1$s. Show-off!</string>
+    <plurals name="story_flip7_most">
+        <item quantity="one">%1$s hit seven different numbers once.</item>
+        <item quantity="other">%1$s hit seven different numbers %2$d times.</item>
+    </plurals>
+    <string name="story_kicker_comeback">Comeback</string>
+    <string name="story_detail_behind">behind after round %1$d</string>
+    <string name="story_comeback_1">%1$s was %2$s points behind – and won anyway.</string>
+    <string name="story_comeback_2">Never count %1$s out.</string>
+    <plurals name="story_lead_changes">
+        <item quantity="one">%1$d lead change</item>
+        <item quantity="other">%1$d lead changes</item>
+    </plurals>
+    <string name="story_race_wire">%1$s led from the first round to the last.</string>
+    <string name="story_race_wild">Nobody stayed on top for long.</string>
+    <string name="story_race_some">A proper race.</string>
+    <string name="story_kicker_photo">Photo finish</string>
+    <string name="story_photo_1">%1$s beat %2$s by a hair.</string>
+    <string name="story_photo_2">So close, %2$s! %1$s got away with it.</string>
+    <string name="story_kicker_personal_best">Personal best</string>
+    <string name="story_personal_best">%1$s\'s best round ever.</string>
+    <string name="story_kicker_winner">And the winner is…</string>
+    <string name="story_winner_1">Long live %1$s!</string>
+    <string name="story_winner_2">Bow down to %1$s.</string>
+    <string name="story_winner_3">%1$s takes the crown.</string>
+    <string name="story_winner_shared">%1$s share the crown.</string>
+    <string name="story_no_winner">No winner this time.</string>
+    <plurals name="story_solo_done">
+        <item quantity="one">%1$s reached %2$d in %3$d round.</item>
+        <item quantity="other">%1$s reached %2$d in %3$d rounds.</item>
+    </plurals>
+    <plurals name="story_wins">
+        <item quantity="one">%1$d win</item>
+        <item quantity="other">%1$d wins</item>
+    </plurals>
+    <string name="story_champion_1">%1$s won %2$d out of %3$d. Champion!</string>
+    <string name="story_champion_2">%1$s: %2$d of %3$d. Who can stop this?</string>
+    <string name="story_magnet_1">%1$s busted in %2$d of %3$d rounds. Fearless.</string>
+    <string name="story_magnet_2">%1$s never says no to one more card.</string>
+    <string name="story_careful_1">%1$s busted in only %2$d of %3$d rounds. Suspicious.</string>
+    <string name="story_careful_2">%1$s knows when to stop.</string>
+    <plurals name="story_lucky">
+        <item quantity="one">Turned up once in a scored row.</item>
+        <item quantity="other">Turned up %1$d times in scored rows.</item>
+    </plurals>
+    <string name="story_rivals">%1$s finished ahead of %2$s %3$d of %4$d times.</string>
+    <string name="stats_race_ends_at">Ends at %1$d</string>
+    <string name="stats_race_description_solo">Race chart over %1$s. Final total: %2$s.</string>
+    <string name="stats_race_no_changes">The lead never changed hands</string>
+    <string name="stats_night_date">Last game night: %1$s</string>
+    <string name="stats_teaser_won_each">%1$s won %2$d each</string>
+    <string name="stats_teaser_won_many">%1$d players won %2$d each</string>
+    <string name="story_race_calm">The lead never changed hands.</string>
+    <string name="story_rivals_even">%1$s and %2$s are dead even after %3$d games.</string>
+    <string name="story_champion_tied">%1$s share the top spot.</string>
+    <string name="story_share_failed">This card couldn\'t be shared.</string>
+    <string name="stats_teaser_won">%1$s won %2$d</string>
+    <!-- TalkBack (not "Mia won": the past games below say that). -->
+    <string name="stats_teaser_won_spoken">Most wins: %1$s, %2$d</string>
+    <string name="story_all_games">All games</string>
+</resources>

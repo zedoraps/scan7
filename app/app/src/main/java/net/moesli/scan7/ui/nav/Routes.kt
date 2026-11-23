@@ -8,6 +8,7 @@ import net.moesli.scan7.game.EnderPenalty
 import net.moesli.scan7.game.GameKind
 import net.moesli.scan7.game.GameState
 import net.moesli.scan7.game.TieRule
+import net.moesli.scan7.stats.StatsPeriod
 import net.moesli.scan7.ui.newgame.NewGameStep
 
 /** How a scan route opens [net.moesli.scan7.ui.scan.ScanFlow]. */
@@ -124,6 +125,18 @@ sealed interface Route : NavKey {
 
     @Serializable
     data class GameOver(val gameId: Long) : Route
+
+    /** Stats (Home's stats card): filters, rankings, records. */
+    @Serializable
+    data object Stats : Route
+
+    /** One player's stats, with the Stats screen's filter ([kind] `null` = every game). */
+    @Serializable
+    data class PlayerStats(val playerId: Long, val kind: GameKind? = null, val period: StatsPeriod = StatsPeriod.ALL_TIME) : Route
+
+    /** The Rewind story of game [gameId] (Game over), or `null` = of the stats with [kind] and [period]. */
+    @Serializable
+    data class Story(val gameId: Long? = null, val kind: GameKind? = null, val period: StatsPeriod = StatsPeriod.ALL_TIME) : Route
 
     /** About & licenses (version, AGPL source link, third-party notices); [license] = open notice. */
     @Serializable
