@@ -80,7 +80,8 @@ Note: player colors must stay distinguishable from accent cyan and bust magenta.
 ## 3 New game, pick players
 - Header "New game", subtitle "1/3 · Who's playing? · 3 of 10".
 - All stored players with checkboxes (avatar and name), using the whole screen.
-- More than 8 players: the ticked ones as a row of chips (tap = untick), search with **+** next to it (both fixed), then RECENT and OTHER PLAYERS A–Z in compact rows; a search also offers "Add “Zoe” as a new player".
+- More than 8 players: the ticked ones as a row of chips (tap = untick), search with **+** next to it (both fixed), then OFTEN TOGETHER, RECENT and OTHER PLAYERS A–Z in compact rows; a search also offers "Add “Zoe” as a new player".
+- **Suggested groups**: up to 3 cards (avatars, names, "8 players · 6 games"; one line on short screens / large text) in one row at the top of the list when nobody or only the last lineup is picked; a tap picks that group, a second tap or UNDO (snackbar) goes back.
 - **+ New player** inline (a short list). It opens 2a, and the new player is selected automatically.
 - The hint (pick at least 2 / maximum) above **Next** (primary, full width), enabled with 2–10 players (every game; solo is Home → Solo challenge).
 

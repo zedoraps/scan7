@@ -34,7 +34,7 @@ import net.moesli.scan7.ui.components.PlayerStatus
 import net.moesli.scan7.ui.components.Scan7ConfirmDialog
 import net.moesli.scan7.ui.players.EditorTarget
 import net.moesli.scan7.ui.players.PlayerEditorHost
-import net.moesli.scan7.ui.players.rememberRecentPlayers
+import net.moesli.scan7.ui.players.rememberPickerHistory
 import net.moesli.scan7.ui.round.toRoundView
 import net.moesli.scan7.ui.round.toViewMode
 import net.moesli.scan7.ui.theme.Scan7Theme
@@ -107,12 +107,12 @@ fun GamePlayersRoute(
 
     val snap: GameSnapshot? = game
     val list = stored
-    val recent = rememberRecentPlayers(repository, list)
+    val history = rememberPickerHistory(repository, list)
     LaunchedEffect(snap != null) {
         if (snap != null && selected == null) selected = snap.state.playerIds
     }
     val picked = selected
-    if (snap == null || list == null || picked == null || recent == null) {
+    if (snap == null || list == null || picked == null || history == null) {
         Box(modifier.fillMaxSize().background(Scan7Theme.colors.ground))
         return
     }
@@ -153,7 +153,9 @@ fun GamePlayersRoute(
                 newName = name
                 editorKey = EditorTarget.New.key
             },
-            recent = recent,
+            recent = history.recent,
+            // Who joins? The ones who often play with those seated; ticking never changes the order.
+            often = remember(history, state.playerIds) { history.often(state.playerIds) },
             query = query,
             onQueryChange = { query = it },
             minPlayers = gamePlayersMin(state),

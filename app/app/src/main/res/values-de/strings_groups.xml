@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="picker_groups">Gruppenvorschläge</string>
+    <string name="picker_often">Oft dabei</string>
+    <plurals name="group_games">
+        <item quantity="one">%d Spiel</item>
+        <item quantity="other">%d Spiele</item>
+    </plurals>
+    <string name="group_names_more">%1$s&#160;+%2$d</string>
+    <plurals name="group_description">
+        <item quantity="one">%2$s, %1$d Spiel in dieser Gruppe</item>
+        <item quantity="other">%2$s, %1$d Spiele in dieser Gruppe</item>
+    </plurals>
+    <string name="group_pick_action">diese Spieler auswählen</string>
+    <string name="group_undo_action">zurück zur vorherigen Auswahl</string>
+    <string name="group_picked">Ausgewählt: %1$s</string>
+    <plurals name="group_players">
+        <item quantity="one">%d Spieler</item>
+        <item quantity="other">%d Spieler</item>
+    </plurals>
+    <string name="group_undo_description">Rückgängig, zurück zur vorherigen Auswahl</string>
+</resources>

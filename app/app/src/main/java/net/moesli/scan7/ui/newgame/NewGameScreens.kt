@@ -92,15 +92,23 @@ import net.moesli.scan7.ui.components.bottomButtonsInsets
 import net.moesli.scan7.ui.components.headerInsets
 import net.moesli.scan7.ui.components.centeredMaxWidth
 import net.moesli.scan7.ui.players.AddPlayerRow
+import net.moesli.scan7.ui.players.GroupSuggestions
+import net.moesli.scan7.ui.players.GroupUndo
+import net.moesli.scan7.ui.players.GroupUndoSnackbar
 import net.moesli.scan7.ui.players.HiddenHeaderSpace
+import net.moesli.scan7.ui.players.OFTEN_MAX_WITH_GROUPS
 import net.moesli.scan7.ui.players.PICKER_SIMPLE_MAX
 import net.moesli.scan7.ui.players.PickedChips
+import net.moesli.scan7.ui.players.PickerGroups
+import net.moesli.scan7.ui.players.PickerRoom
 import net.moesli.scan7.ui.players.PickerSearchRow
 import net.moesli.scan7.ui.players.PlayerPickerList
 import net.moesli.scan7.ui.players.room
+import net.moesli.scan7.ui.players.offeredGroups
 import net.moesli.scan7.ui.players.pickerSections
+import net.moesli.scan7.ui.players.tapGroup
 import net.moesli.scan7.ui.players.rememberPickerSections
-import net.moesli.scan7.ui.players.rememberRecentPlayers
+import net.moesli.scan7.ui.players.rememberPickerHistory
 import net.moesli.scan7.ui.players.EditorTarget
 import net.moesli.scan7.ui.players.PlayerEditorHost
 import net.moesli.scan7.ui.players.SampleStoredPlayers
@@ -128,9 +136,11 @@ import net.moesli.scan7.ui.theme.Scan7Type
  * Up to [PICKER_SIMPLE_MAX] stored players it is one plain list with "+ New player" at its end.
  * A longer list ([pickerSections]) gets a fixed top: the picked players as a row of chips in tick
  * order (tap = untick) and the search field with "+" ([onNewPlayer] with an empty name); below it
- * the list scrolls on its own: RECENT ([recent], from the history) then OTHER PLAYERS A–Z, or while
- * searching ([query]) only the matches and "Add “Zoe” as a new player" ([onNewPlayer] with that
+ * the list scrolls on its own: OFTEN TOGETHER ([often], the ones who play with the picked players),
+ * RECENT ([recent], from the history), then OTHER PLAYERS A–Z, or while searching ([query]) only the matches and "Add “Zoe” as a new player" ([onNewPlayer] with that
  * name). Ticking a match keeps the query. The hint stays while typing, the button hides.
+ *
+ * Suggested [groups] (New game only) are the first thing in the list; they go while searching or typing.
  *
  * Also the round menu's "Players" step ([GamePlayersRoute]): there with its own [title] /
  * [subtitle], its own [minPlayers], a [nextLabel] "Done" and a [supporting] line
@@ -146,6 +156,8 @@ fun PickPlayersScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     recent: List<Long> = emptyList(),
+    often: List<Long> = emptyList(),
+    groups: PickerGroups = PickerGroups.None,
     query: String = "",
     onQueryChange: (String) -> Unit = {},
     error: String? = null,
@@ -164,7 +176,9 @@ fun PickPlayersScreen(
     val full = selectedPlayers.size >= MAX_PLAYERS
     val hint = error ?: pickPlayersHint(selectedPlayers.size, players.isNotEmpty(), minPlayers)?.resolve()
     val canGo = canContinue(selectedPlayers.size, minPlayers) && !starting
-    val sections = rememberPickerSections(players, recent, query)
+    // Below the groups fewer of them, so the list still starts on the first screen.
+    val shownOften = remember(often, groups.offered.isEmpty()) { if (groups.offered.isEmpty()) often else often.take(OFTEN_MAX_WITH_GROUPS) }
+    val sections = rememberPickerSections(players, recent, query, shownOften)
     val room = sections.room()
     fun toggle(id: Long, checked: Boolean) {
         haptics.performHapticFeedback(if (checked) HapticFeedbackType.ToggleOff else HapticFeedbackType.ToggleOn)
@@ -200,6 +214,7 @@ fun PickPlayersScreen(
         }
         ContentWithBottomBar(
             bottomBar = {
+                GroupUndoSnackbar(groups, byId, visible = room == PickerRoom.FULL)
                 // Floats over the list end (the list scrolls clear of it, at any font scale).
                 if (hint != null) {
                     Text(hint, color = colors.textMuted, style = Scan7Type.text12, modifier = Modifier.padding(bottom = Scan7Spacing.s))
@@ -220,6 +235,9 @@ fun PickPlayersScreen(
                             style = Scan7Type.text13,
                             modifier = Modifier.padding(bottom = Scan7Spacing.s),
                         )
+                    }
+                    if (groups.offered.isNotEmpty() && sections.matches == null && room == PickerRoom.FULL) {
+                        GroupSuggestions(groups, byId, selected)
                     }
                 },
                 bottom = {
@@ -664,11 +682,14 @@ fun NewGameRoute(
     // A fresh New game (step 1) starts with the last game's players ticked, in their order; the
     // user can untick. Once only (saved), so unticking everyone doesn't tick them again.
     var preselected by rememberSaveable { mutableStateOf(!initialSeating.isNullOrEmpty()) }
+    // What was ticked without the user: the suggested groups may replace it.
+    var preselection by rememberSaveable(stateSaver = LongListSaver) { mutableStateOf(initialSeating.orEmpty()) }
     LaunchedEffect(Unit) {
         if (!preselected) {
             val last = runCatching { repository.lastLineup() }.getOrDefault(emptyList())
             // Only if nobody was ticked meanwhile; archived / deleted players drop out (liveSelected).
             if (selected.isEmpty()) selected = last.take(MAX_PLAYERS)
+            preselection = selected
             preselected = true
         }
     }
@@ -685,13 +706,37 @@ fun NewGameRoute(
         }
     }
 
-    // Waits for the history too, so RECENT doesn't pop in a frame later.
-    val recent = rememberRecentPlayers(repository, players) ?: return
+    // Waits for the history and the preselection too, so nothing pops in a frame later.
+    val history = rememberPickerHistory(repository, players, withGroups = true) ?: return
     val list = players ?: return
+    if (!preselected) return
     val byId = list.associateBy { it.id }
     // Players deleted meanwhile drop out of the selection and the seats.
     val liveSelected = selected.filter { it in byId }
     val liveDraft = draft?.retain(byId.keys)
+
+    // Step 1's suggestions (OFTEN TOGETHER, the groups) follow what was picked when the list was last
+    // (re)opened or the search cleared, never a tick: rows must not move under the finger.
+    var orderFor by rememberSaveable(stateSaver = LongListSaver) { mutableStateOf(liveSelected) }
+    var offerFor by rememberSaveable(stateSaver = LongListSaver) { mutableStateOf(liveSelected) }
+    var groupUndo by rememberSaveable(stateSaver = GroupUndoSaver) { mutableStateOf<GroupUndo?>(null) }
+    fun reorder(picked: List<Long> = liveSelected) {
+        orderFor = picked
+        offerFor = picked
+    }
+    fun search(text: String, picked: List<Long> = liveSelected) {
+        if (query.isNotBlank() && text.isBlank()) reorder(picked)
+        query = text
+    }
+    // A group (or its Undo): the finger is on the groups row, so the list below may follow; the row itself stays.
+    fun pickFromGroup(ids: List<Long>, undo: GroupUndo?) {
+        selected = ids
+        groupUndo = undo
+        orderFor = ids
+    }
+    val offered = remember(history, offerFor, preselection, list) {
+        offeredGroups(history.groups, offerFor, preselection.filter { it in byId }, simple = list.size <= PICKER_SIMPLE_MAX)
+    }
 
     // Opened on the seats step (debug hook): load the seats once.
     LaunchedEffect(step == NewGameStep.SEATS && draft == null) {
@@ -735,6 +780,7 @@ fun NewGameRoute(
             onBack()
         } else {
             error = null
+            if (previous == NewGameStep.PLAYERS) reorder()
             step = previous
         }
     }
@@ -745,18 +791,29 @@ fun NewGameRoute(
         NewGameStep.PLAYERS -> PickPlayersScreen(
             players = list,
             selected = liveSelected,
-            onToggle = { selected = toggleSelection(liveSelected, it) },
+            onToggle = {
+                selected = toggleSelection(liveSelected, it)
+                groupUndo = null
+            },
             onNewPlayer = { name ->
                 newName = name
                 editorKey = EditorTarget.New.key
             },
-            recent = recent,
+            recent = history.recent,
+            often = remember(history, orderFor) { history.often(orderFor) },
+            groups = PickerGroups(
+                offered = offered,
+                undo = groupUndo,
+                onTap = { group -> tapGroup(liveSelected, groupUndo, group).let { pickFromGroup(it.selected, it.undo) } },
+                onUndo = { groupUndo?.let { pickFromGroup(it.before, null) } },
+            ),
             query = query,
-            onQueryChange = { query = it },
+            onQueryChange = { search(it) },
             // The game comes next: the smallest minimum of the offered games (step 2 checks the chosen one).
             minPlayers = pickMinPlayers(games),
             onNext = {
                 error = null
+                groupUndo = null
                 step = NewGameStep.GAME
             },
             onBack = onBack,
@@ -840,8 +897,10 @@ fun NewGameRoute(
             onClose = { editorKey = null },
             onSaved = { id ->
                 if (t == EditorTarget.New) {
-                    if (id !in selected) selected = toggleSelection(liveSelected, id)
-                    query = ""
+                    val picked = if (id in selected) liveSelected else toggleSelection(liveSelected, id)
+                    selected = picked
+                    groupUndo = null
+                    search("", picked)
                 }
             },
         )
@@ -856,7 +915,12 @@ private val BrutalSaver = Saver<BrutalOptions, BooleanArray>(
     restore = { BrutalOptions(it[0], it[1], it[2]) },
 )
 
-private val LongListSaver =Saver<List<Long>, LongArray>(save = { it.toLongArray() }, restore = { it.toList() })
+private val GroupUndoSaver = Saver<GroupUndo?, LongArray>(
+    save = { it?.save() },
+    restore = { GroupUndo.restore(it) },
+)
+
+private val LongListSaver = Saver<List<Long>, LongArray>(save = { it.toLongArray() }, restore = { it.toList() })
 
 private val DraftSaver = Saver<SeatingDraft?, LongArray>(
     save = { d -> d?.let(SeatingDraft::save) },

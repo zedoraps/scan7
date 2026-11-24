@@ -283,8 +283,9 @@ private suspend fun seedTie(repo: GameRepository, seated: List<Long>): Long {
 }
 
 /**
- * [SeedScenario.MANY]: the 30 [ManyNames] (avatars from a fixed seed) and four finished games of
- * the last weeks with a fake clock: 20, 6 and 3 days ago and yesterday (4 players: New game's preselection).
+ * [SeedScenario.MANY]: the 30 [ManyNames] (avatars from a fixed seed) and six finished games of
+ * the last weeks with a fake clock: 20, 19, 6, 5 and 3 days ago and yesterday (4 players: New game's
+ * preselection). Two lineups played twice: New game suggests them as groups.
  */
 private suspend fun seedMany(context: Context, repo: GameRepository, ids: List<Long>) {
     val random = Random(7)
@@ -297,7 +298,9 @@ private suspend fun seedMany(context: Context, repo: GameRepository, ids: List<L
     val past = GameRepository(AppGraph.database(context), clock = { t })
     val games = listOf(
         20 to listOf(all[12], all[15], all[25], all[30], all[33]),
+        19 to listOf(all[12], all[15], all[25], all[30], all[33]),
         6 to listOf(all[1], all[10], all[11], all[13], all[16], all[20]),
+        5 to listOf(all[1], all[10], all[11], all[13], all[16], all[20]),
         3 to listOf(all[3], all[17], all[22]),
         1 to listOf(all[1], all[4], all[10], all[18]),
     )

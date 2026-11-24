@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Player pickers: suggested groups and OFTEN TOGETHER (docs/dev/APP_FLOW.md § Players). German: values-de/strings_groups.xml. -->
+<resources>
+    <string name="picker_groups">Suggested groups</string>
+    <string name="picker_often">Often together</string>
+    <plurals name="group_games">
+        <item quantity="one">%d game</item>
+        <item quantity="other">%d games</item>
+    </plurals>
+    <!-- "Philip, Gus +6" (non-breaking space) -->
+    <string name="group_names_more">%1$s&#160;+%2$d</string>
+    <!-- TalkBack: "Philip, Anna and Ben, 6 games as this group" -->
+    <plurals name="group_description">
+        <item quantity="one">%2$s, %1$d game as this group</item>
+        <item quantity="other">%2$s, %1$d games as this group</item>
+    </plurals>
+    <string name="group_pick_action">pick these players</string>
+    <string name="group_undo_action">go back to the players picked before</string>
+    <!-- "Picked Philip, Gus +6" -->
+    <string name="group_picked">Picked %1$s</string>
+    <plurals name="group_players">
+        <item quantity="one">%d player</item>
+        <item quantity="other">%d players</item>
+    </plurals>
+    <string name="group_undo_description">Undo, back to the players picked before</string>
+</resources>

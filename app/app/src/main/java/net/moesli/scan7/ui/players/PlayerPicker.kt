@@ -63,7 +63,10 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
 import net.moesli.scan7.R
 import net.moesli.scan7.data.GameRepository
 import net.moesli.scan7.game.MAX_NAME_LENGTH
@@ -91,26 +94,51 @@ import net.moesli.scan7.ui.theme.Scan7Type
  */
 
 /**
- * The ids of the players this phone played with lately ([recentPlayerIds]) from the unfinished
- * game and the history, among [players]; `null` until the history is loaded (so the list doesn't
- * jump once RECENT arrives).
+ * What a picker knows from the games on this phone (the unfinished one and the history) about the
+ * stored players: who played lately ([recent], [recentPlayerIds]), the groups worth suggesting
+ * ([groups], [playerGroups]) and who plays with whom ([often]).
+ */
+class PickerHistory(
+    val recent: List<Long>,
+    val groups: List<PlayerGroup>,
+    private val lineups: List<PlayedLineup>,
+    private val stored: List<Long>,
+    private val now: Long,
+) {
+    /** OFTEN TOGETHER with [picked] ([oftenTogether]). */
+    fun often(picked: Collection<Long>): List<Long> = oftenTogether(lineups, stored, picked, now)
+}
+
+/** The ids of the players this phone played with lately ([PickerHistory.recent]), `null` until loaded. */
+@Composable
+fun rememberRecentPlayers(repository: GameRepository, players: List<Player>?): List<Long>? =
+    rememberPickerHistory(repository, players)?.recent
+
+/**
+ * [PickerHistory] of [players]; `null` until the history is loaded (so the list doesn't jump once
+ * RECENT arrives). Computed off the main thread; the groups only for the picker that shows them
+ * ([withGroups]: New game).
  */
 @Composable
-fun rememberRecentPlayers(repository: GameRepository, players: List<Player>?): List<Long>? {
-    val loaded by remember(repository) {
-        combine(repository.activeGame, repository.pastGames) { active, past -> (listOfNotNull(active) + past).map { it.state } }
-    }.collectAsStateWithLifecycle(initialValue = null)
+fun rememberPickerHistory(repository: GameRepository, players: List<Player>?, withGroups: Boolean = false): PickerHistory? {
     val now = remember { System.currentTimeMillis() }
-    val games = loaded ?: return null
-    val list = players ?: return null
-    return remember(games, list) { recentPlayerIds(games, list.map { it.id }, now) }
+    val history by remember(repository, players, withGroups) {
+        val ids = players?.map { it.id } ?: return@remember flowOf(null)
+        combine(repository.activeGame, repository.pastGames) { active, past ->
+            val games = (listOfNotNull(active) + past).map { it.state }
+            val lineups = playedLineups(games)
+            val groups = if (withGroups) playerGroups(lineups, ids, now) else emptyList()
+            PickerHistory(recentPlayerIds(games, ids, now), groups, lineups, ids, now)
+        }.flowOn(Dispatchers.Default)
+    }.collectAsStateWithLifecycle(initialValue = null)
+    return history
 }
 
 /** [pickerSections] of [players], recomputed only when something changes; the search keys only with the players. */
 @Composable
-fun rememberPickerSections(players: List<Player>, recent: List<Long>, query: String): PickerSections {
+fun rememberPickerSections(players: List<Player>, recent: List<Long>, query: String, often: List<Long> = emptyList()): PickerSections {
     val index = remember(players) { playerIndex(players) }
-    return remember(index, recent, query) { pickerSections(index, recent, query) }
+    return remember(index, recent, query, often) { pickerSections(index, recent, query, often) }
 }
 
 /**
@@ -295,9 +323,9 @@ private val ChipNameMax = 160.dp
 /**
  * The scrolling list of a picker for [sections] ([pickerSections]): while searching the matches
  * ("2 players found", or "No player called “Zoe”") and below them, unless somebody has exactly that
- * name, the row "Add “Zoe” as a new player" ([onNewPlayer] with that name); else RECENT and OTHER
- * PLAYERS (only with recent players) or the plain list. [row] draws one player (checkbox / radio /
- * edit row; compact in a long list). [top] comes first (e.g. "No players yet"), [bottom] last (the
+ * name, the row "Add “Zoe” as a new player" ([onNewPlayer] with that name); else OFTEN TOGETHER,
+ * RECENT and OTHER PLAYERS (those that have players; the last only below another) or the plain list. [row] draws one player (checkbox / radio /
+ * edit row; compact in a long list). [top] comes first (e.g. "No players yet", the suggested groups), [bottom] last (the
  * short list's "+ New player"). [bottomPadding]: the floating bottom bar's height. Scrolls back to
  * the top when the [query] changes.
  */
@@ -350,10 +378,17 @@ fun PlayerPickerList(
                 AddPlayerRow(onClick = { onNewPlayer(name) }, text = stringResource(R.string.picker_add_named, name), compact = true)
             }
         } else {
+            val sectionGap = Modifier.padding(top = Scan7Spacing.m)
+            if (sections.often.isNotEmpty()) {
+                SectionHeading(stringResource(R.string.picker_often))
+                rows(sections.often)
+            }
             if (sections.recent.isNotEmpty()) {
-                SectionHeading(stringResource(R.string.picker_recent))
+                SectionHeading(stringResource(R.string.picker_recent), if (sections.often.isEmpty()) Modifier else sectionGap)
                 rows(sections.recent)
-                SectionHeading(stringResource(R.string.picker_others), Modifier.padding(top = Scan7Spacing.m))
+            }
+            if (sections.others.isNotEmpty() && (sections.often.isNotEmpty() || sections.recent.isNotEmpty())) {
+                SectionHeading(stringResource(R.string.picker_others), sectionGap)
             }
             rows(sections.others)
         }
@@ -362,7 +397,7 @@ fun PlayerPickerList(
 }
 
 @Composable
-private fun SectionHeading(text: String, modifier: Modifier = Modifier, live: Boolean = false) {
+internal fun SectionHeading(text: String, modifier: Modifier = Modifier, live: Boolean = false) {
     SectionLabel(
         text,
         modifier

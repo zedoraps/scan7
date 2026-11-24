@@ -80,8 +80,9 @@ private val GameState.lastPlayedAt: Long get() = finishedAt ?: startedAt
  * field (and the chip row of the picked players). While searching ([matches] not `null`): only the
  * matches (anywhere in the name; names starting with the query first, then A–Z), and the name
  * [addName] to offer as a new player unless a stored player has exactly that name. Else [recent]
- * (the RECENT section) and [others] (OTHER PLAYERS A–Z: those not in RECENT); a small list is just
- * [others] in the given order.
+ * (the RECENT section) and [others] (OTHER PLAYERS A–Z: those not in a section above); a small list
+ * is just [others] in the given order. [often] (OFTEN TOGETHER, [oftenTogether]) comes before RECENT;
+ * each player is listed once.
  */
 data class PickerSections(
     val searchable: Boolean,
@@ -89,10 +90,14 @@ data class PickerSections(
     val others: List<Player>,
     val matches: List<Player>?,
     val addName: String?,
+    val often: List<Player> = emptyList(),
 )
 
-/** [PickerSections] for [players] ([playerIndex]) with the [recent] ids ([recentPlayerIds]; empty = no RECENT) and the search [query]. */
-fun pickerSections(players: List<IndexedPlayer>, recent: List<Long>, query: String): PickerSections {
+/**
+ * [PickerSections] for [players] ([playerIndex]) with the [recent] ids ([recentPlayerIds]; empty = no
+ * RECENT), the search [query] and the [often] ids ([oftenTogether]; empty = no OFTEN TOGETHER).
+ */
+fun pickerSections(players: List<IndexedPlayer>, recent: List<Long>, query: String, often: List<Long> = emptyList()): PickerSections {
     if (players.size <= PICKER_SIMPLE_MAX) {
         return PickerSections(searchable = false, recent = emptyList(), others = players.map { it.player }, matches = null, addName = null)
     }
@@ -105,14 +110,17 @@ fun pickerSections(players: List<IndexedPlayer>, recent: List<Long>, query: Stri
         return PickerSections(searchable = true, recent = emptyList(), others = emptyList(), matches = matches, addName = addName)
     }
     val byId = players.associateBy { it.player.id }
-    val recentPlayers = recent.mapNotNull { byId[it]?.player }
-    val recentIds = recentPlayers.mapTo(HashSet()) { it.id }
+    val oftenPlayers = often.mapNotNull { byId[it]?.player }
+    val oftenIds = oftenPlayers.mapTo(HashSet()) { it.id }
+    val recentPlayers = recent.filter { it !in oftenIds }.mapNotNull { byId[it]?.player }
+    val listed = recentPlayers.mapTo(HashSet(oftenIds)) { it.id }
     return PickerSections(
         searchable = true,
         recent = recentPlayers,
-        others = players.filter { it.player.id !in recentIds }.sortedWith(AtoZ).map { it.player },
+        others = players.filter { it.player.id !in listed }.sortedWith(AtoZ).map { it.player },
         matches = null,
         addName = null,
+        often = oftenPlayers,
     )
 }
 

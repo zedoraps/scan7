@@ -3,6 +3,7 @@ package net.moesli.scan7.ui.flow
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
@@ -229,5 +230,113 @@ class PlayerPickerFlowTest : FlowTest() {
         waitFor(plainRow("hanax"))
         // For managing the list: no RECENT here.
         waitGone(hasText(str(R.string.picker_recent).uppercase()))
+    }
+
+    // ---- Suggested groups, OFTEN TOGETHER -----------------------------------------------------------
+
+    private fun playGame(players: List<Long>) = io {
+        val game = startGame(players, target = 100)
+        players.forEachIndexed { i, id -> scorePoints(game, id, 100 - i) }
+        closeRound(game)
+    }
+
+    private fun groupCard(games: Int, vararg names: String) =
+        hasContentDescription(plural(R.plurals.group_description, games, games, str(R.string.names_and, names.dropLast(1).joinToString(", "), names.last())))
+
+    @Test
+    fun newGame_group_replacesThePreselection_undo_startsInItsSeatingOrder() {
+        val ids = addAll()
+        repeat(2) { playGame(listOf(ids[5], ids[11], ids[2])) }
+        playGame(listOf(ids[0], ids[1]))
+        launch()
+        clickLabel(str(R.string.action_new_game))
+        // The last lineup is preselected: groups show.
+        waitFor(chip("Anna"))
+        val trio = groupCard(2, "Finn", "Zoë", "Cleo")
+        waitFor(trio)
+        click(trio)
+        waitForText(step1(3))
+        waitFor(chip("Zoë"))
+        rule.onNode(trio).assertIsSelected()
+        waitForText(str(R.string.group_picked, "Finn, Zoë, Cleo"))
+        // Undo, then pick it again.
+        clickLabel(str(R.string.group_undo_description))
+        waitFor(chip("Anna"))
+        waitForText(step1(2))
+        click(trio)
+        waitForText(step1(3))
+        clickLabel(str(R.string.action_next))
+        waitForText(str(R.string.newgame_step, 2, 3, str(R.string.newgame_game)))
+        clickLabel(str(R.string.action_next))
+        waitForText(str(R.string.newgame_step_number, 3, 3))
+        clickLabel(str(R.string.seats_start))
+        waitFor(hasContentDescription("Zoë, ", substring = true))
+        assertEquals(listOf(ids[5], ids[11], ids[2]), io { activeGame.first() }!!.state.playerIds)
+    }
+
+    @Test
+    fun newGame_handPicked_groupsGoWhenReopened_searchHidesThem() {
+        val ids = addAll()
+        repeat(2) { playGame(listOf(ids[5], ids[11], ids[2])) }
+        playGame(listOf(ids[0], ids[1]))
+        launch()
+        clickLabel(str(R.string.action_new_game))
+        val trio = groupCard(2, "Finn", "Zoë", "Cleo")
+        waitFor(trio)
+        type("an")
+        waitGone(trio)
+        click(hasContentDescription(str(R.string.picker_search_clear)))
+        closeKeyboard()
+        waitFor(trio)
+        // Ticking by hand leaves the row where it is; the next time the list opens it's gone.
+        click(playerRow("Ben"))
+        waitForText(step1(1))
+        click(playerRow("Dan"))
+        waitForText(step1(2))
+        waitFor(trio)
+        clickLabel(str(R.string.action_next))
+        waitForText(str(R.string.newgame_step, 2, 3, str(R.string.newgame_game)))
+        Espresso.pressBack()
+        waitForText(step1(2))
+        waitGone(trio)
+    }
+
+    @Test
+    fun newGame_oftenTogether_followsThePickedOnReopening_notWhileTicking() {
+        val ids = addAll()
+        repeat(2) { playGame(listOf(ids[9], ids[10], ids[8])) }
+        playGame(listOf(ids[0], ids[1]))
+        launch()
+        clickLabel(str(R.string.action_new_game))
+        waitFor(chip("Anna"))
+        waitGone(hasText(str(R.string.picker_often).uppercase()))
+        click(playerRow("Ben"))
+        waitForText(step1(1))
+        click(playerRow("Kai"))
+        waitForText(step1(2))
+        waitGone(hasText(str(R.string.picker_often).uppercase()))
+        clickLabel(str(R.string.action_next))
+        waitForText(str(R.string.newgame_step, 2, 3, str(R.string.newgame_game)))
+        Espresso.pressBack()
+        // Jana and Ivo play with Kai, one of the two picked.
+        waitForText(str(R.string.picker_often).uppercase())
+        val order = names.sortedBy { rule.onNode(playerRow(it)).fetchSemanticsNode().positionInRoot.y }
+        assertEquals(setOf("Jana", "Ivo"), order.take(2).toSet())
+    }
+
+    @Test
+    fun roundMenuPlayers_oftenTogetherWithTheSeated_noGroups() {
+        val ids = addAll()
+        repeat(2) { playGame(listOf(ids[0], ids[1], ids[11])) }
+        repeat(2) { playGame(listOf(ids[4], ids[5])) }
+        io { startGame(listOf(ids[0], ids[1])) }
+        launchRound()
+        click(hasContentDescription(str(R.string.action_menu)))
+        clickLabel(str(R.string.menu_players))
+        waitForText(str(R.string.manage_players_subtitle, 1, 2, 10))
+        waitForText(str(R.string.picker_often).uppercase())
+        val order = names.sortedBy { rule.onNode(playerRow(it)).fetchSemanticsNode().positionInRoot.y }
+        assertEquals("Zoë", order.first())
+        waitGone(hasText(str(R.string.picker_groups).uppercase()))
     }
 }
