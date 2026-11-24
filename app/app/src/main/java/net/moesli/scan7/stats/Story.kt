@@ -42,6 +42,8 @@ data class StoryCard(
     val race: RaceSeries? = null,
     /** When it happened (the intro's and night's date), shown by the screen. */
     val at: Long? = null,
+    /** The all-games intro after "Reset statistics": only games since then are told. */
+    val since: Long? = null,
     /** The player's rounds behind a streak, `true` = bust (shown as ✓ / ✗ chips); empty = none. */
     val marks: List<Boolean> = emptyList(),
 )
@@ -56,12 +58,14 @@ const val MAX_HIGHLIGHTS = 3
  * A template for [salt] (the card kind), the same one for the same [seed] every time. Both are hashed
  * together (SplitMix64): with a plain sum the templates of one story moved in step.
  */
-internal fun pick(seed: Long, salt: Int, vararg ids: Int): Int {
+internal fun pick(seed: Long, salt: Int, vararg ids: Int): Int = ids[Math.floorMod(mixed(seed, salt.toLong()), ids.size)]
+
+/** [seed] and [salt] hashed together (SplitMix64). */
+internal fun mixed(seed: Long, salt: Long): Long {
     var h = seed * 31 + salt * -7046029254386353131L
     h = (h xor (h ushr 30)) * -4658895280553007687L
     h = (h xor (h ushr 27)) * -7723592293110705685L
-    h = h xor (h ushr 31)
-    return ids[Math.floorMod(h, ids.size)]
+    return h xor (h ushr 31)
 }
 
 /** "Rewind this game": the cards of one game's highlights, winner last. */
@@ -197,20 +201,33 @@ private fun winnerCard(h: GameHighlights, seed: Long, name: (Long) -> String): S
     )
 }
 
-/** The rewind of a game night ([StatsPeriod.LAST_NIGHT]) or of every game; the champion comes last. */
-fun statsStory(s: StatsSummary, name: (Long) -> String): List<StoryCard> {
+/** [statsStory] without a statistics reset. */
+fun statsStory(s: StatsSummary, name: (Long) -> String): List<StoryCard> = statsStory(s, name, since = null)
+
+/**
+ * The rewind of a game night ([StatsPeriod.LAST_NIGHT]) or of every game that counts ([since] =
+ * the statistics were reset then); the champion comes last.
+ */
+fun statsStory(s: StatsSummary, name: (Long) -> String, since: Long?): List<StoryCard> {
     val night = s.filter.period == StatsPeriod.LAST_NIGHT
     val seed = s.gameIds.fold(17L) { acc, id -> acc * 31 + id }
     val r = s.records
     val intro = StoryCard(
         topic = StoryTopic.INTRO,
         art = StoryArt.INTRO,
-        kicker = uiText(if (night) R.string.story_kicker_game_night else R.string.story_kicker_all_time),
+        kicker = uiText(
+            when {
+                night -> R.string.story_kicker_game_night
+                since != null -> R.string.story_kicker_since
+                else -> R.string.story_kicker_all_time
+            },
+        ),
         line = uiText(if (night) R.string.story_intro_night else R.string.story_intro_all),
         value = if (s.games > 0) uiPlural(R.plurals.story_games, s.games) else null,
         detail = UiText.Join(listOf(uiPlural(R.plurals.rounds, s.rounds), uiPlural(R.plurals.story_players, s.players.size))),
         players = s.players.map { it.playerId },
         at = s.lastNight?.start?.takeIf { night },
+        since = since?.takeIf { !night },
     )
     // The magnet's streak goes on the magnet's card.
     val magnetStreak = r.longestBustStreak?.takeIf { it.playerId == r.bustMagnet?.playerId }

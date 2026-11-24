@@ -27,7 +27,8 @@ A running game goes on under the rules it was started with (a tie at its target 
 ## Outside Room
 - **Settings table:** `view_mode`, `entry_mode`, `multiplayer_device_id` are read as before.
   `after_scan` and `scan_direction` are ignored. `auto_next_round` (unset) means **on** and
-  `list_sort` (unset) means Seats on an old install: today's defaults, not stored ones.
+  `list_sort` (unset) means Seats on an old install: today's defaults, not stored ones. `stats_since` (unset)
+  means every game counts in the stats, `home_banner_paused` (unset) that Home's facts move.
   `save_scans_for_training` never does anything in a release build.
 - **Preferences:** `app_theme` is new; without it Scan7 stays Deep Cyan + **Dark** whatever the system
   says (Scanjo: Sky + System). `app_language` (API 29–32; newer Android keeps it), `camera` (zoom) and

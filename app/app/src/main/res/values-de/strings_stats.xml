@@ -55,6 +55,7 @@
     <string name="stats_player_open">Statistik von %1$s öffnen</string>
     <string name="gameover_highlights">Highlights</string>
     <string name="gameover_rewind">Spiel-Rückblick</string>
+    <string name="scoreboard_rewind">Rückblick</string>
     <string name="stats_race">Das Rennen</string>
     <string name="stats_race_description">Rennverlauf über %1$s. %2$s. Endstand: %3$s.</string>
     <string name="stats_race_target">Ziel %1$d</string>
@@ -159,4 +160,14 @@
     <!-- TalkBack (not "Mia won": the past games below say that). -->
     <string name="stats_teaser_won_spoken">Meiste Siege: %1$s, %2$d</string>
     <string name="story_all_games">Alle Spiele</string>
+    <string name="stats_since">Seit %1$s</string>
+    <string name="stats_count_all">Alle Spiele zählen</string>
+    <string name="stats_reset">Statistik zurücksetzen</string>
+    <string name="stats_empty_since">Neuanfang: Dein nächstes Spiel siehst du hier.</string>
+    <string name="stats_teaser_restart">Neuanfang: Dein nächstes Spiel zählt.</string>
+    <string name="stats_rewind_since">Rückblick auf deine Spiele</string>
+    <string name="story_kicker_since">Deine Spiele</string>
+    <string name="confirm_reset_stats_title">Statistik zurücksetzen?</string>
+    <string name="confirm_reset_stats_body">Ab jetzt zählen nur neue Spiele. Deine bisherigen Spiele bleiben im Verlauf, und du kannst sie jederzeit wieder mitzählen.</string>
+    <string name="stats_counted_all">Jetzt zählen wieder alle Spiele.</string>
 </resources>

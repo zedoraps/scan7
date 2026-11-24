@@ -23,6 +23,7 @@ import net.moesli.scan7.multiplayer.WireCard
 import net.moesli.scan7.multiplayer.WireCodec
 import net.moesli.scan7.scoring.Card
 import net.moesli.scan7.skyjo.SkyjoCard
+import net.moesli.scan7.stats.statsSinceFromSetting
 import net.moesli.scan7.ui.nav.EntryMode
 import net.moesli.scan7.ui.round.ListSort
 import net.moesli.scan7.ui.round.autoNextFromSetting
@@ -30,6 +31,7 @@ import net.moesli.scan7.ui.round.listSortFromSetting
 import net.moesli.scan7.ui.theme.ThemeChoice
 import net.moesli.scan7.ui.theme.ThemeMode
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -84,6 +86,8 @@ class StoredFormatsTest {
         // New settings an old install has no row for.
         assertTrue(autoNextFromSetting(null))
         assertEquals(ListSort.SEATS, listSortFromSetting(null))
+        // No statistics reset: every old game counts.
+        assertNull(statsSinceFromSetting(null))
         // Scan7 was always dark and stays dark until the player picks a theme; Scanjo follows the system as before.
         assertEquals(if (Brand.JOIN_SCHEME == "scan7") ThemeMode.DARK else ThemeMode.SYSTEM, ThemeChoice.Default.mode)
     }

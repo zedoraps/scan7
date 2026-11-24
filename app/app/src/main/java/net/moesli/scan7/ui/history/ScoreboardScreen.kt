@@ -11,6 +11,8 @@ import androidx.compose.ui.res.stringResource
 import net.moesli.scan7.R
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.semantics.heading
+import net.moesli.scan7.ui.components.IconButton
+import net.moesli.scan7.ui.components.RewindIcon
 import net.moesli.scan7.ui.components.TextLinkButton
 import net.moesli.scan7.ui.components.SecondaryButton
 import net.moesli.scan7.ui.components.Scan7Dialog
@@ -117,6 +119,19 @@ private val MinColumn = 25.dp
 /** The table's font scale cap (fixed column geometry). */
 private const val MAX_TABLE_FONT_SCALE = 1.3f
 private const val NAMES_UP_TO = 6
+
+/** The header's "Rewind" of a finished game: the word, or at large font scales its icon (the word left no room for the title). */
+@Composable
+fun ScoreboardRewind(onClick: () -> Unit) {
+    val label = stringResource(R.string.scoreboard_rewind)
+    if (LocalDensity.current.fontScale < REWIND_ICON_FONT_SCALE) {
+        TextLinkButton(label, onClick)
+    } else {
+        IconButton(onClick = onClick, contentDescription = label) { RewindIcon(Scan7Theme.colors.accent) }
+    }
+}
+
+private const val REWIND_ICON_FONT_SCALE = 1.5f
 
 /**
  * Scoreboard / history (11): rows = rounds, columns = players (token, name up to 6 players),

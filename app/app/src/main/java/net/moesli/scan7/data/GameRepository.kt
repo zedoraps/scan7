@@ -25,6 +25,8 @@ import net.moesli.scan7.game.TablePosition
 import net.moesli.scan7.game.TieRule
 import net.moesli.scan7.game.ViewMode
 import net.moesli.scan7.game.newPlayerAvatar
+import net.moesli.scan7.stats.STATS_SINCE_SETTING_KEY
+import net.moesli.scan7.stats.statsSinceFromSetting
 import net.moesli.scan7.multiplayer.AdjustTotal
 import net.moesli.scan7.multiplayer.AdjustmentDto
 import net.moesli.scan7.multiplayer.Bust
@@ -146,6 +148,15 @@ class GameRepository(
     fun setting(key: String): Flow<String?> = settingsDao.observe(key).distinctUntilChanged()
 
     suspend fun putSetting(key: String, value: String) = settingsDao.put(SettingEntity(key, value))
+
+    /** Since when games count in the statistics ("Reset statistics"), `null` = all of them. */
+    val statsSince: Flow<Long?> = settingsDao.observe(STATS_SINCE_SETTING_KEY).map(::statsSinceFromSetting).distinctUntilChanged()
+
+    /** "Reset statistics": from now on only new games count. Nothing is deleted. */
+    suspend fun resetStats() = putSetting(STATS_SINCE_SETTING_KEY, clock().toString())
+
+    /** "Count all games": every game counts again (`null`), or its undo: only the games since [since], as before. */
+    suspend fun setStatsSince(since: Long?) = putSetting(STATS_SINCE_SETTING_KEY, since?.toString().orEmpty())
 
     private val allPlayers: Flow<Map<Long, Player>> =
         playerDao.observeAll().map { list -> list.associate { it.id to it.toPlayer() } }

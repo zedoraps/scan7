@@ -16,6 +16,9 @@ val GameState.closedRounds: List<RoundState> get() = rounds.filter { it.isClosed
 /** Over with a winner: not abandoned, and not ended before anybody had points (ended early otherwise counts; its leaders won). */
 val GameState.isFinished: Boolean get() = isOver && !abandoned && winners.isNotEmpty()
 
+/** The game has a Rewind story: played to an end (a winner or not) with at least one closed round. Abandoned games have none. */
+val GameState.hasRewind: Boolean get() = isOver && !abandoned && closedRounds.isNotEmpty()
+
 /** Played with others (two or more players ever): counts for games, wins and head-to-head. */
 val GameState.isVersus: Boolean get() = everyoneIds.size >= 2
 

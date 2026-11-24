@@ -117,6 +117,14 @@ object Confirmations {
         )
     }
 
+    /** Stats → Reset statistics: from now on only new games count (nothing is deleted, and Stats offers to count all games again). */
+    fun resetStats() = ConfirmSpec(
+        title = uiText(R.string.confirm_reset_stats_title),
+        confirmLabel = uiText(R.string.action_reset),
+        body = uiText(R.string.confirm_reset_stats_body),
+        destructive = true,
+    )
+
     /**
      * Players (round menu) → untick a player of the running game: they leave it. The body says
      * that their [playedBefore] past rounds stay and what of this round ([status]) is dropped;

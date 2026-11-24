@@ -136,7 +136,7 @@ sealed interface Route : NavKey {
     @Serializable
     data class PlayerStats(val playerId: Long, val kind: GameKind? = null, val period: StatsPeriod = StatsPeriod.ALL_TIME) : Route
 
-    /** The Rewind story of game [gameId] (Game over), or `null` = of the stats with [kind] and [period]. */
+    /** The Rewind story of game [gameId] (Game over, the scoreboard, Home's history), or `null` = of the stats with [kind] and [period]. */
     @Serializable
     data class Story(val gameId: Long? = null, val kind: GameKind? = null, val period: StatsPeriod = StatsPeriod.ALL_TIME) : Route
 

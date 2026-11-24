@@ -13,6 +13,7 @@ import net.moesli.scan7.ui.history.subtitle
 import net.moesli.scan7.ui.history.toScoreboardUi
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class HomeHistoryTest {
@@ -87,6 +88,19 @@ class HomeHistoryTest {
         // A joined copy: the tag comes first, so an ellipsis at large font scales never hides it.
         assertEquals("Joined · Philip · 1 round · not finished", g.toPastGameUi(players, joinedFrom = "Philip").detail.en)
         assertEquals("Beigetreten · 1 Runde · nicht beendet", g.toPastGameUi(players, joinedFrom = "").detail.de)
+    }
+
+    /** Rewind: played to an end with a closed round; not abandoned, not a joined copy whose host never finished. */
+    @Test
+    fun rewind_onlyForGamesPlayedToAnEnd() {
+        assertTrue(start.playRound(200, 0, 0).toPastGameUi(players).hasRewind)
+        assertTrue(start.playRound(30, 50, 10).nextRound().endGame(now = 900).toPastGameUi(players).hasRewind)
+        assertTrue(start.playRound(200, 0, 0).toPastGameUi(players, joinedFrom = "Philip").hasRewind)
+        assertFalse(start.toPastGameUi(players).hasRewind)
+        assertFalse(start.playRound(30, 50, 10).nextRound().abandon(now = 300).toPastGameUi(players).hasRewind)
+        assertFalse(start.playRound(30, 50, 10).toPastGameUi(players, joinedFrom = "Philip").hasRewind)
+        // Edited below the target again: not over any more.
+        assertFalse(start.playRound(200, 0, 0).scorePoints(1, 20, 5, round = 1).toPastGameUi(players).hasRewind)
     }
 
     @Test

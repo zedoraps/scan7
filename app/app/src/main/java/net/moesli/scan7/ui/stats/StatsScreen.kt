@@ -4,6 +4,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -15,17 +19,23 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -42,12 +52,14 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import net.moesli.scan7.R
 import net.moesli.scan7.data.AppGraph
 import net.moesli.scan7.data.GameRepository
 import net.moesli.scan7.data.GameSnapshot
+import net.moesli.scan7.data.outlivingUi
 import net.moesli.scan7.game.GameKind
 import net.moesli.scan7.game.GameState
 import net.moesli.scan7.game.Player
@@ -56,19 +68,26 @@ import net.moesli.scan7.stats.PlayerStats
 import net.moesli.scan7.stats.StatsFilter
 import net.moesli.scan7.stats.StatsPeriod
 import net.moesli.scan7.stats.StatsSummary
+import net.moesli.scan7.stats.closedRounds
 import net.moesli.scan7.stats.computeStats
+import net.moesli.scan7.stats.countedSince
 import net.moesli.scan7.ui.components.PlayerAvatar
 import net.moesli.scan7.ui.components.LeaderBadge
+import net.moesli.scan7.ui.components.Confirmations
 import net.moesli.scan7.ui.components.PrimaryButton
+import net.moesli.scan7.ui.components.Scan7ConfirmDialog
+import net.moesli.scan7.ui.components.SecondaryButton
 import net.moesli.scan7.ui.components.ScreenHeader
 import net.moesli.scan7.ui.components.SectionLabel
 import net.moesli.scan7.ui.components.SegmentedChoice
 import net.moesli.scan7.ui.components.avatarSizeForHeight
 import net.moesli.scan7.ui.components.FitText
+import net.moesli.scan7.ui.components.bottomButtonsInsets
 import net.moesli.scan7.ui.components.centeredMaxWidth
 import net.moesli.scan7.ui.components.headerInsets
 import net.moesli.scan7.ui.components.scan7Clickable
 import net.moesli.scan7.ui.home.rememberHomeDateFormat
+import net.moesli.scan7.ui.round.ToastPanel
 import net.moesli.scan7.ui.text.chipText
 import net.moesli.scan7.ui.text.formatPoints
 import net.moesli.scan7.ui.text.resolve
@@ -79,15 +98,30 @@ import net.moesli.scan7.ui.theme.Scan7Spacing
 import net.moesli.scan7.ui.theme.Scan7Theme
 import net.moesli.scan7.ui.theme.Scan7Type
 
-/** What every stats screen works on: this phone's own past games (joined copies belong to the host) and everyone in them. */
-data class StatsData(val games: List<GameState>, val players: Map<Long, Player>) {
+/**
+ * What every stats screen works on: this phone's own past games (joined copies belong to the host)
+ * that count, i.e. ended [since] the last "Reset statistics" (`null` = all of them), and everyone in
+ * them. [hidden] = the games from before it.
+ */
+data class StatsData(
+    val games: List<GameState>,
+    val players: Map<Long, Player>,
+    val since: Long? = null,
+    val hidden: List<GameState> = emptyList(),
+) {
     val name: (Long) -> String get() = { players[it]?.name.orEmpty() }
 
+    /** Nothing played counts (any more), but "Count all games" would bring games back. */
+    val onlyHidden: Boolean get() = games.none { it.closedRounds.isNotEmpty() } && hidden.any { it.closedRounds.isNotEmpty() }
+
     companion object {
-        fun of(past: List<GameSnapshot>): StatsData {
+        fun of(past: List<GameSnapshot>, since: Long? = null): StatsData {
             val own = past.filter { !it.isJoined }
+            val states = own.map { it.state }
+            val counted = states.countedSince(since)
             // Every snapshot carries all players (GameRepository.pastGames), not only its own game's.
-            return StatsData(own.map { it.state }, own.firstOrNull()?.players.orEmpty())
+            val ids = counted.map { it.id }.toSet()
+            return StatsData(counted, own.firstOrNull()?.players.orEmpty(), since, states.filter { it.id !in ids })
         }
     }
 }
@@ -95,7 +129,9 @@ data class StatsData(val games: List<GameState>, val players: Map<Long, Player>)
 /** Own past games as [StatsData], `null` until the DB answered. */
 @Composable
 internal fun rememberStatsData(repository: GameRepository = AppGraph.repository(LocalContext.current)): StatsData? {
-    val flow = remember(repository) { repository.pastGames.map { StatsData.of(it) }.flowOn(Dispatchers.Default) }
+    val flow = remember(repository) {
+        combine(repository.pastGames, repository.statsSince) { past, since -> StatsData.of(past, since) }.flowOn(Dispatchers.Default)
+    }
     val data by flow.collectAsStateWithLifecycle(initialValue = null)
     return data
 }
@@ -114,8 +150,14 @@ fun StatsRoute(onBack: () -> Unit, onPlayer: (id: Long, filter: StatsFilter) -> 
     var kind by rememberSaveable { mutableStateOf<GameKind?>(null) }
     var period by rememberSaveable { mutableStateOf(StatsPeriod.ALL_TIME) }
     val filter = StatsFilter(kind, period)
-    val data = rememberStatsData()
+    val repository = AppGraph.repository(LocalContext.current)
+    val data = rememberStatsData(repository)
     val summary = rememberStats(data, filter)
+    val scope = rememberCoroutineScope()
+    val snackbar = remember { SnackbarHostState() }
+    val countedAll = stringResource(R.string.stats_counted_all)
+    val undo = stringResource(R.string.action_undo)
+    val onFilter = { f: StatsFilter -> kind = f.kind; period = f.period }
     if (data == null || summary == null) {
         Box(Modifier.fillMaxSize().background(Scan7Theme.colors.ground))
         return
@@ -123,7 +165,25 @@ fun StatsRoute(onBack: () -> Unit, onPlayer: (id: Long, filter: StatsFilter) -> 
     StatsScreen(
         summary = summary,
         players = data.players,
-        onFilter = { kind = it.kind; period = it.period },
+        since = data.since,
+        onReset = {
+            // The filters may hide themselves with fewer games: nothing stays filtered out of sight.
+            onFilter(StatsFilter())
+            // Its Undo would bring an older date back.
+            snackbar.currentSnackbarData?.dismiss()
+            scope.launch { runCatching { outlivingUi { repository.resetStats() } } }
+        },
+        onCountAll = {
+            val before = data.since
+            scope.launch {
+                runCatching { outlivingUi { repository.setStatsSince(null) } }.onFailure { return@launch }
+                // Not asked first, so it can be taken back: the date isn't lost.
+                val result = snackbar.showSnackbar(countedAll, undo, duration = SnackbarDuration.Long)
+                if (result == SnackbarResult.ActionPerformed) runCatching { outlivingUi { repository.setStatsSince(before) } }
+            }
+        },
+        snackbar = snackbar,
+        onFilter = onFilter,
         onBack = onBack,
         onPlayer = { onPlayer(it, filter) },
         onRewind = { onRewind(filter) },
@@ -132,7 +192,9 @@ fun StatsRoute(onBack: () -> Unit, onPlayer: (id: Long, filter: StatsFilter) -> 
 
 /**
  * Stats (docs/dev/STATS.md): filters (game, all time | last night), totals, Rewind, the podium and
- * the wins ranking (tap = that player's page), bust rates and the records.
+ * the wins ranking (tap = that player's page), bust rates and the records. At the very end "Reset
+ * statistics" ([onReset], asks first); after one, [since] shows on top with "Count all games"
+ * ([onCountAll]).
  */
 @Composable
 fun StatsScreen(
@@ -143,21 +205,66 @@ fun StatsScreen(
     onPlayer: (Long) -> Unit,
     onRewind: () -> Unit,
     modifier: Modifier = Modifier,
+    since: Long? = null,
+    onReset: () -> Unit = {},
+    onCountAll: () -> Unit = {},
+    snackbar: SnackbarHostState = remember { SnackbarHostState() },
+) {
+    Box(modifier.fillMaxSize().background(Scan7Theme.colors.ground)) {
+        StatsContent(summary, players, onFilter, onBack, onPlayer, onRewind, since, onReset, onCountAll)
+        SnackbarHost(
+            snackbar,
+            Modifier.align(Alignment.BottomCenter).centeredMaxWidth().padding(horizontal = Scan7Spacing.screenMargin).bottomButtonsInsets(),
+        ) { ToastPanel(it.visuals.message, it.visuals.actionLabel, it.visuals.actionLabel.orEmpty(), onAction = it::performAction) }
+    }
+}
+
+@Composable
+private fun StatsContent(
+    summary: StatsSummary,
+    players: Map<Long, Player>,
+    onFilter: (StatsFilter) -> Unit,
+    onBack: () -> Unit,
+    onPlayer: (Long) -> Unit,
+    onRewind: () -> Unit,
+    since: Long?,
+    onReset: () -> Unit,
+    onCountAll: () -> Unit,
 ) {
     val colors = Scan7Theme.colors
     val dates = rememberHomeDateFormat()
     val now = remember { System.currentTimeMillis() }
+    val sinceText = since?.let { stringResource(R.string.stats_since, dates.date(it, withYear = true)) }
+    var confirmReset by rememberSaveable { mutableStateOf(false) }
+    if (confirmReset) {
+        Scan7ConfirmDialog(
+            Confirmations.resetStats(),
+            onConfirm = {
+                confirmReset = false
+                onReset()
+            },
+            onCancel = { confirmReset = false },
+        )
+    }
     Column(
-        modifier
+        Modifier
             .fillMaxSize()
-            .background(colors.ground)
             .centeredMaxWidth()
             .padding(horizontal = Scan7Spacing.screenMargin),
     ) {
         ScreenHeader(stringResource(R.string.stats_title), onBack, Modifier.headerInsets())
         if (summary.nights.isEmpty()) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text(stringResource(R.string.stats_empty), color = colors.textMuted, style = Scan7Type.text15, textAlign = TextAlign.Center)
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(Scan7Spacing.l, Alignment.CenterVertically),
+                modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding(),
+            ) {
+                val empty = stringResource(if (since == null) R.string.stats_empty else R.string.stats_empty_since)
+                Text(empty, color = colors.textMuted, style = Scan7Type.text15, textAlign = TextAlign.Center)
+                if (sinceText != null) {
+                    Text(sinceText, color = colors.textMuted, style = Scan7Type.text13, textAlign = TextAlign.Center)
+                    SecondaryButton(stringResource(R.string.stats_count_all), onCountAll, Modifier.fillMaxWidth(), height = Scan7Spacing.minTouch + Scan7Spacing.s)
+                }
             }
             return@Column
         }
@@ -167,12 +274,17 @@ fun StatsScreen(
             verticalArrangement = Arrangement.spacedBy(Scan7Spacing.s),
             modifier = Modifier.fillMaxSize().navigationBarsPadding(),
         ) {
-            item(key = "filters") { Filters(summary, onFilter, summary.lastNight?.let { dates.day(it.start, now) }) }
+            if (sinceText != null) item(key = "since") { SinceLine(sinceText, onCountAll) }
+            item(key = "filters") { Filters(summary, onFilter, summary.lastNight?.let { dates.day(it.start, now) }, since) }
             item(key = "tiles") { Tiles(summary, Modifier.padding(top = Scan7Spacing.s)) }
             item(key = "rewind") {
-                val night = summary.filter.period == StatsPeriod.LAST_NIGHT
+                val label = when {
+                    summary.filter.period == StatsPeriod.LAST_NIGHT -> R.string.stats_rewind_night
+                    since != null -> R.string.stats_rewind_since
+                    else -> R.string.stats_rewind_all
+                }
                 PrimaryButton(
-                    stringResource(if (night) R.string.stats_rewind_night else R.string.stats_rewind_all),
+                    stringResource(label),
                     onRewind,
                     Modifier.fillMaxWidth().padding(top = Scan7Spacing.s),
                     height = Scan7Spacing.minTouch + Scan7Spacing.s,
@@ -199,8 +311,39 @@ fun StatsScreen(
                 item(key = "records-label") { Section(stringResource(R.string.stats_records)) }
                 items(records, key = { "record-${it.label}" }) { r -> RecordRow(r.label, r.players, r.value, detail = r.detail, bust = r.bust) }
             }
+            item(key = "reset") {
+                Box(Modifier.fillMaxWidth().padding(top = Scan7Spacing.l), contentAlignment = Alignment.Center) {
+                    QuietAction(stringResource(R.string.stats_reset), { confirmReset = true }, colors.textMuted)
+                }
+            }
         }
     }
+}
+
+/** After a reset: "Since Nov 23, 2026" and its undo (below each other when they don't fit in a line). */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun SinceLine(since: String, onCountAll: () -> Unit) {
+    FlowRow(
+        horizontalArrangement = Arrangement.SpaceBetween,
+        itemVerticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Text(since, color = Scan7Theme.colors.textMuted, style = Scan7Type.text13)
+        QuietAction(stringResource(R.string.stats_count_all), onCountAll, Scan7Theme.colors.accent)
+    }
+}
+
+/** A text action that wraps (unlike [net.moesli.scan7.ui.components.TextLinkButton], cut at large font scales), flush with its neighbours. */
+@Composable
+private fun QuietAction(text: String, onClick: () -> Unit, color: Color) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .heightIn(min = Scan7Spacing.minTouch)
+            .clip(RoundedCornerShape(Scan7Radii.iconButton))
+            .scan7Clickable(onClick),
+    ) { Text(text, color = color, style = Scan7Type.text13, textAlign = TextAlign.Center) }
 }
 
 @Composable
@@ -208,14 +351,23 @@ private fun Section(text: String) =
     SectionLabel(text, Modifier.padding(top = Scan7Spacing.l, bottom = Scan7Spacing.xxs).semantics { heading() })
 
 @Composable
-private fun Filters(summary: StatsSummary, onFilter: (StatsFilter) -> Unit, night: String?) {
+private fun Filters(summary: StatsSummary, onFilter: (StatsFilter) -> Unit, night: String?, since: Long?) {
     val filter = summary.filter
     Column(verticalArrangement = Arrangement.spacedBy(Scan7Spacing.s)) {
         if (summary.nights.size > 1) {
             SegmentedChoice(
                 options = StatsPeriod.entries,
                 selected = filter.period,
-                label = { uiText(if (it == StatsPeriod.ALL_TIME) R.string.stats_period_all else R.string.stats_period_night) },
+                label = {
+                    uiText(
+                        when {
+                            it == StatsPeriod.LAST_NIGHT -> R.string.stats_period_night
+                            // After a reset it isn't all the time.
+                            since != null -> R.string.story_all_games
+                            else -> R.string.stats_period_all
+                        },
+                    )
+                },
                 onSelect = { onFilter(filter.copy(period = it)) },
             )
             // Which night that is (of the chosen game): shown while it is the filter.

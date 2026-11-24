@@ -58,6 +58,8 @@
     <!-- Game over -->
     <string name="gameover_highlights">Highlights</string>
     <string name="gameover_rewind">Rewind this game</string>
+    <!-- The scoreboard header's link of a finished game: short -->
+    <string name="scoreboard_rewind">Rewind</string>
     <string name="stats_race">The race</string>
     <string name="stats_race_description">Race chart over %1$s. %2$s. Final totals: %3$s.</string>
     <string name="stats_race_target">Target %1$d</string>
@@ -163,4 +165,14 @@
     <!-- TalkBack (not "Mia won": the past games below say that). -->
     <string name="stats_teaser_won_spoken">Most wins: %1$s, %2$d</string>
     <string name="story_all_games">All games</string>
+    <string name="stats_since">Since %1$s</string>
+    <string name="stats_count_all">Count all games</string>
+    <string name="stats_reset">Reset statistics</string>
+    <string name="stats_empty_since">Fresh start: your next game shows up here.</string>
+    <string name="stats_teaser_restart">Fresh start: your next game counts.</string>
+    <string name="stats_rewind_since">Rewind your games</string>
+    <string name="story_kicker_since">Your games</string>
+    <string name="confirm_reset_stats_title">Reset statistics?</string>
+    <string name="confirm_reset_stats_body">From now on only new games count. Your past games stay in the history, and you can count them again any time.</string>
+    <string name="stats_counted_all">All games count again.</string>
 </resources>

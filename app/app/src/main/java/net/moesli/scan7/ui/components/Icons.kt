@@ -118,6 +118,7 @@ private object Vectors {
     }
     val warning by lazy { vector("Warning", "M12 3.5L2.5 20h19zM12 10v4.5M12 17v0.6", 2f) }
     val scoreboard by lazy { vector("Scoreboard", roundRect(4f, 5f, 16f, 14f, 2f) + "M4 10h16M10 5v14", 2f) }
+    val rewind by lazy { vector("Rewind", "M11 6.5l-7 5.5 7 5.5zM20 6.5l-7 5.5 7 5.5z", 2f) }
     val flag by lazy { vector("Flag", "M6 21V4M6 4h11l-2.5 4L17 12H6", 2f) }
     val home by lazy { vector("Home", "M3.5 11.5L12 4l8.5 7.5M6 9.5V20h12V9.5", 2f) }
     /**
@@ -281,6 +282,10 @@ fun WarningIcon(color: Color, modifier: Modifier = Modifier, size: Dp = 18.dp) =
 /** Scoreboard grid (round menu). */
 @Composable
 fun ScoreboardIcon(color: Color, modifier: Modifier = Modifier, size: Dp = 20.dp) = VectorIcon(Vectors.scoreboard, color, size, modifier)
+
+/** Two triangles to the left (the Rewind story of a past game). */
+@Composable
+fun RewindIcon(color: Color, modifier: Modifier = Modifier, size: Dp = 20.dp) = VectorIcon(Vectors.rewind, color, size, modifier)
 
 /** Finish flag (round menu "End game"). */
 @Composable

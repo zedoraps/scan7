@@ -167,7 +167,7 @@ fun WarningButton(
             .padding(horizontal = Scan7Spacing.m),
     ) {
         WarningIcon(colors.warning, size = 18.dp)
-        Text(text, color = colors.warning, style = textStyle, textAlign = TextAlign.Center, maxLines = 1)
+        ButtonLabel(text, textStyle.copy(color = colors.warning))
     }
 }
 

@@ -56,6 +56,7 @@ import net.moesli.scan7.ui.components.Confirmations
 import net.moesli.scan7.ui.components.Scan7ConfirmDialog
 import net.moesli.scan7.ui.components.ChevronRightIcon
 import net.moesli.scan7.ui.components.PlayersIcon
+import net.moesli.scan7.ui.components.RewindIcon
 import net.moesli.scan7.ui.components.ScoreboardIcon
 import net.moesli.scan7.ui.components.WarningIcon
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -126,6 +127,12 @@ import net.moesli.scan7.ui.components.PlayerUi
 import net.moesli.scan7.ui.components.PrimaryButton
 import net.moesli.scan7.ui.components.SecondaryButton
 import net.moesli.scan7.ui.components.SectionLabel
+import net.moesli.scan7.ui.stats.BannerFactUi
+import net.moesli.scan7.ui.stats.HOME_BANNER_PAUSED_KEY
+import net.moesli.scan7.ui.stats.HomeBanner
+import net.moesli.scan7.ui.stats.lastNightStats
+import net.moesli.scan7.ui.stats.rememberHomeBanner
+import net.moesli.scan7.stats.StatsSummary
 import net.moesli.scan7.ui.stats.StatsData
 import net.moesli.scan7.ui.stats.StatsTeaserCard
 import net.moesli.scan7.ui.stats.StatsTeaserUi
@@ -173,6 +180,10 @@ data class HomeUiState(
     val now: Long = 0,
     /** The stats card between the Resume card and the past games, `null` before the first closed round. */
     val stats: StatsTeaserUi? = null,
+    /** The stats card's facts; two or more = it is the rotating [HomeBanner]. */
+    val banner: List<BannerFactUi> = emptyList(),
+    /** The banner's pause button was pressed (remembered). */
+    val bannerPaused: Boolean = false,
 )
 
 /** Resume card data for the repository's active game. */
@@ -227,8 +238,12 @@ fun HomeScreen(
     onProfile: (() -> Unit)? = null,
     /** A joined game's long-press "Save players to my list". */
     onSavePlayers: (gameId: Long) -> Unit = {},
+    onRewind: (gameId: Long) -> Unit = {},
     /** The stats card: opens Stats. */
     onStats: () -> Unit = {},
+    /** A banner fact about one player: opens that player's page. */
+    onPlayerStats: (playerId: Long) -> Unit = {},
+    onBannerPaused: (Boolean) -> Unit = {},
 ) {
     val colors = Scan7Theme.colors
     val dates = rememberHomeDateFormat()
@@ -282,7 +297,24 @@ fun HomeScreen(
                     state.past.isEmpty() -> item(key = "intro") { Intro(hasPlayers = state.playerCount > 0) }
                 }
                 state.stats?.let { stats ->
-                    item(key = "stats") { StatsTeaserCard(stats, state.now, dates, onStats, Modifier.animateItem(), quiet = resume != null) }
+                    item(key = "stats") {
+                        if (state.banner.size < 2) {
+                            StatsTeaserCard(stats, state.now, dates, onStats, Modifier.animateItem(), quiet = resume != null)
+                        } else {
+                            HomeBanner(
+                                state.banner,
+                                stats,
+                                state.now,
+                                dates,
+                                paused = state.bannerPaused,
+                                onPaused = onBannerPaused,
+                                onStats = onStats,
+                                onPlayer = onPlayerStats,
+                                modifier = Modifier.animateItem(),
+                                quiet = resume != null,
+                            )
+                        }
+                    }
                 }
                 if (state.past.isNotEmpty()) {
                     item(key = "past-label") {
@@ -303,6 +335,7 @@ fun HomeScreen(
                             // Only while enough of its players for that game are still stored (not deleted);
                             // a solo game: its player (opens the Solo challenge setup).
                             onSamePlayers = if (game.lineup.isNotEmpty() && (game.solo || game.lineup.size >= newGameMinPlayers(game.kind))) ({ onSamePlayers(game) }) else null,
+                            onRewind = if (game.hasRewind) ({ onRewind(game.gameId) }) else null,
                             // A joined game: its players can go into this phone's list (they're hidden until then).
                             onSavePlayers = if (game.joinedFrom != null) ({ onSavePlayers(game.gameId) }) else null,
                             modifier = Modifier.animateItem(),
@@ -445,6 +478,7 @@ private fun PastGameRow(
     modifier: Modifier = Modifier,
     onSamePlayers: (() -> Unit)? = null,
     onSavePlayers: (() -> Unit)? = null,
+    onRewind: (() -> Unit)? = null,
 ) {
     val colors = Scan7Theme.colors
     var menu by remember { mutableStateOf(false) }
@@ -452,6 +486,7 @@ private fun PastGameRow(
     val openLabel = stringResource(R.string.home_game_open_scoreboard)
     val deleteLabel = stringResource(R.string.home_game_delete)
     val samePlayersLabel = stringResource(R.string.home_game_same_players)
+    val rewindLabel = stringResource(R.string.gameover_rewind)
     val shape = RoundedCornerShape(Scan7Radii.card)
     val won = game.outcome != PastOutcome.ABANDONED && game.winners.isNotEmpty()
     val date = historyDate(game.finishedAt, now, dates::time, dates::date).resolve()
@@ -504,6 +539,7 @@ private fun PastGameRow(
                     onClick(label = openLabel) { onClick(); true }
                     // A long-press isn't discoverable with TalkBack: offer the menu's actions directly.
                     customActions = listOfNotNull(
+                        onRewind?.let { rewind -> CustomAccessibilityAction(rewindLabel) { rewind(); true } },
                         onSamePlayers?.let { same -> CustomAccessibilityAction(samePlayersLabel) { same(); true } },
                         onSavePlayers?.let { save -> CustomAccessibilityAction(savePlayersLabel) { save(); true } },
                         CustomAccessibilityAction(deleteLabel) { onDelete(); true },
@@ -520,6 +556,7 @@ private fun PastGameRow(
             samePlayersLabel = samePlayersLabel,
             onSamePlayers = onSamePlayers,
             onSavePlayers = onSavePlayers,
+            onRewind = onRewind,
         )
     }
 }
@@ -543,7 +580,7 @@ private fun Modifier.gameLongPress(onClick: () -> Unit, clickLabel: String, onLo
  * Long-press menu of a Home game: an M3 [DropdownMenu] anchored at the row, restyled like the
  * scan split-button menu (`surface`, line border, radius 12, no shadow) with round-menu rows
  * (text 15, >= 56 dp, leading icons): [openLabel] (Open scoreboard / Resume), for a past game
- * "Same players" ([onSamePlayers]: New game on the game step, like Game over's button) and
+ * "Rewind this game" ([onRewind]: its story), "Same players" ([onSamePlayers]: New game on the game step, like Game over's button) and
  * "Delete game" in the warning style (→ [onDelete], the confirmation). All close the menu first.
  */
 @Composable
@@ -557,6 +594,7 @@ private fun GameMenu(
     samePlayersLabel: String = "",
     onSamePlayers: (() -> Unit)? = null,
     onSavePlayers: (() -> Unit)? = null,
+    onRewind: (() -> Unit)? = null,
 ) {
     val colors = Scan7Theme.colors
     DropdownMenu(
@@ -573,6 +611,12 @@ private fun GameMenu(
         GameMenuItem(openLabel, colors.text, openIcon) {
             onDismiss()
             onOpen()
+        }
+        if (onRewind != null) {
+            GameMenuItem(stringResource(R.string.gameover_rewind), colors.text, { RewindIcon(it) }) {
+                onDismiss()
+                onRewind()
+            }
         }
         if (onSamePlayers != null) {
             GameMenuItem(samePlayersLabel, colors.text, { PlayersIcon(it) }) {
@@ -796,13 +840,23 @@ fun HomeRoute(
     onJoin: (() -> Unit)? = null,
     onSolo: (() -> Unit)? = null,
     onStats: () -> Unit = {},
+    onRewind: (gameId: Long) -> Unit = {},
+    onPlayerStats: (playerId: Long) -> Unit = {},
 ) {
     val context = LocalContext.current
     // One loaded state for all three, `null` until the DB answered: an empty initial list would
     // show the "no players" Home for a frame before the Resume card on a cold start.
     val dataFlow = remember(repository) {
-        combine(repository.resumeGame, repository.players, repository.pastGames) { active, players, past ->
-            HomeData(active, players, past.map { it.toPastGameUi() }, statsTeaser(StatsData.of(past)))
+        combine(
+            repository.resumeGame,
+            repository.players,
+            repository.pastGames,
+            repository.statsSince,
+            repository.setting(HOME_BANNER_PAUSED_KEY),
+        ) { active, players, past, since, paused ->
+            val stats = StatsData.of(past, since)
+            val night = lastNightStats(stats)
+            HomeData(active, players, past.map { it.toPastGameUi() }, stats, night, statsTeaser(stats, night), paused == "true")
         }.flowOn(Dispatchers.Default)
     }
     val data by dataFlow.collectAsStateWithLifecycle(initialValue = null)
@@ -821,7 +875,9 @@ fun HomeRoute(
         Box(modifier.fillMaxSize().background(Scan7Theme.colors.ground))
         return
     }
-    val (active, players, past, stats) = loaded
+    val (active, players, past, statsData, night, stats, bannerPaused) = loaded
+    val playing = remember(active) { active?.takeIf { !it.isJoined }?.state?.everyoneIds.orEmpty().toSet() }
+    val banner = rememberHomeBanner(statsData, night, stats, playing)
     HomeScreen(
         state = HomeUiState(
             resume = active?.toResumeUi(),
@@ -834,6 +890,8 @@ fun HomeRoute(
             // Relative dates ("Today") only need to be right when Home is (re)composed.
             now = System.currentTimeMillis(),
             stats = stats,
+            banner = banner,
+            bannerPaused = bannerPaused,
         ),
         onResume = onResume,
         onNewGame = onNewGame,
@@ -845,9 +903,12 @@ fun HomeRoute(
         onJoin = onJoin,
         onSolo = onSolo,
         onStats = onStats,
+        onPlayerStats = onPlayerStats,
+        onBannerPaused = { on -> scope.launch { runCatching { outlivingUi { repository.putSetting(HOME_BANNER_PAUSED_KEY, on.toString()) } } } },
         onSamePlayers = onSamePlayers,
         onProfile = if (onJoin != null) ({ editProfile = true }) else null,
         onSavePlayers = { savePlayersOf = it },
+        onRewind = onRewind,
         onDeleteGame = { id ->
             scope.launch {
                 runCatching {
@@ -874,7 +935,15 @@ object HomeLoading {
 }
 
 /** What Home shows from the DB, loaded together (HomeRoute). */
-private data class HomeData(val active: GameSnapshot?, val players: List<Player>, val past: List<PastGameUi>, val stats: StatsTeaserUi?)
+private data class HomeData(
+    val active: GameSnapshot?,
+    val players: List<Player>,
+    val past: List<PastGameUi>,
+    val statsData: StatsData,
+    val night: StatsSummary,
+    val stats: StatsTeaserUi?,
+    val bannerPaused: Boolean,
+)
 
 internal val SampleResume = ResumeGameUi(
     gameId = 1,

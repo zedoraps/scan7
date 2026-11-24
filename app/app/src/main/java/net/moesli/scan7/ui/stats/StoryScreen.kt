@@ -56,7 +56,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
@@ -157,12 +156,12 @@ fun StoryRoute(gameId: Long?, filter: StatsFilter, onClose: () -> Unit) {
     var story by remember { mutableStateOf<Pair<List<StoryCard>, Map<Long, Player>>?>(null) }
     LaunchedEffect(gameId, filter) {
         story = withContext(Dispatchers.Default) {
-            val data = StatsData.of(repository.pastGames.first())
+            val data = StatsData.of(repository.pastGames.first(), repository.statsSince.first())
             val snap = gameId?.let { repository.observeGame(it).first() }
             when {
                 gameId != null && snap == null -> emptyList<StoryCard>() to emptyMap()
-                snap != null -> gameStoryOf(snap.state, if (snap.isJoined) emptyList() else data.games) { snap.players[it]?.name.orEmpty() } to snap.players
-                else -> statsStory(computeStats(data.games, filter), data.name) to data.players
+                snap != null -> gameStoryOf(snap.state, if (snap.isJoined) emptyList() else data.games + data.hidden) { snap.players[it]?.name.orEmpty() } to snap.players
+                else -> statsStory(computeStats(data.games, filter), data.name, data.since) to data.players
             }
         }
     }
@@ -222,6 +221,7 @@ fun StoryScreen(cards: List<StoryCard>, players: Map<Long, Player>, onClose: () 
     var settled by remember(current, auto) { mutableStateOf(!auto) }
     var sharing by remember { mutableStateOf(false) }
     val layer = rememberGraphicsLayer()
+    var softwareCard by remember { mutableStateOf<SoftwareCard?>(null) }
     val tint = storyTint(card, players)
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
@@ -282,6 +282,14 @@ fun StoryScreen(cards: List<StoryCard>, players: Map<Long, Player>, onClose: () 
                                 this@drawWithContent.drawContent()
                                 stamp.draw(this, margin)
                             }
+                            softwareCard?.takeIf { !it.isDrawn }?.let { target ->
+                                drawInto(target.image) {
+                                    storyBackdrop(tint, card.tone)
+                                    this@drawWithContent.drawContent()
+                                    stamp.draw(this, margin)
+                                }
+                                target.setDrawn()
+                            }
                         }
                         drawContent()
                     },
@@ -302,11 +310,21 @@ fun StoryScreen(cards: List<StoryCard>, players: Map<Long, Player>, onClose: () 
                         paused = true
                         settled = true
                         sharing = true
-                        // Recompose, jump to the end, draw.
-                        repeat(SETTLE_FRAMES) { withFrameNanos { } }
-                        // Not drawn yet (the screen went away meanwhile): nothing to share.
-                        val done = layer.size != IntSize.Zero && shareCard(context, layer.toImageBitmap().asAndroidBitmap(), colors.ground, shareLabel)
-                        sharing = false
+                        val done = try {
+                            // Recompose, jump to the end, draw.
+                            repeat(SETTLE_FRAMES) { withFrameNanos { } }
+                            var image = captureCard(layer)
+                            // Not drawn yet (the screen went away meanwhile): nothing to share.
+                            if (image == null && layer.size != IntSize.Zero) {
+                                val target = SoftwareCard(layer.size)
+                                softwareCard = target
+                                image = target.await()
+                            }
+                            shareCard(context, image, colors.ground, shareLabel)
+                        } finally {
+                            softwareCard = null
+                            sharing = false
+                        }
                         if (!done) snackbar.showSnackbar(shareFailed)
                     }
                 }
@@ -328,7 +346,7 @@ fun StoryScreen(cards: List<StoryCard>, players: Map<Long, Player>, onClose: () 
 
 /** A screen reader explores by touch (also one turned on meanwhile): the story doesn't move on by itself and its cards don't move. */
 @Composable
-private fun rememberTouchExploration(): Boolean {
+internal fun rememberTouchExploration(): Boolean {
     val context = LocalContext.current
     val manager = remember(context) { context.getSystemService(Context.ACCESSIBILITY_SERVICE) as AccessibilityManager }
     var on by remember(manager) { mutableStateOf(manager.isTouchExplorationEnabled) }
@@ -353,6 +371,7 @@ private fun spokenCard(card: StoryCard, players: Map<Long, Player>, position: In
         stringResource(R.string.story_position, position, count),
         card.kicker.resolve(),
         card.at?.let { dates.day(it, now) },
+        card.since?.let { stringResource(R.string.stats_since, dates.date(it, withYear = true)) },
         names,
         card.value?.resolve(),
         card.detail?.resolve(),
@@ -397,14 +416,16 @@ private class ShareStamp(private val mark: androidx.compose.ui.text.TextLayoutRe
     }
 }
 
-/** The [ShareStamp] of this story: a game's or night's date, else "All games". */
+/** The [ShareStamp] of this story: a game's or night's date, else "All games" ("Since …" after a reset). */
 @Composable
 private fun rememberShareStamp(cards: List<StoryCard>): ShareStamp {
     val colors = Scan7Theme.colors
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
     val dates = rememberHomeDateFormat()
-    val date = cards.first().at?.let { dates.date(it, withYear = true) } ?: stringResource(R.string.story_all_games)
+    val date = cards.first().at?.let { dates.date(it, withYear = true) }
+        ?: cards.first().since?.let { stringResource(R.string.stats_since, dates.date(it, withYear = true)) }
+        ?: stringResource(R.string.story_all_games)
     return remember(colors, date, density) {
         val mark = buildAnnotatedString {
             withStyle(SpanStyle(color = colors.text)) { append("scan") }
@@ -481,6 +502,9 @@ private fun CardContent(card: StoryCard, players: Map<Long, Player>, settled: Bo
                 modifier = Modifier.graphicsLayer { alpha = if (revealed) 1f else 0f },
             ) {
                 card.at?.let { Text(dates.day(it, now), color = colors.text, style = Scan7Type.text15) }
+                card.since?.let {
+                    Text(stringResource(R.string.stats_since, dates.date(it, withYear = true)), color = colors.text, style = Scan7Type.text15)
+                }
                 if (race != null) {
                     RaceChart(
                         race,
@@ -666,7 +690,7 @@ private fun DrawScope.confettiCard(color: Color, x: Float, y: Float, w: Float) =
 private const val CONFETTI = 36
 
 @Composable
-private fun PlayPauseGlyph(paused: Boolean, color: Color) = Canvas(Modifier.size(16.dp)) {
+internal fun PlayPauseGlyph(paused: Boolean, color: Color, glyph: Dp = 16.dp) = Canvas(Modifier.size(glyph)) {
     if (paused) {
         val play = Path().apply {
             moveTo(size.width * 0.2f, 0f)

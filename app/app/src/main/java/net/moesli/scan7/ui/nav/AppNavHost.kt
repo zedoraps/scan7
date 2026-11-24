@@ -39,6 +39,8 @@ import net.moesli.scan7.Brand
 import net.moesli.scan7.ui.solo.SoloSetupRoute
 import net.moesli.scan7.R
 import net.moesli.scan7.ui.history.AdjustmentsDialog
+import net.moesli.scan7.ui.history.ScoreboardRewind
+import net.moesli.scan7.stats.hasRewind
 import net.moesli.scan7.camera.CameraScreen
 import net.moesli.scan7.data.AppGraph
 import net.moesli.scan7.data.outlivingUi
@@ -244,6 +246,7 @@ private fun Screen(route: Route, nav: EntryNav, debug: DebugLaunch, models: List
             onPlayers = { nav.push(Route.Players) },
             onDebug = { nav.push(Route.Debug(DebugScreen.HOME)) },
             onAbout = { nav.push(Route.About()) },
+            onRewind = { nav.push(Route.Story(it)) },
             // The live joined game opens its round screen; other past games their scoreboard.
             onPastGame = { if (it == shareRuntime.state.value.guest?.localGameId) nav.push(Route.Round(it)) else nav.push(Route.Scoreboard(it)) },
             // Multiplayer: with a radio (play flavor), or the in-process demo in debug builds.
@@ -260,6 +263,7 @@ private fun Screen(route: Route, nav: EntryNav, debug: DebugLaunch, models: List
             // Brands with a solo game only (Scan7: Flip 7 + With a Vengeance; Scanjo has none).
             onSolo = if (soloGames(Brand.games).isNotEmpty()) ({ nav.push(Route.SoloSetup()) }) else null,
             onStats = { nav.push(Route.Stats) },
+            onPlayerStats = { nav.push(Route.PlayerStats(it)) },
         )
         Route.Players -> PlayersRoute(onBack = back)
         is Route.NewGame -> NewGameRoute(
@@ -379,7 +383,14 @@ private fun ScoreboardRoute(gameId: Long, nav: EntryNav) {
         // A joined game is a read-only copy.
         onEditResult = { round, playerId -> if (!snap.isJoined) nav.push(Route.Scan(gameId, playerId, ScanStart.EDIT, round)) },
         onBack = nav::pop,
-        trailing = { if (snap.isJoined) TextLinkButton(stringResource(R.string.save_players_action), { saving = true }) },
+        trailing = {
+            if (snap.isJoined) {
+                TextLinkButton(stringResource(R.string.save_players_action), { saving = true })
+            } else if (snap.state.hasRewind) {
+                // A finished game's story, also from the history (a joined copy: Home's long-press menu).
+                ScoreboardRewind { nav.push(Route.Story(gameId)) }
+            }
+        },
     )
     if (saving) SavePlayersDialog(snap, onDone = { saving = false })
     // Last removed edit, for the dialog's "Removed … · Undo" line (as in the player sheet).

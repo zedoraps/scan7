@@ -51,7 +51,7 @@ This is the screen inventory. [APP_FLOW.md](APP_FLOW.md) specifies the behaviour
 The entry point.
 - Scan7 wordmark.
 - **Resume game** (if one is unfinished) with round number, players' avatars and leader.
-- **Stats card** (12): last game night, what was played, who won most.
+- **Stats card** (12): last game night, what was played, who won most; with more to tell rotating facts (avatars, caps label, number, one sentence, dots, pause button), all the same height. After a statistics reset: "Fresh start: your next game counts."
 - **Past games** (game history): finished, ended-early and abandoned games, newest first, each with date, avatars, winner and points, and rounds. A tap opens 11 Scoreboard of that game (read-only for abandoned games).
 - **New game** (primary).
 - **Players** (manage list).
@@ -190,8 +190,10 @@ See [STATS.md](STATS.md). From 1.
 - Filters: All time | Last game night (its date below); All | one game (only with more than one).
 - Games, rounds, busts, Flip 7s; **Rewind all games** / **the game night** (12b).
 - Podium and wins ranking, bust rates, records. A ranking row opens 12a.
+- After a reset: "Since Nov 23, 2026" · **Count all games** on top.
+- **Reset statistics**: a quiet text button at the very end (asks first).
 
-States: nothing played yet ("Finish a game and your stats show up here.").
+States: nothing played yet ("Finish a game and your stats show up here."); reset and no new game yet ("Fresh start: your next game shows up here.", since when, Count all games).
 
 ### 12a Player page
 Wins, win rate, points per round, bust rate; places of the last games; round results (BUST or points in tens); records; head-to-head.

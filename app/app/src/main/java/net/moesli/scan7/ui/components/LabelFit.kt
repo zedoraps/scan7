@@ -20,6 +20,8 @@ internal data class ButtonRowFit(val scale: Float, val texts: List<String>)
  * when that lets it stay larger.
  */
 internal fun fitButtonRow(labels: List<ButtonLabelSpec>, widthAt1: (String) -> Float, allowBreak: Boolean = true): ButtonRowFit {
+    // No button at all (Home without Solo and Join: a Scanjo build without a radio).
+    if (labels.isEmpty()) return ButtonRowFit(1f, emptyList())
     val options = labels.map { spec ->
         val oneLine = spec.scaleFor(widthAt1(spec.text))
         // A label with its own "\n" keeps its lines ([widthAt1] measures its widest line).

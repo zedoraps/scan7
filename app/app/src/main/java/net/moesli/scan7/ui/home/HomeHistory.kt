@@ -14,6 +14,7 @@ import net.moesli.scan7.game.Player
 import net.moesli.scan7.game.TieRule
 import net.moesli.scan7.game.hasSoloResult
 import net.moesli.scan7.game.isSolo
+import net.moesli.scan7.stats.hasRewind
 import net.moesli.scan7.ui.components.PlayerUi
 import net.moesli.scan7.ui.players.playerUis
 import net.moesli.scan7.ui.text.UiText
@@ -60,6 +61,8 @@ data class PastGameUi(
     val solo: Boolean = false,
     /** A solo game that reached the [target]: the headline is "Mia: 200 in 7 rounds". */
     val soloReached: Boolean = false,
+    /** It has a Rewind story ([GameState.hasRewind]). */
+    val hasRewind: Boolean = false,
 ) {
     /**
      * "Mia won", "Ben and Mia won", "Mia led" (abandoned), "Not finished" (abandoned, no points); a
@@ -137,6 +140,7 @@ fun GameState.toPastGameUi(players: Map<Long, Player>, joinedFrom: String? = nul
         onTie = onTie,
         solo = isSolo,
         soloReached = hasSoloResult,
+        hasRewind = hasRewind,
     )
 }
 

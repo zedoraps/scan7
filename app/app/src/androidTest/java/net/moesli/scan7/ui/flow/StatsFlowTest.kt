@@ -4,13 +4,16 @@ import android.app.Activity
 import android.app.Instrumentation
 import android.content.Intent
 import android.content.IntentFilter
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
 import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -118,6 +121,96 @@ class StatsFlowTest : FlowTest() {
         waitFor(hasContentDescription(str(R.string.story_kicker_winner), substring = true))
         Espresso.pressBack()
         waitFor(hasContentDescription(str(R.string.gameover_wins, "Anna"), substring = true))
+    }
+
+    /** A finished game from the history: Rewind from its scoreboard and from the long-press menu. */
+    @Test
+    fun pastGame_rewindFromScoreboardAndFromTheMenu() {
+        finishedGame()
+        launch()
+        val row = hasContentDescription(plural(R.plurals.history_won, 1, 1, "Anna"), substring = true) and hasClickActionMatcher()
+        click(row)
+        waitForText(str(R.string.scoreboard_title))
+        clickLabel(str(R.string.scoreboard_rewind))
+        toLastCard()
+        waitFor(hasContentDescription(str(R.string.story_kicker_winner), substring = true))
+        Espresso.pressBack()
+        waitForText(str(R.string.scoreboard_title))
+        click(hasContentDescription(str(R.string.action_back)))
+        waitFor(row)
+        rule.onNode(row).performTouchInput { longClick() }
+        clickLabel(str(R.string.gameover_rewind))
+        toLastCard()
+        waitFor(hasContentDescription(str(R.string.story_kicker_winner), substring = true))
+        Espresso.pressBack()
+        waitFor(row)
+    }
+
+    /** Reset statistics: nothing counts, the history stays, Home still leads to the undo; a new game counts again. */
+    @Test
+    fun resetStatistics_thenCountAllGames() {
+        finishedGame()
+        launch()
+        click(statsCard())
+        val games = hasContentDescription("${str(R.string.stats_games)}: 1")
+        waitFor(games)
+        val reset = hasText(str(R.string.stats_reset))
+        rule.onNode(hasScrollToNodeAction()).performScrollToNode(reset)
+        click(reset)
+        waitForText(str(R.string.confirm_reset_stats_title))
+        confirmDialog(str(R.string.action_reset))
+        waitForText(str(R.string.stats_empty_since))
+        waitGone(games)
+
+        // Home: the game is still there, and the card still opens Stats.
+        click(hasContentDescription(str(R.string.action_back)))
+        waitFor(hasContentDescription(plural(R.plurals.history_won, 1, 1, "Anna"), substring = true))
+        click(hasContentDescription(str(R.string.stats_teaser_restart), substring = true))
+        waitForText(str(R.string.stats_empty_since))
+
+        // A new game counts, the old one doesn't.
+        finishedGame()
+        waitFor(games)
+        waitFor(hasContentDescription("${str(R.string.stats_rounds)}: 2"))
+        // The undo, no questions asked; and its own undo brings the date back.
+        click(hasText(str(R.string.stats_count_all)))
+        waitFor(hasContentDescription("${str(R.string.stats_games)}: 2"))
+        waitGone(hasText(str(R.string.stats_count_all)))
+        val undo = hasText(str(R.string.action_undo), ignoreCase = true) or hasContentDescription(str(R.string.action_undo))
+        click(undo and hasClickActionMatcher())
+        waitFor(games)
+        waitForText(str(R.string.stats_count_all))
+    }
+
+    /** Home's facts: one about Anna opens her page, Back leads to Home again. */
+    @Test
+    fun homeBanner_factOpensThePlayer_backToHome() {
+        val (first, ids) = seedGame(target = 50)
+        io {
+            for (i in 1..3) {
+                val gameId = if (i == 1) first else startGame(ids, 50)
+                scorePoints(gameId, ids[0], 60)
+                scorePoints(gameId, ids[1], 20)
+                scorePoints(gameId, ids[2], 10)
+                closeRoundAndStartNext(gameId)
+            }
+        }
+        launch()
+        waitFor(statsCard())
+        val anna = str(R.string.stats_player_open, "Anna")
+        fun config() = rule.onNode(statsCard()).fetchSemanticsNode().config
+        for (i in 1..8) {
+            if (config()[SemanticsActions.OnClick].label == anna) break
+            val next = config()[SemanticsActions.CustomActions].first { it.label == str(R.string.banner_next) }
+            rule.runOnUiThread { next.action() }
+            rule.waitForIdle()
+        }
+        assertEquals(anna, config()[SemanticsActions.OnClick].label)
+        click(statsCard())
+        waitFor(hasContentDescription("${str(R.string.stats_leaderboard)}: ${str(R.string.stats_wins_of, 3, 3)}"))
+        Espresso.pressBack()
+        waitFor(statsCard())
+        waitForText(str(R.string.action_new_game))
     }
 
     /** TalkBack: one live region for all cards (a node replaced with each card would never be announced). */

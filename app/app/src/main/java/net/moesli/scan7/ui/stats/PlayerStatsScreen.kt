@@ -68,7 +68,7 @@ fun PlayerStatsRoute(playerId: Long, filter: StatsFilter, onBack: () -> Unit) {
         Box(Modifier.fillMaxSize().background(Scan7Theme.colors.ground))
         return
     }
-    PlayerStatsScreen(player, summary, data.players, onBack)
+    PlayerStatsScreen(player, summary, data.players, onBack, since = data.since)
 }
 
 /**
@@ -77,7 +77,7 @@ fun PlayerStatsRoute(playerId: Long, filter: StatsFilter, onBack: () -> Unit) {
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun PlayerStatsScreen(player: Player, summary: StatsSummary, players: Map<Long, Player>, onBack: () -> Unit, modifier: Modifier = Modifier) {
+fun PlayerStatsScreen(player: Player, summary: StatsSummary, players: Map<Long, Player>, onBack: () -> Unit, modifier: Modifier = Modifier, since: Long? = null) {
     val colors = Scan7Theme.colors
     val stats = summary.player(player.id)
     Column(
@@ -89,11 +89,12 @@ fun PlayerStatsScreen(player: Player, summary: StatsSummary, players: Map<Long, 
     ) {
         val night = summary.lastNight?.takeIf { summary.filter.period == StatsPeriod.LAST_NIGHT }
             ?.let { stringResource(R.string.stats_night_date, rememberHomeDateFormat().day(it.start, System.currentTimeMillis())) }
+        val counted = since?.takeIf { night == null }?.let { stringResource(R.string.stats_since, rememberHomeDateFormat().date(it, withYear = true)) }
         ScreenHeader(
             stringResource(R.string.stats_title),
             onBack,
             Modifier.headerInsets(),
-            subtitle = listOfNotNull(summary.filter.kind?.title()?.resolve(), night).joinToString(" · ").ifEmpty { null },
+            subtitle = listOfNotNull(summary.filter.kind?.title()?.resolve(), night, counted).joinToString(" · ").ifEmpty { null },
         )
         Column(
             verticalArrangement = Arrangement.spacedBy(Scan7Spacing.l),

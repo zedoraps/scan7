@@ -17,6 +17,12 @@ class LabelFitTest {
         assertEquals(listOf("Players", "New game"), fit.texts)
     }
 
+    /** Home without Solo and Join (a Scanjo build without a radio). */
+    @Test
+    fun noButtons_noCrash() {
+        assertEquals(ButtonRowFit(1f, emptyList()), fitButtonRow(emptyList(), width))
+    }
+
     @Test
     fun theTightestLabelSetsTheSizeOfTheRow() {
         val fit = fitButtonRow(listOf(ButtonLabelSpec("Players", 70f), ButtonLabelSpec("Solo", 200f)), width)

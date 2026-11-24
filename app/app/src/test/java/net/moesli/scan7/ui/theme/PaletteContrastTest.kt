@@ -1,6 +1,7 @@
 package net.moesli.scan7.ui.theme
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
 import net.moesli.scan7.Brand
 import net.moesli.scan7.game.AvatarCatalog
@@ -86,6 +87,21 @@ class PaletteContrastTest {
             assertAtLeast(3.0, c.bust, bust, "$name bust/bust backdrop")
             for (tint in AvatarCatalog.colors.map { Color(it.argb) } + c.accent) {
                 assertAtLeast(4.5, c.text, strongestBackdrop(c.ground, tint, StoryTone.ACCENT), "$name text/backdrop $tint")
+            }
+        }
+    }
+
+    /** Home's facts: the card is the accent tint, or the plain done surface next to a Resume card. */
+    @Test
+    fun homeBannerIsReadable() {
+        for ((name, c) in variants()) {
+            for (card in listOf(c.accentTint.compositeOver(c.ground), c.surfaceDone.compositeOver(c.ground))) {
+                assertAtLeast(4.5, c.text, card, "$name text/banner")
+                assertAtLeast(4.5, c.accentText, card, "$name accentText/banner")
+                assertAtLeast(3.0, c.bust, card, "$name bust/banner")
+                // The pause glyph and the current dot.
+                assertAtLeast(3.0, c.textMuted, card, "$name pause/banner")
+                assertAtLeast(3.0, c.accent, card, "$name dot/banner")
             }
         }
     }
