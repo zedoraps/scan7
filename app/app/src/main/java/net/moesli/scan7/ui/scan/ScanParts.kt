@@ -69,6 +69,7 @@ import net.moesli.scan7.skyjo.SkyjoCard
 import net.moesli.scan7.scoring.CardKind
 import net.moesli.scan7.ui.components.FitText
 import net.moesli.scan7.ui.components.PlayerUi
+import net.moesli.scan7.ui.components.cappedScale
 import net.moesli.scan7.ui.components.dashedBorder
 import net.moesli.scan7.ui.components.scan7Clickable
 import net.moesli.scan7.ui.theme.Scan7ModifierInk
@@ -158,7 +159,7 @@ internal fun PlayerHeading(player: PlayerUi, label: String, modifier: Modifier =
         PlayerAvatar(player.avatar, avatarSizeForHeight(35.dp))
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             // The label wraps ("CARDS / FOR") rather than losing a word at large font scales.
-            Text(label.uppercase(), color = colors.textMuted, style = Scan7Type.capsButton)
+            Text(label.uppercase(), color = colors.textMuted, style = Scan7Type.capsButton.cappedScale(ENTRY_LABEL_MAX_SCALE))
             FitText(player.name, Scan7Type.button, color = colors.text, minSize = 12.dp)
         }
     }

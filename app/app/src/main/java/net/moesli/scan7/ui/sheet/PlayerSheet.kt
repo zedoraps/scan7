@@ -158,8 +158,8 @@ class AdjustActions(
  * with Edit, Rescan and Reset last entry (asks first, [Confirmations.resetToOpen]; [onResetToOpen]
  * `null` hides it, e.g. on the end-of-round view: a closed round has no open players). With [adjust]: "Adjust total" (signed delta + note,
  * [AdjustTotalDialog]) and the player's adjustments, each removable with Undo. [typeEntry]
- * (entry mode Type): the big button is "Enter manually" with the keypad (no camera, no second
- * manual button) and done players have no Rescan (Edit covers it).
+ * (entry mode Type): the big button is "Enter manually" with the keypad, and Scan is the small
+ * one. [canScan] false (no detector for the game, always Type): no Scan and no Rescan.
  */
 @Composable
 fun PlayerSheet(
@@ -174,6 +174,7 @@ fun PlayerSheet(
     modifier: Modifier = Modifier,
     adjust: AdjustActions? = null,
     typeEntry: Boolean = false,
+    canScan: Boolean = true,
     /** Joined game: "Change avatar" for this phone's own player and the players it scans (`null` hides it). */
     onChangeAvatar: (() -> Unit)? = null,
     onBustMinus: (List<Card>) -> Unit = {},
@@ -196,6 +197,7 @@ fun PlayerSheet(
                 { sheet.hideThen(onRescan) },
                 onResetToOpen?.let { reset -> { if (resetSpec == null) sheet.hideThen(reset) else confirmReset = true } },
                 typeEntry = typeEntry,
+                canScan = canScan,
                 // Toggling a minus card saves at once; the sheet stays open.
                 onBustMinus = onBustMinus,
             )
@@ -365,6 +367,7 @@ fun PlayerSheetContent(
     onRescan: () -> Unit,
     onResetToOpen: (() -> Unit)?,
     typeEntry: Boolean = false,
+    canScan: Boolean = true,
     onBustMinus: (List<Card>) -> Unit = {},
 ) {
     val player = state.player
@@ -378,7 +381,7 @@ fun PlayerSheetContent(
             )
         }
         if (!player.status.isDone) {
-            OpenActions(player.name, onScan, onEnterManually, onBust, typeEntry)
+            OpenActions(player.name, onScan, onEnterManually, onBust, typeEntry, canScan)
         } else {
             ResultPanel(state)
             state.minusChoices?.let { choices -> BustMinusPicker(player.name, choices, state.cards, onBustMinus) }
@@ -394,7 +397,7 @@ fun PlayerSheetContent(
                     height = 56.dp,
                     contentDescription = stringResource(R.string.sheet_edit_cards, player.name),
                 )
-                if (!typeEntry) {
+                if (canScan) {
                     SecondaryButton(
                         stringResource(R.string.sheet_rescan),
                         onRescan,
@@ -441,7 +444,14 @@ private fun SheetHeader(state: PlayerSheetUi) {
 }
 
 @Composable
-private fun OpenActions(name: String, onScan: () -> Unit, onEnterManually: () -> Unit, onBust: () -> Unit, typeEntry: Boolean) {
+private fun OpenActions(
+    name: String,
+    onScan: () -> Unit,
+    onEnterManually: () -> Unit,
+    onBust: () -> Unit,
+    typeEntry: Boolean,
+    canScan: Boolean,
+) {
     val colors = Scan7Theme.colors
     val shape = RoundedCornerShape(Scan7Radii.button)
     val scanDescription = stringResource(if (typeEntry) R.string.action_enter_player else R.string.action_scan_player, name)
@@ -477,6 +487,16 @@ private fun OpenActions(name: String, onScan: () -> Unit, onEnterManually: () ->
                     Modifier.weight(1f),
                     height = 56.dp,
                     textStyle = Scan7Type.button.copy(fontSize = 14.sp),
+                )
+            } else if (canScan) {
+                SecondaryButton(
+                    stringResource(R.string.action_scan),
+                    onScan,
+                    Modifier.weight(1f),
+                    height = 56.dp,
+                    textStyle = Scan7Type.button.copy(fontSize = 14.sp),
+                    contentDescription = stringResource(R.string.action_scan_player, name),
+                    leading = { ScanIcon(colors.text) },
                 )
             }
             if (!LocalBustAllowed.current) return@Row

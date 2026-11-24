@@ -179,7 +179,7 @@ class RoundController(
     /** Latest snapshot (set by the route on every composition; read only by the event handlers). */
     var snapshot: GameSnapshot? = null
 
-    /** Entry mode setting (set by the route like [snapshot]): Type turns every scan into manual entry. */
+    /** Entry mode setting (set by the route like [snapshot]): Type turns the card and bottom scan buttons into manual entry. */
     var entry: EntryMode = EntryMode.SCAN
 
     /** `false` on a multiplayer guest (set by the route like [snapshot]): only the host arranges seats. */
@@ -354,8 +354,9 @@ class RoundController(
 
     fun sheetAction(playerId: Long, action: SheetAction) {
         flags.sheetPlayer = null
-        val scan = { start: ScanStart -> scanRunning(playerId, start) }
+        val scan = { start: ScanStart -> navigator.scan(playerId, start) }
         when (action) {
+            // Asked for by name: the camera also in Type entry mode (the sheet has them only if it can scan).
             SheetAction.Scan, SheetAction.Rescan -> scan(ScanStart.CAMERA)
             SheetAction.Manual -> scan(ScanStart.MANUAL)
             SheetAction.Edit -> scan(ScanStart.EDIT)
@@ -397,7 +398,8 @@ fun RoundRoute(
 ) {
     val snapshot by remember(gameId) { repository.observeGame(gameId) }.collectAsStateWithLifecycle(initialValue = null)
     val context = LocalContext.current
-    val entry = rememberEntryChoice(repository, snapshot?.state?.kind).entry
+    val entryChoice = rememberEntryChoice(repository, snapshot?.state?.kind)
+    val entry = entryChoice.entry
     val flags = rememberSaveable(saver = RoundFlags.Saver) { RoundFlags(tableTurns = JoinedTableTurns[gameId]) }
     // Joined game: the player whose avatar this phone is changing ("Change avatar" in the sheet).
     var avatarPlayer by rememberSaveable { mutableStateOf<Long?>(null) }
@@ -580,6 +582,7 @@ fun RoundRoute(
                     // Guests can't change totals.
                     adjust = remember(id) { controller.adjustActions(id) }.takeIf { !readOnly },
                     typeEntry = entry == EntryMode.TYPE,
+                    canScan = entryChoice.canScan,
                     // Guests: their own player and the players they scan (the host stores it, not queued offline).
                     onChangeAvatar = if (guest?.status == ClientStatus.JOINED && id in guest.avatarPlayers) ({ avatarPlayer = id }) else null,
                     onBustMinus = { controller.setBustMinus(id, it) },

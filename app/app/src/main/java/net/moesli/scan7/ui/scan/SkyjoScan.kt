@@ -19,10 +19,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -73,15 +75,18 @@ import net.moesli.scan7.ui.theme.Scan7Theme
 import net.moesli.scan7.ui.theme.Scan7Type
 import net.moesli.scan7.ui.theme.ScoreNumberStyle
 
-/** Skyjo steps: Camera → Review → (Fix) Entry; or straight to the Entry (typed in, Edit). */
+/** Skyjo steps: Camera ⇄ Typed, Camera → Review → (Fix) Entry; an Edit starts in Entry. Not saved (see ScanFlow's Step). */
 private sealed interface SkyjoStep {
     data object Camera : SkyjoStep
+
+    /** The tap-per-card entry of a fresh result (opened first, or by the camera's Type). */
+    data object Typed : SkyjoStep
 
     /** The frozen [capture]; the left-out detections live in the flow's saveable `excluded`. */
     data class Review(val capture: ScanCapture) : SkyjoStep
 
-    /** The tap-per-card entry from [start]; [back] is the step Cancel returns to (null = leave the flow). */
-    data class Entry(val start: List<SkyjoCard>, val back: SkyjoStep?) : SkyjoStep
+    /** Fix / Edit: the tap-per-card entry from [start]; [back] is the review Cancel returns to (null = leave the flow). */
+    data class Entry(val start: List<SkyjoCard>, val back: Review?) : SkyjoStep
 }
 
 /**
@@ -90,14 +95,16 @@ private sealed interface SkyjoStep {
  * entry ([SkyjoEntryStep]). Emits one [onSave] with the counted cards and their source when the
  * user confirms, or [onSaveTotal] for "Total only".
  *
- * @param camera false opens the entry right away with [start] (typed in, Edit of a stored result).
- * @param initialCapture non-null starts in Review on this capture (debug: review a photo file).
+ * @param fresh what a fresh result opens on and whether it can be scanned (as in ScanFlowContent).
+ * @param editCards non-null (Edit of a stored result) opens the entry with these cards.
+ * @param initialCapture non-null starts in Review on this capture (debug: review a photo file); a
+ *   flow that opens on the entry goes there by its Scan button.
  */
 @Composable
 internal fun SkyjoScanFlow(
     player: PlayerUi,
-    camera: Boolean,
-    start: List<SkyjoCard>,
+    fresh: FreshEntry,
+    editCards: List<SkyjoCard>?,
     mode: ScanMode,
     roundNumber: Int?,
     initialCapture: ScanCapture?,
@@ -111,9 +118,10 @@ internal fun SkyjoScanFlow(
     var step by remember(player.id) {
         mutableStateOf(
             when {
+                editCards != null -> SkyjoStep.Entry(editCards, back = null)
+                fresh.first == EntryWay.TYPED -> SkyjoStep.Typed
                 initialCapture != null -> SkyjoStep.Review(initialCapture)
-                camera -> SkyjoStep.Camera
-                else -> SkyjoStep.Entry(start, back = null)
+                else -> SkyjoStep.Camera
             },
         )
     }
@@ -122,7 +130,17 @@ internal fun SkyjoScanFlow(
     var excluded by rememberSaveable(player.id, stateSaver = SkyjoIntSetSaver) {
         mutableStateOf(initialCapture?.autoExcluded ?: emptySet())
     }
-    val leave = onCancel
+    // The fresh entry keeps its cards while the camera / review is shown (as in ScanFlowContent).
+    val typedState = rememberSaveableStateHolder()
+    // Returns after a declined permission dialog: each shows one snackbar on the manual entry.
+    var deniedNotices by rememberSaveable { mutableIntStateOf(0) }
+    val go = { way: EntryWay? ->
+        when (way) {
+            EntryWay.CAMERA -> step = SkyjoStep.Camera
+            EntryWay.TYPED -> step = SkyjoStep.Typed
+            null -> onCancel()
+        }
+    }
 
     // "Save scans for training": as in ScanFlowContent, every shutter photo is saved when its
     // review opens; a confirm adds the outcome.
@@ -141,7 +159,8 @@ internal fun SkyjoScanFlow(
 
     when (val s = step) {
         SkyjoStep.Camera -> {
-            BackHandler(onBack = leave)
+            val back = { go(fresh.back(EntryWay.CAMERA)) }
+            BackHandler(onBack = back)
             ScanCameraStep(
                 player = player,
                 mode = mode,
@@ -170,11 +189,49 @@ internal fun SkyjoScanFlow(
                     excluded = capture.autoExcluded
                     step = SkyjoStep.Review(capture)
                 },
-                onTypeInstead = { step = SkyjoStep.Entry(emptyList(), back = SkyjoStep.Camera) },
-                onBack = leave,
+                onTypeInstead = { step = SkyjoStep.Typed },
+                onBack = back,
+                backDescription = cameraBackDescription(fresh),
+                onPermissionDenied = {
+                    fresh.afterDenied?.let {
+                        deniedNotices++
+                        go(it)
+                    }
+                },
                 modifier = modifier,
                 cardOf = SkyjoLabels,
             )
+        }
+        SkyjoStep.Typed -> {
+            val cancel = {
+                if (fresh.backDiscardsTyped) typedState.removeState(TYPED_STATE)
+                go(fresh.back(EntryWay.TYPED))
+            }
+            BackHandler(onBack = cancel)
+            typedState.SaveableStateProvider(TYPED_STATE) {
+                WithPermissionNotice(deniedNotices) {
+                    SkyjoEntryStep(
+                        player = player,
+                        start = emptyList(),
+                        onSave = { cards -> confirm(cards, null, false) },
+                        onSaveTotal = onSaveTotal,
+                        onCancel = cancel,
+                        modifier = modifier,
+                        onScan = if (fresh.canScan) {
+                            {
+                                if (fresh.first == EntryWay.TYPED && initialCapture != null) {
+                                    excluded = initialCapture.autoExcluded
+                                    step = SkyjoStep.Review(initialCapture)
+                                } else {
+                                    step = SkyjoStep.Camera
+                                }
+                            }
+                        } else {
+                            null
+                        },
+                    )
+                }
+            }
         }
         is SkyjoStep.Review -> {
             BackHandler { step = SkyjoStep.Camera }
@@ -193,7 +250,7 @@ internal fun SkyjoScanFlow(
                 // Fix / enter manually: the counted cards, left-out ones not prefilled.
                 onFix = { step = SkyjoStep.Entry(skyjoIncluded(detected, excluded), back = s) },
                 onConfirm = { confirm(skyjoIncluded(detected, excluded), s.capture, true) },
-                modifier = modifier,
+                modifier = modifier.pane(stringResource(R.string.review_pane), player.name),
             )
         }
         is SkyjoStep.Entry -> {
@@ -202,7 +259,7 @@ internal fun SkyjoScanFlow(
             SkyjoEntryStep(
                 player = player,
                 start = s.start,
-                onSave = { cards -> confirm(cards, (s.back as? SkyjoStep.Review)?.capture, false) },
+                onSave = { cards -> confirm(cards, s.back?.capture, false) },
                 onSaveTotal = onSaveTotal,
                 onCancel = cancel,
                 modifier = modifier,

@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.SystemClock
 import android.provider.Settings
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -15,6 +16,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
@@ -62,6 +64,19 @@ fun deniedBeforeAfter(deniedBefore: Boolean, granted: Boolean, showRationale: Bo
     else -> deniedBefore
 }
 
+/** A system dialog the user really answered takes longer than this; an answer without one comes at once. */
+internal const val DIALOG_MIN_MS = 1_000L
+
+/**
+ * Whether a denied request really showed the system dialog (plain Kotlin, JVM-tested): its answer
+ * turned the rationale on ("Don't allow") or off (the second one), or it stayed open for a while
+ * (tapped away, which changes nothing). The system also denies without a dialog (denied for good,
+ * a device policy). The pause of the activity can't tell: the system's grant screen may start and
+ * finish at once there.
+ */
+fun permissionDialogShown(rationaleBefore: Boolean, rationaleAfter: Boolean, elapsedMs: Long): Boolean =
+    rationaleBefore != rationaleAfter || elapsedMs >= DIALOG_MIN_MS
+
 /**
  * CAMERA permission state for a screen: [access], whether the system dialog was shown on this
  * screen already ([asked], so a "denied" panel is shown instead of a blank one), [request] (system
@@ -82,15 +97,22 @@ class CameraPermission(
     val canRequest: Boolean get() = access == CameraAccess.Askable
 }
 
+/** A request in flight: when it started, and whether the rationale was on. */
+private class PermissionRequest(val at: Long, val rationale: Boolean)
+
 private const val PERMISSION_PREFS = "permissions"
 private const val PREF_CAMERA_DENIED = "camera_denied_before"
 
 /**
  * Remembers the CAMERA permission, asks once on first composition (unless it is permanently
  * denied) and re-checks on every resume (e.g. returning from the app settings page).
+ *
+ * @param onDenied the user answered the system dialog this screen asked for without granting (once
+ *   per dialog). Not for a denial without a dialog ([permissionDialogShown]: [CameraPermission] then
+ *   offers the app settings only), nor for a late result of a request before process death.
  */
 @Composable
-fun rememberCameraPermission(): CameraPermission {
+fun rememberCameraPermission(onDenied: () -> Unit = {}): CameraPermission {
     val context = LocalContext.current
     val activity = LocalActivity.current
     val prefs = remember { context.getSharedPreferences(PERMISSION_PREFS, Context.MODE_PRIVATE) }
@@ -111,22 +133,41 @@ fun rememberCameraPermission(): CameraPermission {
             prefs.edit { putBoolean(PREF_CAMERA_DENIED, next) }
         }
     }
+    // The running request (not saved: a result after process death has none).
+    var pending by remember { mutableStateOf<PermissionRequest?>(null) }
+    var noDialog by remember { mutableStateOf(false) }
+    val currentOnDenied by rememberUpdatedState(onDenied)
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         asked = true
         refresh()
+        val request = pending
+        pending = null
+        if (!granted && request != null) {
+            if (permissionDialogShown(request.rationale, showRationale, SystemClock.elapsedRealtime() - request.at)) {
+                currentOnDenied()
+            } else {
+                noDialog = true
+            }
+        }
     }
     LifecycleResumeEffect(Unit) {
         refresh()
         onPauseOrDispose { }
     }
-    val access = cameraAccess(granted, showRationale, deniedBefore)
+    val request = {
+        pending = PermissionRequest(SystemClock.elapsedRealtime(), rationale())
+        launcher.launch(Manifest.permission.CAMERA)
+    }
+    val access = cameraAccess(granted, showRationale, deniedBefore).let {
+        if (it == CameraAccess.Askable && noDialog) CameraAccess.PermanentlyDenied else it
+    }
     LaunchedEffect(Unit) {
-        if (access == CameraAccess.Askable && !asked) launcher.launch(Manifest.permission.CAMERA)
+        if (access == CameraAccess.Askable && !asked) request()
     }
     return CameraPermission(
         access = access,
         asked = asked,
-        request = { launcher.launch(Manifest.permission.CAMERA) },
+        request = request,
         openSettings = { openAppSettings(activity ?: context) },
     )
 }

@@ -122,7 +122,7 @@ States: all open (start of round); mixed; all scored ("Close round" highlighted)
 
 ### 4a Player sheet (bottom sheet)
 - Player avatar and name, total.
-- If `open`: **Scan** (primary), **Enter manually**, **Bust**.
+- If `open`: **Scan** (primary), **Enter manually**, **Bust**; with Entry: Type **Enter manually** (primary), **Scan**, **Bust** (no Scan / Rescan if the game can't be scanned).
 - If scored or busted: the current result, **Edit** (opens 7), **Rescan** (opens 5), **Reset last entry**.
 
 ## 5 Camera
@@ -159,7 +159,7 @@ Enters or corrects a player's cards (from Enter manually, Fix, Edit).
   - modifiers `+2` `+4` `+6` `+8` `+10` `×2`.
   - (no action cards, no `back`)
 - Ignored cards from the scan shown greyed (info only).
-- Bottom: live breakdown and total, **Save** (primary).
+- Bottom: live breakdown and total, **Save** (primary); right of it **Scan** (secondary, icon over label) on a fresh entry of a game that can be scanned: opens 5 for the same player, whose back / Type return here with the typed cards kept.
 
 Design note: the grid is the most used input. Its cards could echo the card colors **abstractly** (number color dots, orange-ish modifiers) but must not copy Flip 7's card art.
 

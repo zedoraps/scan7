@@ -594,6 +594,10 @@
     <string name="camera_label_scanning">Scannen</string>
     <string name="camera_type_description">Karten stattdessen von Hand eingeben</string>
     <string name="camera_type">Eingeben</string>
+    <string name="camera_denied_notice">Zum Scannen ist Kamerazugriff nötig</string>
+    <string name="review_pane">Gescannte Karten</string>
+    <string name="camera_back_typed">Zurück zu den eingegebenen Karten</string>
+    <string name="manual_scan_description">Karten stattdessen scannen</string>
     <string name="camera_banner_description">%1$s: %2$s, %3$s</string>
     <string name="camera_banner">%1$s · %2$s %3$s</string>
     <string name="camera_torch">Taschenlampe</string>

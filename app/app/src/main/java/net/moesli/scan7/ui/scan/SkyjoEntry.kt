@@ -38,6 +38,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -93,11 +94,12 @@ private val CardsSaver = listSaver<List<SkyjoCard>, String>(
 )
 
 /**
- * Skyjo entry (no detector yet): the player taps each card of their grid on the value pad, once
+ * Skyjo entry: the player taps each card of their grid on the value pad, once
  * per card (three 0s = three taps on 0), in any order; a key shows how often its value is in.
  * The entered cards show as chips sorted by value (tap one to remove it); at [SKYJO_SLOTS] cards
  * the pad is disabled. Cleared columns are simply not entered. The sum updates live; Save stores
  * the cards ([onSave]). "Total only" types the round's points without cards ([onSaveTotal]).
+ * [onScan] (a fresh entry that can be scanned) shows Scan right of Save.
  */
 @Composable
 internal fun SkyjoEntryStep(
@@ -107,6 +109,7 @@ internal fun SkyjoEntryStep(
     onSaveTotal: (Int) -> Unit,
     onCancel: () -> Unit,
     modifier: Modifier = Modifier,
+    onScan: (() -> Unit)? = null,
 ) {
     val colors = Scan7Theme.colors
     var cards by rememberSaveable(start, stateSaver = CardsSaver) { mutableStateOf(start) }
@@ -114,9 +117,12 @@ internal fun SkyjoEntryStep(
     val sum = cards.skyjoSum
     val full = cards.size >= SKYJO_SLOTS
 
-    BoxWithConstraints(modifier.fillMaxSize().background(colors.ground), contentAlignment = Alignment.TopCenter) {
+    BoxWithConstraints(modifier.pane(stringResource(R.string.manual_cards_for), player.name).fillMaxSize().background(colors.ground), contentAlignment = Alignment.TopCenter) {
         // Short screens: lower keys, so the chips, the pad and Save fit without scrolling.
         val compact = maxHeight < 760.dp
+        // Short screen + large font: no hint under the pad (the "12 of 12 cards" line says when it is
+        // full), so a row of the entered cards stays visible.
+        val showHint = !compact || LocalDensity.current.fontScale <= ENTRY_LABEL_MAX_SCALE
         val padHeight = if (compact) Scan7Spacing.minTouch else 56.dp
         Column(modifier = Modifier.fillMaxHeight().widthIn(max = Scan7Spacing.maxContentWidth).fillMaxWidth()) {
             Row(
@@ -134,7 +140,7 @@ internal fun SkyjoEntryStep(
                     onClick = onCancel,
                     height = Scan7Spacing.minTouch,
                     cornerRadius = Scan7Radii.iconButton,
-                    textStyle = Scan7Type.button.copy(fontSize = 13.sp),
+                    textStyle = Scan7Type.button.copy(fontSize = 13.sp).cappedScale(ENTRY_LABEL_MAX_SCALE),
                 )
             }
             // Chips at the top, the pad anchored above the panel (like the Flip 7 entry): new chip
@@ -174,10 +180,10 @@ internal fun SkyjoEntryStep(
             ) {
                 Label(stringResource(R.string.skyjo_add))
                 ValuePad(cards, height = padHeight, enabled = !full) { cards = cards + it }
-                Text(
+                if (showHint) Text(
                     stringResource(if (full) R.string.skyjo_full else R.string.skyjo_hint, SKYJO_SLOTS),
                     color = if (full) colors.accent else colors.textMuted,
-                    style = Scan7Type.text12,
+                    style = Scan7Type.text12.cappedScale(1.4f),
                     modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                 )
             }
@@ -216,7 +222,9 @@ internal fun SkyjoEntryStep(
                         },
                     )
                 }
-                ConfirmButton(stringResource(R.string.action_save), { onSave(cards) }, Modifier.fillMaxWidth(), enabled = cards.isNotEmpty())
+                SaveRow(onScan) {
+                    ConfirmButton(stringResource(R.string.action_save), { onSave(cards) }, Modifier.weight(1f), enabled = cards.isNotEmpty())
+                }
             }
         }
     }
@@ -241,7 +249,7 @@ private fun Label(text: String) {
     Text(
         text.uppercase(),
         color = Scan7Theme.colors.textMuted,
-        style = Scan7Type.capsLabel,
+        style = Scan7Type.capsLabel.cappedScale(ENTRY_LABEL_MAX_SCALE),
         modifier = Modifier.semantics { heading() },
     )
 }

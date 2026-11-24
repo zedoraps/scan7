@@ -52,6 +52,18 @@ class CameraPermissionTest {
     }
 
     @Test
+    fun dialogShown_ifTheRationaleChanged_orItStayedOpenForAWhile() {
+        // "Don't allow", the first and the second time.
+        assertTrue(permissionDialogShown(rationaleBefore = false, rationaleAfter = true, elapsedMs = 50))
+        assertTrue(permissionDialogShown(rationaleBefore = true, rationaleAfter = false, elapsedMs = 50))
+        // Tapped away after a look at it: nothing changes.
+        assertTrue(permissionDialogShown(rationaleBefore = false, rationaleAfter = false, elapsedMs = DIALOG_MIN_MS))
+        // Denied at once, nothing changed: no dialog.
+        assertFalse(permissionDialogShown(rationaleBefore = false, rationaleAfter = false, elapsedMs = DIALOG_MIN_MS - 1))
+        assertFalse(permissionDialogShown(rationaleBefore = true, rationaleAfter = true, elapsedMs = 200))
+    }
+
+    @Test
     fun permanentSurvivesARelaunch() {
         // Stored flag + rationale off on the next app start.
         assertEquals(CameraAccess.PermanentlyDenied, step(deniedBefore = true, granted = false, rationale = false).second)

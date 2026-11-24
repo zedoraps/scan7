@@ -483,4 +483,24 @@ class ScanLogicTest {
         assertTrue(outcome is ScanOutcome.Scored)
         assertEquals(13, (outcome as ScanOutcome.Scored).score.total)
     }
+
+    // ---- Scan ⇄ Type ---------------------------------------------------------------------------
+
+    @Test
+    fun freshEntry_thatStartsByTyping_comesBackToTheEntry() {
+        val e = FreshEntry(EntryWay.TYPED, canScan = true)
+        assertEquals(EntryWay.TYPED, e.back(EntryWay.CAMERA))
+        assertEquals(null, e.back(EntryWay.TYPED)) // leaves: no camera below the entry
+        assertEquals(EntryWay.TYPED, e.afterDenied)
+        assertFalse(e.backDiscardsTyped)
+    }
+
+    @Test
+    fun freshEntry_thatStartsOnTheCamera_comesBackToTheCamera() {
+        val e = FreshEntry(EntryWay.CAMERA, canScan = true)
+        assertEquals(EntryWay.CAMERA, e.back(EntryWay.TYPED))
+        assertEquals(null, e.back(EntryWay.CAMERA))
+        assertEquals(null, e.afterDenied) // the camera's own panel (Allow / Settings)
+        assertTrue(e.backDiscardsTyped)
+    }
 }

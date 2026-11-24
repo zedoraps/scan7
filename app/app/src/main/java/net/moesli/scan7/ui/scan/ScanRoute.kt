@@ -28,6 +28,7 @@ import net.moesli.scan7.data.AppGraph
 import net.moesli.scan7.data.GameRepository
 import net.moesli.scan7.data.outlivingUi
 import net.moesli.scan7.detection.DetectorModel
+import net.moesli.scan7.detection.canScan
 import net.moesli.scan7.detection.detectorModel
 import net.moesli.scan7.game.GameState
 import androidx.compose.runtime.key
@@ -88,9 +89,13 @@ fun ScanRoute(
     val index = state?.everyoneIds?.indexOf(playerId) ?: -1
     val camera = start == ScanStart.CAMERA || start == ScanStart.NEXT
     val context = LocalContext.current
-    val capture by produceState<ScanCapture?>(null, debugCapture, playerId, state?.kind) {
+    // A fresh manual entry offers the camera too, when this build can scan the game.
+    val kindNow = state?.kind
+    val canScan = remember(kindNow) { kindNow?.canScan(context) == true }
+    val scannable = camera || (start == ScanStart.MANUAL && canScan)
+    val capture by produceState<ScanCapture?>(null, debugCapture, playerId, state?.kind, scannable) {
         val kind = state?.kind
-        if (camera && debugCapture != null && kind != null) value = debugCapture(context, kind.detectorModel)
+        if (scannable && debugCapture != null && kind != null) value = debugCapture(context, kind.detectorModel)
     }
     if (snap == null || state == null || index < 0 || (camera && debugCapture != null && capture == null)) {
         Box(modifier.fillMaxSize().background(Scan7Theme.colors.ground))
@@ -102,11 +107,6 @@ fun ScanRoute(
     val roundNumber = round ?: remember(gameId, playerId, start) { state.currentRound.number }
     val players = state.playerUis(snap.players, roundNumber, state.everyoneIds)
     val player = players[index]
-    val initialCards = when (start) {
-        ScanStart.MANUAL -> emptyList()
-        ScanStart.EDIT -> state.result(playerId, roundNumber).cards.flip7Cards()
-        ScanStart.CAMERA, ScanStart.NEXT -> null
-    }
     val save = { what: String, block: suspend GameRepository.() -> GameState ->
         if (!saving) {
             saving = true
@@ -125,15 +125,14 @@ fun ScanRoute(
     if (state.kind == GameKind.SKYJO) {
         // Camera with the Skyjo detector (when this build bundles it), else the tap-per-card entry
         // (also for Edit, prefilled with the stored cards).
-        val cards = remember(playerId, roundNumber) {
-            if (start == ScanStart.EDIT) skyjoCardsOf(state.result(playerId, roundNumber).cards) else emptyList()
+        val editCards = remember(playerId, roundNumber) {
+            if (start == ScanStart.EDIT) skyjoCardsOf(state.result(playerId, roundNumber).cards) else null
         }
-        val withCamera = camera && remember { DetectorModel.SKYJO.isBundled(context) }
         key(playerId) {
             SkyjoScanFlow(
                 player = player,
-                camera = withCamera,
-                start = cards,
+                fresh = FreshEntry(if (camera && canScan) EntryWay.CAMERA else EntryWay.TYPED, canScan),
+                editCards = editCards,
                 mode = if (start == ScanStart.NEXT) ScanMode.ScanNext else ScanMode.Normal,
                 roundNumber = roundNumber,
                 initialCapture = capture,
@@ -150,7 +149,7 @@ fun ScanRoute(
         return
     }
     // Bust tap on the camera: only for an open player of the running round (its undo resets to open).
-    val canBust = camera && round == null && (player.status == PlayerStatus.Open || bustShown == playerId)
+    val canBust = scannable && round == null && (player.status == PlayerStatus.Open || bustShown == playerId)
     val saveOutcome = { outcome: ScanOutcome, bonusTarget: Long? ->
         save("saving the result") { scoreCards(gameId, playerId, outcome.toConfirmedCards(), outcome.resultSource, roundNumber, bonusTarget) }
     }
@@ -180,10 +179,11 @@ fun ScanRoute(
             onCancel = onLeave,
             modifier = modifier,
             mode = if (start == ScanStart.NEXT) ScanMode.ScanNext else ScanMode.Normal,
-            initialCards = initialCards,
+            initialCards = if (start == ScanStart.EDIT) state.result(playerId, roundNumber).cards.flip7Cards() else null,
             roundNumber = roundNumber,
             initialCapture = capture,
             deck = state.kind.deck ?: Deck.FLIP7,
+            fresh = FreshEntry(if (camera) EntryWay.CAMERA else EntryWay.TYPED, camera || canScan),
             // Same bust / undo as the round screen (GameRepository.bust → BUST_TAP; undoBust), with
             // the full-screen overlay first: ~1 s with Undo, then back to the table as after a save (no
             // toast: the overlay was the confirmation; only Back during it shows the toast, see bustWithOverlay).

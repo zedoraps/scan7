@@ -623,6 +623,10 @@
     <string name="camera_label_scanning">Scanning</string>
     <string name="camera_type_description">Type the cards instead</string>
     <string name="camera_type">Type</string>
+    <string name="camera_denied_notice">Camera access needed to scan</string>
+    <string name="review_pane">Scanned cards</string>
+    <string name="camera_back_typed">Back to the typed cards</string>
+    <string name="manual_scan_description">Scan the cards instead</string>
     <string name="camera_banner_description">%1$s: %2$s, %3$s</string>
     <string name="camera_banner">%1$s · %2$s %3$s</string>
     <string name="camera_torch">Torch</string>

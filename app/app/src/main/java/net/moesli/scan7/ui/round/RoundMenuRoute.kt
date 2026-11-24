@@ -22,7 +22,7 @@ import net.moesli.scan7.R
 import net.moesli.scan7.data.AppGraph
 import net.moesli.scan7.data.GameRepository
 import net.moesli.scan7.data.outlivingUi
-import net.moesli.scan7.detection.detectorModel
+import net.moesli.scan7.detection.canScan
 import net.moesli.scan7.game.GameKind
 import net.moesli.scan7.ui.components.Confirmations
 import net.moesli.scan7.ui.components.Scan7ConfirmDialog
@@ -91,7 +91,7 @@ internal fun rememberEntryChoice(repository: GameRepository, kind: GameKind?): E
     val context = LocalContext.current
     val setting by remember { repository.setting(EntryMode.SETTING_KEY) }.collectAsStateWithLifecycle(initialValue = null)
     // Games without a detector (Skyjo), or whose model this build lacks, always type their cards in.
-    val canScan = remember(kind) { kind == null || kind.rules.hasDetector && kind.detectorModel.isBundled(context) }
+    val canScan = remember(kind) { kind == null || kind.canScan(context) }
     return EntryChoice(canScan, if (canScan) EntryMode.fromSetting(setting) else EntryMode.TYPE)
 }
 

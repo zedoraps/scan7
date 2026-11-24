@@ -103,6 +103,7 @@ private const val BUST_DEBOUNCE_MS = 800L
  * detector and the review photo see; the bars are in the ground color. [bustToast] shows the
  * shared bust undo toast over the preview. [bustOverlay] (the busted player's name) covers
  * everything with the full-screen bust confirmation; Bust and the shutter are disabled meanwhile.
+ * [onPermissionDenied]: the user declined the system's camera dialog (not: denied without a dialog).
  */
 @Composable
 internal fun ScanCameraStep(
@@ -119,9 +120,11 @@ internal fun ScanCameraStep(
     bustOverlay: String? = null,
     onUndoBustOverlay: () -> Unit = {},
     cardOf: CardOfLabel = Flip7Labels,
+    backDescription: String = stringResource(R.string.camera_back),
+    onPermissionDenied: () -> Unit = {},
 ) {
     val colors = Scan7Theme.colors
-    val permission = rememberCameraPermission()
+    val permission = rememberCameraPermission(onPermissionDenied)
     val stats by analyzer.stats.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     var capturing by remember { mutableStateOf(false) }
@@ -141,10 +144,11 @@ internal fun ScanCameraStep(
         ?.count { cardOf(it.label)?.scoresInScan == true } ?: 0
     val canShoot = permission.granted && stats != null && stats?.error == null && !capturing && !busting
 
-    Box(modifier = modifier.fillMaxSize()) {
+    val label = stringResource(if (mode == ScanMode.ScanNext) R.string.camera_label_next else R.string.camera_label_scanning)
+    Box(modifier = modifier.pane(label, player.name).fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize().background(colors.ground)) {
             // Own area above the preview (no scrim over it): no part of the frame is hidden.
-            CameraHeader(player = player, mode = mode, onBack = onBack)
+            CameraHeader(player = player, mode = mode, onBack = onBack, backDescription = backDescription)
             Box(
                 modifier = Modifier
                     .weight(1f)
@@ -278,7 +282,7 @@ private val BannerAvatar = avatarSizeForHeight(38.dp)
 
 /**
  * Header above the preview, on the ground color (its own area: the preview frame is never under
- * it): one row: ← back to the table, then the player banner (token, "SCANNING" / "NEXT" with the
+ * it): one row: ← back ([backDescription]: to the table, or to the manual entry it was opened from), then the player banner (token, "SCANNING" / "NEXT" with the
  * total over the name big in Unbounded).
  */
 @Composable
@@ -286,6 +290,7 @@ private fun CameraHeader(
     player: PlayerUi,
     mode: ScanMode,
     onBack: () -> Unit,
+    backDescription: String,
     modifier: Modifier = Modifier,
 ) {
     val colors = Scan7Theme.colors
@@ -303,7 +308,7 @@ private fun CameraHeader(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.fillMaxWidth().heightIn(min = 60.dp),
         ) {
-            IconButton(onClick = onBack, contentDescription = stringResource(R.string.camera_back)) { BackIcon(colors.text) }
+            IconButton(onClick = onBack, contentDescription = backDescription) { BackIcon(colors.text) }
             PlayerBanner(
                 player = player,
                 label = stringResource(if (mode == ScanMode.ScanNext) R.string.camera_label_next else R.string.camera_label_scanning),

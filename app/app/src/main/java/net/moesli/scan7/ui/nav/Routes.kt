@@ -19,7 +19,7 @@ enum class ScanStart {
     /** Camera opened by the round screen's "Scan next": header "Next: Ben". */
     NEXT,
 
-    /** Manual screen, empty (sheet "Enter manually"). */
+    /** Manual screen, empty (sheet "Enter manually", every scan button in Type entry mode); its Scan opens the camera in place. */
     MANUAL,
 
     /** Manual screen prefilled with the stored cards of that result (Edit, scoreboard cell). */
@@ -154,8 +154,8 @@ sealed interface Route : NavKey {
 
 /**
  * How results are entered (round menu "Entry", app-wide, settings key [EntryMode.SETTING_KEY]):
- * [SCAN] with the camera (default), or [TYPE]: every Scan entry point (in-card Scan, Scan next,
- * sheet Scan / Rescan, double-tap) opens the manual entry instead, without the camera.
+ * [SCAN] with the camera (default), or [TYPE]: in-card Scan, Scan next and double-tap open the
+ * manual entry instead. The camera stays one tap away: its Scan button, the player sheet's Scan / Rescan.
  */
 enum class EntryMode {
     SCAN,

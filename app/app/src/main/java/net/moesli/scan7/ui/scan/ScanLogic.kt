@@ -520,3 +520,24 @@ val ScanOutcome.resultSource: ResultSource
         }
         return if (source == ScanSource.SCAN) ResultSource.SCAN else ResultSource.MANUAL
     }
+
+// ---- Scan ⇄ Type ------------------------------------------------------------------------------
+
+/** The two ways to enter a fresh result; each screen offers the other (camera: Type, manual entry: Scan). */
+enum class EntryWay { CAMERA, TYPED }
+
+/**
+ * A scan flow's way in for a fresh result: it opens on [first] and switches between the camera and
+ * its one manual entry in place, so no second entry is ever stacked. [canScan]: this build has a
+ * detector for the game (the manual entry then shows Scan).
+ */
+data class FreshEntry(val first: EntryWay, val canScan: Boolean) {
+    /** Back / ← / Cancel on [from]: the way the flow started with, `null` = leave the flow. */
+    fun back(from: EntryWay): EntryWay? = first.takeIf { it != from }
+
+    /** Back / Cancel from the manual entry to the camera discards what was typed (Scan keeps it). */
+    val backDiscardsTyped: Boolean get() = first == EntryWay.CAMERA
+
+    /** Where a denied camera permission dialog leads: back to the manual entry; `null` = the camera's own panel. */
+    val afterDenied: EntryWay? get() = back(EntryWay.CAMERA)
+}

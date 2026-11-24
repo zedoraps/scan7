@@ -91,7 +91,8 @@ private const val DISABLED_TOGGLE_ALPHA = 0.4f
  * If prefilled duplicates remain (Fix after a bust scan), Save becomes "Confirm bust"; their grid
  * toggle shows "×2" and removes one copy per tap (see [toggleCard]).
  * At most [MAX_NUMBER_CARDS] number cards: at 7 the other number toggles are disabled; more than 7
- * (prefilled by Fix) shows a warning and disables Save until enough are removed.
+ * (prefilled by Fix) shows a warning and disables Save until enough are removed. [onScan] (a fresh
+ * entry of a game that can be scanned) shows Scan right of Save.
  */
 @Composable
 internal fun ManualEntryStep(
@@ -101,6 +102,7 @@ internal fun ManualEntryStep(
     onCancel: () -> Unit,
     modifier: Modifier = Modifier,
     deck: Deck = Deck.FLIP7,
+    onScan: (() -> Unit)? = null,
 ) {
     val colors = Scan7Theme.colors
     val numbers = remember(deck) { manualNumbers(deck) }
@@ -115,7 +117,7 @@ internal fun ManualEntryStep(
     val limitHint = numberLimitHint(row)?.resolve()
 
     // Tablets: phone width, centred. Short screens / large fonts: the denser layout (see manualDense).
-    BoxWithConstraints(modifier.fillMaxSize().background(colors.ground), contentAlignment = Alignment.TopCenter) {
+    BoxWithConstraints(modifier.pane(stringResource(R.string.manual_cards_for), player.name).fillMaxSize().background(colors.ground), contentAlignment = Alignment.TopCenter) {
         val dense = manualDense(maxHeight, LocalDensity.current.fontScale)
         val gridGap = if (dense) Scan7Spacing.s else Scan7Spacing.l
         // Dense: 40 dp chips (still above the 36 dp compact touch minimum) and a one-line info row,
@@ -138,7 +140,7 @@ internal fun ManualEntryStep(
                     onClick = onCancel,
                     height = Scan7Spacing.minTouch,
                     cornerRadius = Scan7Radii.iconButton,
-                    textStyle = Scan7Type.button.copy(fontSize = 13.sp),
+                    textStyle = Scan7Type.button.copy(fontSize = 13.sp).cappedScale(ENTRY_LABEL_MAX_SCALE),
                 )
             }
             // Chips at the top, the grids anchored at the bottom right above the panel: extra chip
@@ -269,10 +271,12 @@ internal fun ManualEntryStep(
                     }
                 }
                 val save = { onSave(manualOutcome(selected, ignored)) }
-                if (score.bust) {
-                    ConfirmButton(stringResource(R.string.review_confirm_bust), save, Modifier.fillMaxWidth(), enabled = !overLimit, color = colors.bust)
-                } else {
-                    ConfirmButton(stringResource(R.string.action_save), save, Modifier.fillMaxWidth(), enabled = !overLimit)
+                SaveRow(onScan) {
+                    if (score.bust) {
+                        ConfirmButton(stringResource(R.string.review_confirm_bust), save, Modifier.weight(1f), enabled = !overLimit, color = colors.bust)
+                    } else {
+                        ConfirmButton(stringResource(R.string.action_save), save, Modifier.weight(1f), enabled = !overLimit)
+                    }
                 }
             }
         }
@@ -283,7 +287,11 @@ internal fun ManualEntryStep(
 private val ManualStatusHeight = 88.dp
 private val DenseStatusHeight = 72.dp
 
-/** Dense layout: number grid in 7 columns (two rows). */
+/**
+ * The entry's header and section labels grow with the font scale only up to this: at 2.0 on a
+ * 360×640 dp phone they left no room for the entered cards.
+ */
+internal const val ENTRY_LABEL_MAX_SCALE = 1.3f
 
 /**
  * Dense layout (two-row number grid, 48 dp toggles, tighter gaps) when the regular one wouldn't
@@ -299,7 +307,7 @@ private fun SectionLabel(text: String) {
     Text(
         text.uppercase(),
         color = Scan7Theme.colors.textMuted,
-        style = Scan7Type.capsLabel,
+        style = Scan7Type.capsLabel.cappedScale(ENTRY_LABEL_MAX_SCALE),
         modifier = Modifier.semantics { heading() },
     )
 }

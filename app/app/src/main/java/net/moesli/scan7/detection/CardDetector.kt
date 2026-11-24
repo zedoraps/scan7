@@ -70,6 +70,9 @@ val GameKind.detectorModel: DetectorModel
         GameKind.SKYJO -> DetectorModel.SKYJO
     }
 
+/** This build can scan the game: it has a detector and its model is bundled (else its cards are typed in). */
+fun GameKind.canScan(context: Context): Boolean = rules.hasDetector && detectorModel.isBundled(context)
+
 /** Model input edge in px; must match the export (ml/scripts/export.py --imgsz). */
 const val MODEL_INPUT_SIZE = 800
 const val DEFAULT_CONFIDENCE = ACCEPT_SCORE

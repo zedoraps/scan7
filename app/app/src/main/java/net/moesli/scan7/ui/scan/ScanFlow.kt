@@ -3,16 +3,20 @@ package net.moesli.scan7.ui.scan
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import net.moesli.scan7.scoring.RowRules
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import net.moesli.scan7.R
 import net.moesli.scan7.camera.DetectionAnalyzer
 import net.moesli.scan7.data.AppGraph
 import kotlinx.coroutines.Deferred
@@ -42,21 +46,32 @@ sealed interface ScanMode {
     data object ScanNext : ScanMode
 }
 
-/** Internal steps: Camera → Review → (Fix) Manual. */
+/**
+ * Internal steps: Camera ⇄ Typed, Camera → Review → (Fix) Manual; an Edit starts in Manual. The step
+ * is not saved (a review's frame can't be): after process death the flow is back on its first
+ * screen, the camera or the manual entry. The fresh manual entry's cards are saved either way; a
+ * flow that started on the camera has them again behind Type.
+ */
 private sealed interface Step {
     data object Camera : Step
+
+    /** The manual entry of a fresh result (opened first, or by the camera's Type). */
+    data object Typed : Step
 
     /** The frozen [capture]; the left-out detections live in the flow's saveable `excluded`. */
     data class Review(val capture: ScanCapture) : Step
 
-    /** Manual entry starting from [start]; [back] is the step Cancel returns to (null = leave the flow). */
-    data class Manual(val start: SplitCards, val back: Step?) : Step
+    /** Fix / Edit: manual entry starting from [start]; [back] is the review Cancel returns to (null = leave the flow). */
+    data class Manual(val start: SplitCards, val back: Review?) : Step
 }
 
 /**
  * Scan flow for one [player]: live camera with shutter → review of the frozen frame → optional
- * manual fix. Emits exactly one [onResult] when the user confirms (OK, Confirm bust or Save).
+ * manual fix. The camera and a fresh manual entry switch to each other in place ([FreshEntry]):
+ * the manual entry keeps its cards meanwhile, a confirmed scan replaces them. Emits exactly one
+ * [onResult] when the user confirms (OK, Confirm bust or Save).
  *
+ * @param fresh what a fresh result opens on (camera or manual entry) and whether it can be scanned.
  * @param initialCards non-null opens the manual screen prefilled with these cards (Fix/Edit of an
  *   existing result; action cards / backs in it are shown as ignored). Cancel then calls [onCancel].
  * @param roundNumber shown in the review panel ("Round 4 · 96 → 198") when known.
@@ -67,7 +82,8 @@ private sealed interface Step {
  *   [onUndoBust] reopens that player (its player id).
  * @param bustOverlay the busted player's name while the camera shows the full-screen bust overlay
  *   (after a Bust tap, ~1 s); its Undo calls [onUndoBustOverlay].
- * @param initialCapture non-null starts in Review on this capture (debug: review a photo file).
+ * @param initialCapture non-null starts in Review on this capture (debug: review a photo file); a
+ *   flow that opens on the manual entry goes there by its Scan button.
  * @param deck the game's cards: the manual keypad (Flip 7 or With a Vengeance).
  */
 @Composable
@@ -86,6 +102,7 @@ internal fun ScanFlowContent(
     bustOverlay: String? = null,
     onUndoBustOverlay: () -> Unit = {},
     deck: Deck = Deck.FLIP7,
+    fresh: FreshEntry = FreshEntry(EntryWay.CAMERA, canScan = true),
 ) {
     val context = LocalContext.current
     // One analyzer for the whole flow: it buffers the recent frames for the best-frame shutter.
@@ -93,6 +110,7 @@ internal fun ScanFlowContent(
     var step by remember(player.id) {
         mutableStateOf(
             when {
+                initialCards == null && fresh.first == EntryWay.TYPED -> Step.Typed
                 initialCapture != null -> Step.Review(initialCapture)
                 initialCards != null -> Step.Manual(manualStart(initialCards), back = null)
                 else -> Step.Camera
@@ -106,7 +124,17 @@ internal fun ScanFlowContent(
     var excluded by rememberSaveable(player.id, stateSaver = IntSetSaver) {
         mutableStateOf(initialCapture?.autoExcluded ?: emptySet())
     }
-    val leave = onCancel
+    // The fresh manual entry keeps its cards while the camera / review is shown (also saved).
+    val typedState = rememberSaveableStateHolder()
+    // Returns after a declined permission dialog: each shows one snackbar on the manual entry.
+    var deniedNotices by rememberSaveable { mutableIntStateOf(0) }
+    val go = { way: EntryWay? ->
+        when (way) {
+            EntryWay.CAMERA -> step = Step.Camera
+            EntryWay.TYPED -> step = Step.Typed
+            null -> onCancel()
+        }
+    }
 
     // "Save scans for training" (on by default): every shutter photo is saved (outcome null) as
     // its review opens, also if it ends in Retake / Cancel; a confirm then adds the outcome.
@@ -123,7 +151,8 @@ internal fun ScanFlowContent(
 
     when (val s = step) {
         Step.Camera -> {
-            BackHandler(onBack = leave)
+            val back = { go(fresh.back(EntryWay.CAMERA)) }
+            BackHandler(onBack = back)
             ScanCameraStep(
                 player = player,
                 mode = mode,
@@ -152,8 +181,15 @@ internal fun ScanFlowContent(
                     excluded = capture.autoExcluded
                     step = Step.Review(capture)
                 },
-                onTypeInstead = { step = Step.Manual(SplitCards(emptyList(), emptyList()), back = Step.Camera) },
-                onBack = leave,
+                onTypeInstead = { step = Step.Typed },
+                onBack = back,
+                backDescription = cameraBackDescription(fresh),
+                onPermissionDenied = {
+                    fresh.afterDenied?.let {
+                        deniedNotices++
+                        go(it)
+                    }
+                },
                 // A bust tap is no scan: a frame saved before (Retake) keeps its outcome null.
                 onBust = onBust,
                 bustToast = bustToast,
@@ -162,6 +198,37 @@ internal fun ScanFlowContent(
                 onUndoBustOverlay = onUndoBustOverlay,
                 modifier = modifier,
             )
+        }
+        Step.Typed -> {
+            val cancel = {
+                if (fresh.backDiscardsTyped) typedState.removeState(TYPED_STATE)
+                go(fresh.back(EntryWay.TYPED))
+            }
+            BackHandler(onBack = cancel)
+            typedState.SaveableStateProvider(TYPED_STATE) {
+                WithPermissionNotice(deniedNotices) {
+                    ManualEntryStep(
+                        player = player,
+                        start = NoCards,
+                        onSave = { confirm(it, null) },
+                        onCancel = cancel,
+                        modifier = modifier,
+                        deck = deck,
+                        onScan = if (fresh.canScan) {
+                            {
+                                if (fresh.first == EntryWay.TYPED && initialCapture != null) {
+                                    excluded = initialCapture.autoExcluded
+                                    step = Step.Review(initialCapture)
+                                } else {
+                                    step = Step.Camera
+                                }
+                            }
+                        } else {
+                            null
+                        },
+                    )
+                }
+            }
         }
         is Step.Review -> {
             BackHandler { step = Step.Camera }
@@ -177,7 +244,7 @@ internal fun ScanFlowContent(
                 onFix = { step = Step.Manual(manualStart(includedCards(s.capture.detectedCards, excluded)), back = s) },
                 onEnterManually = { step = Step.Manual(manualStart(includedCards(s.capture.detectedCards, excluded)), back = s) },
                 onConfirm = { confirm(it, s.capture) },
-                modifier = modifier,
+                modifier = modifier.pane(stringResource(R.string.review_pane), player.name),
                 excluded = excluded,
                 onToggleExclude = { i -> excluded = toggleExcluded(excluded, i) },
             )
@@ -190,8 +257,7 @@ internal fun ScanFlowContent(
                 start = s.start,
                 // Fix after a scan: the capture is the review this manual step came from.
                 onSave = { outcome ->
-                    val review = s.back as? Step.Review
-                    confirm(if (review != null) outcome.withExcluded(excluded) else outcome, review?.capture)
+                    confirm(if (s.back != null) outcome.withExcluded(excluded) else outcome, s.back?.capture)
                 },
                 onCancel = cancel,
                 modifier = modifier,
@@ -200,6 +266,16 @@ internal fun ScanFlowContent(
         }
     }
 }
+
+private val NoCards = SplitCards(emptyList(), emptyList())
+
+/** Saved-state key of a flow's fresh manual entry. */
+internal const val TYPED_STATE = "typed"
+
+/** The camera's ←: to the table, or back to the manual entry the flow started with. */
+@Composable
+internal fun cameraBackDescription(fresh: FreshEntry): String =
+    stringResource(if (fresh.back(EntryWay.CAMERA) == null) R.string.camera_back else R.string.camera_back_typed)
 
 /** [Set] of detection indices as an [IntArray] for `rememberSaveable`. */
 private val IntSetSaver = Saver<Set<Int>, IntArray>(save = { it.toIntArray() }, restore = { it.toSet() })

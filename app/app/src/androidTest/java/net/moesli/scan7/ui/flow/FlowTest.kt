@@ -1,6 +1,10 @@
 package net.moesli.scan7.ui.flow
 
+import android.Manifest
 import android.content.Context
+import android.content.ContextWrapper
+import android.content.pm.PackageManager
+import android.content.res.AssetManager
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -8,6 +12,7 @@ import android.graphics.Color
 import android.graphics.Paint
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.LocalActivityResultRegistryOwner
+import androidx.activity.result.ActivityResultRegistryOwner
 import androidx.annotation.PluralsRes
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
@@ -26,7 +31,7 @@ import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.printToString
 import androidx.compose.ui.test.junit4.AndroidComposeTestRule
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.rules.ActivityScenarioRule
@@ -45,6 +50,7 @@ import net.moesli.scan7.scoring.Card
 import net.moesli.scan7.ui.components.CONFIRM_ARM_DELAY_MS
 import net.moesli.scan7.ui.nav.AppNavHost
 import net.moesli.scan7.ui.nav.DebugLaunch
+import net.moesli.scan7.ui.nav.Route
 import net.moesli.scan7.ui.scan.CaptureMeta
 import net.moesli.scan7.ui.scan.ScanCapture
 import net.moesli.scan7.ui.theme.Scan7Theme
@@ -61,6 +67,9 @@ import org.junit.Rule
  * Texts come from the app's string resources ([str], [plural]) so the tests survive wording changes.
  */
 abstract class FlowTest {
+    // The v2 rule (StandardTestDispatcher): the old one's unconfined dispatcher resumed the app's UI
+    // coroutines on Room's thread, so they recomposed off the main thread (the app itself resumes
+    // them on the main dispatcher).
     @get:Rule
     val rule: AndroidComposeTestRule<ActivityScenarioRule<ComponentActivity>, ComponentActivity> =
         createAndroidComposeRule<ComponentActivity>()
@@ -89,15 +98,43 @@ abstract class FlowTest {
         db.close()
     }
 
-    /** Shows the app (Home, or the debug-seeded stack the nav host gets) in [locale] (null = the device's). */
-    protected fun launch(locale: Locale? = null) {
-        val debug = DebugLaunch(gamePhotoCapture = { _, _ -> syntheticCapture(captureCards, captureNeighbour) })
+    /**
+     * Shows the app (Home, or [stack]) in [locale] (null = the device's). [registry] answers the
+     * permission requests instead of the system; [assets] replaces the app's assets (no models); [denyCamera]: the app sees no
+     * camera permission, whatever the device granted.
+     */
+    protected fun launch(
+        locale: Locale? = null,
+        stack: List<Route>? = null,
+        registry: ActivityResultRegistryOwner? = null,
+        assets: AssetManager? = null,
+        denyCamera: Boolean = false,
+    ) {
+        val debug = DebugLaunch(
+            gamePhotoCapture = { _, _ -> syntheticCapture(captureCards, captureNeighbour) },
+            seededStack = stack,
+        )
         rule.setContent {
             Localized(locale) {
-                Scan7Theme { AppNavHost(debug = debug, models = emptyList()) }
+                val base = LocalContext.current
+                val systemRegistry = LocalActivityResultRegistryOwner.current
+                val context = remember(base, assets) { if (assets == null && !denyCamera) base else TestContext(base, assets, denyCamera) }
+                CompositionLocalProvider(
+                    LocalContext provides context,
+                    LocalActivityResultRegistryOwner provides checkNotNull(registry ?: systemRegistry),
+                ) {
+                    Scan7Theme { AppNavHost(debug = debug, models = emptyList()) }
+                }
             }
         }
         rule.waitForIdle()
+    }
+
+    private class TestContext(base: Context, private val assets: AssetManager?, private val denyCamera: Boolean) : ContextWrapper(base) {
+        override fun getAssets(): AssetManager = assets ?: super.getAssets()
+
+        override fun checkPermission(permission: String, pid: Int, uid: Int): Int =
+            if (denyCamera && permission == Manifest.permission.CAMERA) PackageManager.PERMISSION_DENIED else super.checkPermission(permission, pid, uid)
     }
 
     /** [launch], then Resume on Home: the round screen of the unfinished game. */

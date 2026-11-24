@@ -111,6 +111,8 @@ fun SecondaryButton(
     contentDescription: String? = null,
     /** Shown after the label, e.g. the BETA tag on Home's "Join a game". */
     trailing: (@Composable () -> Unit)? = null,
+    /** Icon before the label, e.g. the player sheet's small Scan. */
+    leading: (@Composable () -> Unit)? = null,
 ) {
     val shape = RoundedCornerShape(cornerRadius)
     Box(
@@ -124,12 +126,13 @@ fun SecondaryButton(
             .then(if (contentDescription != null) Modifier.semantics { this.contentDescription = contentDescription } else Modifier)
             .padding(horizontal = Scan7Spacing.m),
     ) {
-        if (trailing == null) {
+        if (trailing == null && leading == null) {
             ButtonLabel(text, textStyle.copy(color = Scan7Theme.colors.text))
         } else {
             Row(horizontalArrangement = Arrangement.spacedBy(Scan7Spacing.s), verticalAlignment = Alignment.CenterVertically) {
+                leading?.invoke()
                 Box(Modifier.weight(1f, fill = false)) { ButtonLabel(text, textStyle.copy(color = Scan7Theme.colors.text)) }
-                trailing()
+                trailing?.invoke()
             }
         }
     }
