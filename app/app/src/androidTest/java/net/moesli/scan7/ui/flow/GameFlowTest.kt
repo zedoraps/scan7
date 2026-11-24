@@ -121,6 +121,7 @@ class GameFlowTest : FlowTest() {
         clickLabel(str(R.string.seats_start))
 
         listOf("Anna", "Ben").forEach { waitFor(openCard(it)) }
+        waitForRoundScreen()
         val game = io { activeGame.first() }!!
         assertEquals(GameKind.VENGEANCE, game.state.kind)
         assertEquals(150, game.state.target)
@@ -245,6 +246,7 @@ class GameFlowTest : FlowTest() {
         listOf("Anna", "Ben", "Cleo").forEach { waitFor(hasContentDescription("$it, ", substring = true)) }
         clickLabel(str(R.string.seats_start))
         listOf("Anna", "Ben", "Cleo").forEach { waitFor(openCard(it)) }
+        waitForRoundScreen()
         val next = io { activeGame.first() }!!
         assertTrue(next.state.id != gameId)
         assertEquals(ids, next.state.playerIds)

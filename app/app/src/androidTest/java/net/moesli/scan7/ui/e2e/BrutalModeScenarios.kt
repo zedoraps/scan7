@@ -78,6 +78,7 @@ class BrutalModeScenarios : ScenarioTest() {
     fun withoutNegativePoints_floorStays() {
         newGame(Game.VENGEANCE, "Anna", "Ben", brutal = bustMinusOnly)
         type("Anna", N3, MINUS_10)
+        expectScored("Anna", 0)
         expectTotal("Anna", 0)
     }
 
@@ -250,6 +251,7 @@ class BrutalModeScenarios : ScenarioTest() {
         clickLabel(str(R.string.action_next))
         startGameButton()
         waitFor(cardStarting("Anna, "))
+        waitForRoundScreen()
         val next = io { activeGame.first() }!!.state
         assertEquals(negativeOnly, next.brutal)
         assertEquals(50, next.target)

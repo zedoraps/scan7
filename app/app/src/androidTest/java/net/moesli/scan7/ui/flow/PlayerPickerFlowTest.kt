@@ -101,6 +101,7 @@ class PlayerPickerFlowTest : FlowTest() {
         waitForText(str(R.string.newgame_step_number, 3, 3))
         clickLabel(str(R.string.seats_start))
         waitFor(hasContentDescription("Cleo, ", substring = true))
+        waitForRoundScreen()
         assertEquals(listOf(ids[0], ids[1], ids[2]), io { activeGame.first() }!!.state.playerIds)
     }
 
@@ -271,6 +272,7 @@ class PlayerPickerFlowTest : FlowTest() {
         waitForText(str(R.string.newgame_step_number, 3, 3))
         clickLabel(str(R.string.seats_start))
         waitFor(hasContentDescription("Zoë, ", substring = true))
+        waitForRoundScreen()
         assertEquals(listOf(ids[5], ids[11], ids[2]), io { activeGame.first() }!!.state.playerIds)
     }
 

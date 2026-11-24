@@ -111,6 +111,7 @@ class NavigationScenarios : ScenarioTest() {
         clickLabel(str(R.string.action_next))
         startGameButton()
         waitFor(cardStarting("Anna, "))
+        waitForRoundScreen()
         val next = io { activeGame.first() }!!.state
         assertEquals(GameKind.VENGEANCE, next.kind)
         assertEquals(TieRule.SHARED_WIN, next.onTie)

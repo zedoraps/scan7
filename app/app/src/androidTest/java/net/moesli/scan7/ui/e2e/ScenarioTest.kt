@@ -169,7 +169,7 @@ abstract class ScenarioTest : FlowTest() {
     protected fun resumeFromHome() {
         startApp()
         clickLabel(str(R.string.home_resume))
-        waitFor(hasContentDescription(str(R.string.action_menu)))
+        waitForRoundScreen()
     }
 
     /** Ids of the named players (stored). */
@@ -199,6 +199,7 @@ abstract class ScenarioTest : FlowTest() {
         waitForText(str(R.string.newgame_step_number, 3, 3))
         startGameButton(confirmStart)
         waitFor(cardStarting("${names.first()}, "))
+        waitForRoundScreen()
         gameId = io { activeGame.first() }!!.state.id
     }
 
@@ -287,6 +288,7 @@ abstract class ScenarioTest : FlowTest() {
         target?.let { setTarget(it, R.string.newgame_target_description) }
         clickLabel(str(R.string.seats_start))
         waitFor(cardStarting("$name, "))
+        waitForRoundScreen()
         gameId = io { activeGame.first() }!!.state.id
     }
 
@@ -776,13 +778,18 @@ abstract class ScenarioTest : FlowTest() {
         false
     }
 
-    /** Stays absent for [ms] (a thing that must not happen, e.g. an automatic next round). */
+    /**
+     * Stays absent for [ms] (a thing that must not happen, e.g. an automatic next round). The test
+     * clock moves along with the wall time: an idle screen's `delay`s (the countdown's ticks) don't
+     * run on their own, and the countdown itself reads the wall time.
+     */
     protected fun staysAbsent(m: SemanticsMatcher, ms: Long) {
         val end = System.currentTimeMillis() + ms
         while (System.currentTimeMillis() < end) {
             rule.waitForIdle()
             assertTrue("Unexpected: ${m.description}", !exists(m))
             Thread.sleep(250)
+            rule.mainClock.advanceTimeBy(250)
         }
     }
 

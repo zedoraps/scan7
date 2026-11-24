@@ -13,6 +13,7 @@ import net.moesli.scan7.scoring.Card.N3
 import net.moesli.scan7.scoring.Card.N7
 import net.moesli.scan7.scoring.Card.N8
 import net.moesli.scan7.scoring.Card.N9
+import net.moesli.scan7.ui.flow.TIMEOUT_MS
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -48,14 +49,14 @@ class TargetScenarios : ScenarioTest() {
         type("Anna", N12, N10)
         menuTarget(100, confirmLower = null)
         // 22 < 100: no question.
-        rule.waitUntil { state().target == 100 }
+        rule.waitUntil(TIMEOUT_MS) { state().target == 100 }
         type("Ben", N3)
         closeRound()
         expectRound(2)
         type("Anna", N12, N10, N9, N8, N7)
         // Anna 22 + 46 = 68 (< 100): lowering to 60 (below the leader) asks first.
         menuTarget(60, confirmLower = true)
-        rule.waitUntil { state().target == 60 }
+        rule.waitUntil(TIMEOUT_MS) { state().target == 60 }
         expectGameGoesOn(2)
         type("Ben", N1)
         closeRound()

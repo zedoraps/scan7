@@ -137,6 +137,7 @@ class SoloScenarios : ScenarioTest() {
         waitForText(str(R.string.solo_title))
         clickLabel(str(R.string.seats_start))
         waitFor(cardStarting("Anna, "))
+        waitForRoundScreen()
         gameId = io { activeGame.first() }!!.state.id
         playTwoRoundsTo50()
         expectSoloOver(50, 2, str(R.string.gameover_solo_first, 50))
@@ -153,6 +154,7 @@ class SoloScenarios : ScenarioTest() {
         waitFor(hasContentDescription(gameTitle(Game.VENGEANCE)) and androidx.compose.ui.test.isSelected())
         clickLabel(str(R.string.seats_start))
         waitFor(cardStarting("Anna, "))
+        waitForRoundScreen()
         val next = io { activeGame.first() }!!.state
         assertEquals(GameKind.VENGEANCE, next.kind)
         assertEquals(50, next.target)

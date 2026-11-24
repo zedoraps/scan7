@@ -128,6 +128,7 @@ adb shell run-as net.moesli.scan7 cat files/logs/nearby_log.txt   # debug builds
 ```sh
 scripts/mp-tests.sh --install            # build + install on localhost:5561 (host) + 5563 (guest), run all device scenarios (~60–75 min)
 scripts/mp-tests.sh JoinDeviceTest       # one class (or 'ClaimDeviceTest.two*'); evidence of failures: app/app/build/mptest/<Test>/<method>/
+HOST=emulator-5554 GUEST=emulator-5556 scripts/mp-tests.sh --install   # on two other emulators (e.g. on the Mac); exit code ≠ 0 = failed or nothing ran
 scripts/mp-tests.sh --uninstall          # remove the .tcp app and the adb forward/reverse again
 adb shell am broadcast -f 0x20 -n net.moesli.scan7.tcp/net.moesli.scan7.mptest.MpTestReceiver --es op state   # what a phone sees (JSON); ops: MULTI_DEVICE §11
 ```

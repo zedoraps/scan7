@@ -280,8 +280,9 @@ class RoundFlowScenarios : ScenarioTest() {
         newGame(Game.FLIP7, "Anna", "Ben")
         type("Anna", N5)
         bust("Ben")
-        // The bust toast with Undo is up: the round must not move on under it.
-        staysAbsent(hasContentDescription(str(R.string.round_number, 2)), 2_500)
+        // The bust toast with Undo (4 s) is up: the round must not move on under it. The 8 s countdown
+        // couldn't end in this time, so it must not even start.
+        staysAbsent(hasContentDescription(str(R.string.round_number, 2)) or countdown, 2_500)
         undoBust("Ben")
         expectOpen("Ben")
         staysAbsent(countdown, AUTO_NEXT_MS + 1_000)

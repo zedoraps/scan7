@@ -213,6 +213,12 @@ abstract class FlowTest {
 
     protected fun waitForText(text: String, substring: Boolean = false) = waitFor(hasText(text, substring = substring))
 
+    /**
+     * Waits for a running round's screen (its ⋮ button): the Seats and Solo setup screens show the same
+     * player cards / rows, so a card alone doesn't say that the started game is stored.
+     */
+    protected fun waitForRoundScreen() = waitFor(hasContentDescription(str(R.string.action_menu)))
+
     /** Waits for [matcher] and clicks it. */
     protected fun click(matcher: SemanticsMatcher) {
         waitFor(matcher)

@@ -145,6 +145,7 @@ class VengeanceScoringScenarios : ScenarioTest() {
     fun theZero_withMinusCards_staysZero() {
         start()
         type("Anna", N12, THE_ZERO, MINUS_10)
+        expectScored("Anna", 0)
         expectTotal("Anna", 0)
     }
 

@@ -572,6 +572,7 @@ screen texts, screenshot and logcat go to `app/app/build/mptest/<Test>/<method>/
 
 **Run:** `scripts/mp-tests.sh --install` (build + install `.tcp` on emu-1 + emu-2, run all),
 `scripts/mp-tests.sh JoinDeviceTest` (one class), `scripts/mp-tests.sh --uninstall` (clean up).
+Other devices: `HOST=emulator-5554 GUEST=emulator-5556 scripts/mp-tests.sh …` (two emulators on the Mac; same adb forward / reverse ports; a phone only with `ALLOW_PHONE=1`).
 The JVM parts (`TcpTransportTest`, `multiplayer/MultiplayerReleaseTest`: deterministic races on
 `FakeNetwork`) run with `./gradlew testDebugUnitTest`.
 

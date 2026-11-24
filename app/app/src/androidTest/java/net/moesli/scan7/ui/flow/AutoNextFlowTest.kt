@@ -42,7 +42,11 @@ class AutoNextFlowTest : FlowTest() {
         waitFor(countingDown)
         click(countingDown)
         waitGone(countingDown)
-        Thread.sleep(AUTO_NEXT_MS + 1_000)
+        // Wall time and test clock together: the countdown's ticks are on the test clock, its end on the wall time.
+        repeat(((AUTO_NEXT_MS + 1_000) / 250).toInt()) {
+            Thread.sleep(250)
+            rule.mainClock.advanceTimeBy(250)
+        }
         rule.waitForIdle()
         assertEquals(1, snapshot(gameId).state.currentRound.number)
         click(hasText(str(R.string.round_next)))

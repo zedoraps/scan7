@@ -57,8 +57,10 @@ def pull_from_phone(dest: Path) -> None:
     serial = phone_serial()
     for remote in PHONE_DIRS:
         res = subprocess.run([str(ADB), "-s", serial, "pull", remote, str(dest)], capture_output=True, text=True)
-        if res.returncode != 0 and "does not exist" not in res.stderr:
-            print(f"  warning: adb pull {remote}: {res.stderr.strip()}")
+        out = (res.stderr + res.stdout).strip()
+        if res.returncode != 0 and "does not exist" not in out:
+            # Photos without their sidecars would count as Flip 7: nothing is imported.
+            sys.exit(f"adb pull {remote} failed, nothing imported: {out}")
 
 
 def upload_reviews(images: list[Path], review_all: bool = False) -> None:
@@ -175,9 +177,11 @@ def main():
         else:
             pull_from_phone(src)
         found = sorted(p for p in src.rglob("scan7_*") if p.suffix.lower() in {".jpg", ".json"})
+        # The phone (and an export) keeps the photos and the sidecars in different folders.
+        sidecars = {p.stem: p for p in found if p.suffix.lower() == ".json"}
         new_images, other = [], {}
         for p in found:
-            game = game_of(p.with_suffix(".json"))
+            game = game_of(sidecars.get(p.stem, p.with_suffix(".json")))
             if game != "flip7":
                 # Another game's scan (With a Vengeance / Skyjo): its own raw archive, never the Flip 7 set.
                 archive = DATA / OTHER_ARCHIVES[game] / p.stem[6:14]

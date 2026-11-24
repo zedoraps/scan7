@@ -14,6 +14,7 @@ import net.moesli.scan7.scoring.Card.N3
 import net.moesli.scan7.scoring.Card.N7
 import net.moesli.scan7.scoring.Card.N8
 import net.moesli.scan7.scoring.Card.SECOND_CHANCE
+import net.moesli.scan7.ui.flow.TIMEOUT_MS
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -93,7 +94,7 @@ class EdgeCaseScenarios : ScenarioTest() {
         resumeFromHome()
         // "to or below the leader's total"
         menuTarget(150, confirmLower = true)
-        rule.waitUntil { state().target == 150 }
+        rule.waitUntil(TIMEOUT_MS) { state().target == 150 }
         type("Anna", N1)
         type("Ben", N1)
         closeRound()
@@ -109,7 +110,7 @@ class EdgeCaseScenarios : ScenarioTest() {
         // Anna 202 already reached 200: lowering to 150 doesn't ask (APP_FLOW Confirmations table).
         openMenu()
         setTarget(150, R.string.menu_target_description)
-        rule.waitUntil { state().target == 150 }
+        rule.waitUntil(TIMEOUT_MS) { state().target == 150 }
         assertTrue(!exists(hasText(str(R.string.confirm_lower_target_title, 150))))
         back()
     }
@@ -137,6 +138,7 @@ class EdgeCaseScenarios : ScenarioTest() {
     fun skyjo_noLeaderBeforeTheFirstRoundCloses() {
         newGame(Game.SKYJO, "Anna", "Ben", ender = net.moesli.scan7.game.EnderPenalty.OFF)
         skyjoTotal("Anna", 30)
+        expectScored("Anna", 30)
         // Lowest wins: an open player's 0 must not lead, nor Anna's 30 alone mid-round.
         rule.waitForIdle()
         assertTrue(!exists(cardContaining("Anna, ", str(R.string.a11y_player_leading))))

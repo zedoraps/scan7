@@ -162,15 +162,11 @@ abstract class MpDeviceTest {
         throw AssertionError("timed out: $what${last?.let { " (last error: ${it.message})" }.orEmpty()}")
     }
 
-    /** Runs [blocks] at the same moment on their own threads ("two phones tap OK together"); rethrows the first error. */
-    fun together(vararg blocks: () -> Unit) {
-        val gate = java.util.concurrent.CountDownLatch(1)
-        val errors = java.util.Collections.synchronizedList(mutableListOf<Throwable>())
-        val threads = blocks.map { b -> Thread { gate.await(); runCatching(b).onFailure { errors += it } }.apply { start() } }
-        gate.countDown()
-        threads.forEach { it.join(60_000) }
-        errors.firstOrNull()?.let { throw it }
-    }
+    /**
+     * Runs [blocks] at the same moment on their own threads ("two phones tap OK together"); rethrows
+     * the first error, and fails when a block isn't done after 60 s.
+     */
+    fun together(vararg blocks: () -> Unit) = runTogether(60_000, blocks.toList())
 
     /** Holds [condition] for [ms] (something must NOT happen). */
     fun stays(what: String, ms: Long = 3_000, condition: () -> Boolean) {

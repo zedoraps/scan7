@@ -8,9 +8,13 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import org.w3c.dom.Element
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.util.Collections
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import javax.xml.parsers.DocumentBuilderFactory
+import kotlin.concurrent.thread
 
 /** The harness itself failed (no answer from the app, adb): never counted as a known bug reproducing. */
 class HarnessError(message: String) : IllegalStateException(message)
@@ -23,24 +27,51 @@ object Adb {
     val adb: String = System.getenv("ADB") ?: listOfNotNull(System.getenv("ANDROID_HOME"), System.getProperty("user.home") + "/Library/Android/sdk")
         .map { File(it, "platform-tools/adb") }.firstOrNull { it.canExecute() }?.path ?: "adb"
 
-    fun run(vararg args: String, timeoutS: Long = 60, input: ByteArray? = null): String {
-        val p = ProcessBuilder(listOf(adb) + args).redirectErrorStream(true).start()
-        input?.let { p.outputStream.use { o -> o.write(it) } } ?: p.outputStream.close()
-        val out = p.inputStream.readBytes()
-        if (!p.waitFor(timeoutS, TimeUnit.SECONDS)) {
-            p.destroyForcibly()
-            error("adb ${args.joinToString(" ")} timed out")
-        }
-        return out.decodeToString()
-    }
+    fun run(vararg args: String, timeoutS: Long = 60, input: ByteArray? = null): String =
+        runProcess(listOf(adb) + args, timeoutS, input, mergeStderr = true).decodeToString()
 
-    fun bytes(vararg args: String, timeoutS: Long = 60): ByteArray {
-        val p = ProcessBuilder(listOf(adb) + args).start()
-        p.outputStream.close()
-        val out = p.inputStream.readBytes()
-        p.waitFor(timeoutS, TimeUnit.SECONDS)
-        return out
+    /** Output = stdout only. */
+    fun bytes(vararg args: String, timeoutS: Long = 60): ByteArray = runProcess(listOf(adb) + args, timeoutS, null, mergeStderr = false)
+}
+
+/**
+ * Output of [command], which must end within [timeoutS]: else it is killed and [HarnessError] thrown.
+ * Reading and writing run on their own threads: a blocked read would never get to the timeout.
+ */
+internal fun runProcess(command: List<String>, timeoutS: Long, input: ByteArray?, mergeStderr: Boolean): ByteArray {
+    val builder = ProcessBuilder(command).redirectErrorStream(mergeStderr)
+    if (!mergeStderr) builder.redirectError(File("/dev/null"))
+    val p = builder.start()
+    try {
+        val out = ByteArrayOutputStream()
+        val reader = thread(isDaemon = true) { runCatching { p.inputStream.copyTo(out) } }
+        thread(isDaemon = true) { runCatching { p.outputStream.use { o -> input?.let(o::write) } } }
+        if (!p.waitFor(timeoutS, TimeUnit.SECONDS)) throw HarnessError("timed out after $timeoutS s: ${command.joinToString(" ")}")
+        // The process is gone: the rest of its output is in the pipe (unless a child of it still holds it open).
+        reader.join(OUTPUT_WAIT_MS)
+        if (reader.isAlive) throw HarnessError("output still open $OUTPUT_WAIT_MS ms after the end: ${command.joinToString(" ")}")
+        return out.toByteArray()
+    } finally {
+        p.destroyForcibly()
     }
+}
+
+private const val OUTPUT_WAIT_MS = 10_000L
+
+/** See [MpDeviceTest.together]. A block still running after [timeoutMs] is an error too. */
+internal fun runTogether(timeoutMs: Long, blocks: List<() -> Unit>) {
+    val gate = CountDownLatch(1)
+    val errors = Collections.synchronizedList(mutableListOf<Throwable>())
+    val threads = blocks.map { b -> thread(isDaemon = true) { gate.await(); runCatching(b).onFailure { errors += it } } }
+    gate.countDown()
+    val until = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMs)
+    threads.forEach { it.join(TimeUnit.NANOSECONDS.toMillis(until - System.nanoTime()).coerceAtLeast(1)) }
+    val stuck = threads.filter { it.isAlive }
+    val hung = if (stuck.isEmpty()) null else HarnessError("together: ${stuck.size} of ${threads.size} still running after $timeoutMs ms")
+    val first = synchronized(errors) { errors.firstOrNull() }
+    stuck.forEach { it.interrupt() }
+    if (first != null) throw first.apply { hung?.let(::addSuppressed) }
+    if (hung != null) throw hung
 }
 
 /** A node of a UI Automator dump: text or content description and its center on screen. */

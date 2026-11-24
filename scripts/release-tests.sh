@@ -12,7 +12,7 @@
 # never two at a time), installs, runs every @ReleaseTest and writes the report to
 # app/app/build/outputs/androidTest-results/managedDevice/. Device mode: builds + installs the
 # `.e2e` debug copy (-Pscan7.idSuffix=.e2e), prints one summary line per class, uninstalls at the end.
-# Never use the user's phone. Failures marked "KNOWN BUG <id>" are listed in docs/dev/TEST_FINDINGS.md.
+# Never use the user's phone (a device that isn't an emulator is refused, exit 2, unless ALLOW_PHONE=1). Failures marked "KNOWN BUG <id>" are listed in docs/dev/TEST_FINDINGS.md.
 set -euo pipefail
 cd "$(dirname "$0")/../app"
 export JAVA_HOME=${JAVA_HOME:-"$HOME/Applications/Android Studio.app/Contents/jbr/Contents/Home"}
@@ -29,9 +29,11 @@ fi
 
 SERIAL=${2:?usage: release-tests.sh --device <serial> [Class …]}
 shift 2
-case $SERIAL in
-    adb-*|192.168.*) echo "Refusing to run on the user's phone ($SERIAL)." >&2; exit 2 ;;
-esac
+# However the phone is reached (mDNS, IP, SSH tunnel on localhost).
+if [[ "${ALLOW_PHONE:-}" != 1 && "$(adb -s "$SERIAL" shell getprop ro.kernel.qemu | tr -d '\r')" != 1 ]]; then
+    echo "Refusing to run on $SERIAL: not an emulator, or not reachable (ALLOW_PHONE=1 allows a phone)." >&2
+    exit 2
+fi
 read -r -a CLASS_LIST <<<"$(echo ${*:-${CLASSES:-$ALL_CLASSES}})"
 OUT=${OUT:-build/release-tests}
 mkdir -p "$OUT"
