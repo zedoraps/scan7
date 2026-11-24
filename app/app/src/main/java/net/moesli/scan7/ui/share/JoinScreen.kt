@@ -136,7 +136,7 @@ fun JoinRoute(initialLink: String?, onBack: () -> Unit, onJoined: (Long) -> Unit
             }
             profileState == null -> Unit
             guest?.joinRejection != null -> {
-                Text(ShareText.joinRejection(guest.joinRejection).resolve(), color = colors.text, style = Scan7Type.text15)
+                Text(ShareText.joinRejection(guest.joinRejection, guest.hostProtocol).resolve(), color = colors.text, style = Scan7Type.text15)
                 PrimaryButton(stringResource(R.string.action_back), back, Modifier.fillMaxWidth())
             }
             parsed != null -> {

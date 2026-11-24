@@ -1,5 +1,7 @@
 package net.moesli.scan7.multiplayer
 
+import kotlinx.serialization.EncodeDefault
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 import net.moesli.scan7.game.Avatar
 import net.moesli.scan7.game.BrutalOptions
@@ -63,8 +65,13 @@ data class GameDto(
     val departed: List<DepartedDto> = emptyList(),
     /** With a Vengeance's Brutal mode rules (absent = off). */
     val brutal: BrutalDto = BrutalDto(),
-    /** "On a tie" (absent = the rule book's one more round, like a new game). */
-    val onTie: TieRule = TieRule.ONE_MORE_ROUND,
+    /**
+     * "On a tie". Always written, so a missing one can only be a v0.2.0 or older host, where a tie was
+     * a shared win (as in the DB migration).
+     */
+    @OptIn(ExperimentalSerializationApi::class)
+    @EncodeDefault(EncodeDefault.Mode.ALWAYS)
+    val onTie: TieRule = TieRule.SHARED_WIN,
 ) {
     fun toState() = GameState(
         id = id,

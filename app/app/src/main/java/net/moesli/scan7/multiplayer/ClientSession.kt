@@ -30,6 +30,8 @@ data class ClientView(
     val avatarRejection: AvatarRejected? = null,
     /** Set when the host refused the join or removed this phone (status [ClientStatus.REJECTED]). */
     val joinRejection: JoinRejection? = null,
+    /** [HelloRejected.hostProtocol] of that refusal (VERSION_MISMATCH: which phone is too old). */
+    val hostProtocol: Int? = null,
     /** The host's "My profile" from the [Welcome] (`null` = none / not joined yet). */
     val hostProfile: PlayerProfile? = null,
     /**
@@ -226,7 +228,7 @@ class ClientSession(
                     }
                 }
                 is HelloRejected -> {
-                    _view.update { it.copy(status = ClientStatus.REJECTED, joinRejection = msg.reason) }
+                    _view.update { it.copy(status = ClientStatus.REJECTED, joinRejection = msg.reason, hostProtocol = msg.hostProtocol) }
                     transport = null
                     link.disconnect()
                 }

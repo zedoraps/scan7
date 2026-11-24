@@ -427,6 +427,7 @@ class MultiplayerSessionTest {
         val v = newer.view.value
         assertEquals(ClientStatus.REJECTED, v.status)
         assertEquals(JoinRejection.VERSION_MISMATCH, v.joinRejection)
+        assertEquals(PROTOCOL_VERSION, v.hostProtocol)
         assertNull(v.game)
         assertEquals(emptySet<String>(), t.host.connectedDevices)
         assertEquals(emptySet<PeerId>(), t.net.openPeers)

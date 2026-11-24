@@ -85,7 +85,7 @@ fun RoundUiState.joined(guest: GuestInfo): RoundUiState {
         guest.myScans.associateWith { ShareMark(mine = true, initial = "", description = uiText(R.string.round_you_scan)) }
     val waiting = if (allDone) uiText(R.string.round_waiting_host, ShareText.phone(guest.host)) else uiText(R.string.round_mine_done)
     val banner = when {
-        guest.joinRejection != null -> ShareText.joinRejection(guest.joinRejection)
+        guest.joinRejection != null -> ShareText.joinRejection(guest.joinRejection, guest.hostProtocol)
         guest.status == ClientStatus.ENDED -> uiText(R.string.banner_host_ended, ShareText.phone(guest.host))
         guest.status == ClientStatus.DISCONNECTED -> uiText(R.string.banner_lost)
         guest.status == ClientStatus.CONNECTING -> uiText(R.string.banner_connecting)

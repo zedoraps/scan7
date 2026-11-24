@@ -260,7 +260,7 @@ snapshot = {game: GameDto, players: [PlayerDto], authors: [{round, playerId, dev
 The domain classes (`GameState`, `PlayerResult`, …) are **not** annotated. The protocol has its own DTOs (`GameDto`, `RoundDto`, `ResultDto`, `WireCard{label, ignored}`). Card labels are the stable detector labels (`ml/config/cards.yaml`), so refactoring the domain can't silently change the wire format.
 
 ### 5.4 Versioning
-- `PROTOCOL_VERSION = 1`. Peers need the **same major version**. Adding an optional field with a default needs no bump, because old peers ignore unknown keys. Anything else bumps the version.
+- `PROTOCOL_VERSION = 1`. Peers need the **same major version**. Adding an optional field with a default needs no bump, because old peers ignore unknown keys. Anything else bumps the version. A missing field must mean what the older version played: no `onTie` (v0.2.0 hosts) = `SHARED_WIN`.
 - The codec reads `v` **before** decoding the message and refuses non-frozen messages of another version (`UnsupportedVersion`).
 - **Frozen forever:** the frame layout, `hello`, `hello_rejected`, and the `JoinRejection` values. An outdated phone can therefore always be told "Update Scan7 on this phone (host uses protocol 2)".
 - The QR carries `v` and the app id `a` as well, so the joiner says at once that it can't join (`JoinCompat`, rule 29).

@@ -4,9 +4,11 @@ import net.moesli.scan7.R
 import net.moesli.scan7.multiplayer.AvatarProblem
 import net.moesli.scan7.multiplayer.ClaimProblem
 import net.moesli.scan7.multiplayer.nearby.JoinCompat
+import net.moesli.scan7.multiplayer.nearby.JoinLink
 import net.moesli.scan7.multiplayer.ClientStatus
 import net.moesli.scan7.multiplayer.DeviceLabel
 import net.moesli.scan7.multiplayer.JoinRejection
+import net.moesli.scan7.multiplayer.PROTOCOL_VERSION
 import net.moesli.scan7.multiplayer.RejectReason
 import net.moesli.scan7.ui.text.UiText
 import net.moesli.scan7.ui.text.uiPlural
@@ -105,8 +107,14 @@ object ShareText {
             uiText(if (m.hostNewer) R.string.join_mismatch_update_me else R.string.join_mismatch_update_host, m.app.displayName)
     }
 
-    fun joinRejection(reason: JoinRejection): UiText = when (reason) {
-        JoinRejection.VERSION_MISMATCH -> uiText(R.string.join_rejected_version)
+    /** Why the host refused the join. [hostProtocol]: its protocol, which says who must update ([JoinRejection.VERSION_MISMATCH]). */
+    fun joinRejection(reason: JoinRejection, hostProtocol: Int? = null, ownProtocol: Int = PROTOCOL_VERSION): UiText = when (reason) {
+        JoinRejection.VERSION_MISMATCH ->
+            if (hostProtocol != null && hostProtocol < ownProtocol) {
+                uiText(R.string.join_mismatch_update_host, JoinCompat.AppFamily.ofScheme(JoinLink.SCHEME)?.displayName.orEmpty())
+            } else {
+                uiText(R.string.join_rejected_version)
+            }
         JoinRejection.BAD_TOKEN, JoinRejection.WRONG_SESSION -> uiText(R.string.join_rejected_token)
         JoinRejection.SESSION_FULL -> uiText(R.string.join_rejected_full)
         JoinRejection.REMOVED -> uiText(R.string.join_rejected_removed)

@@ -54,6 +54,10 @@ as its own asset (tag e.g. `model-ft_veng4`, file `vengeance.tflite`) with `veng
 `vengeance.sha256` / `vengeance.version` in `app/model.properties`; `downloadModel` fetches both.
 Without it the app still builds (a warning) and Vengeance cards can only be typed in.
 
+## Updating installed apps
+[UPGRADE.md](UPGRADE.md): the upgrade paths, what an update keeps and how that is tested. Go through its
+"Before each release" list for every release.
+
 ## Changelog (tenzir-ship)
 The changelog lives in `changelog/`. [tenzir-ship](https://github.com/tenzir/ship) manages it
 (Apache-2.0, run via `uvx`, no install). Each user-visible change gets one Markdown file in

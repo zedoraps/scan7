@@ -23,7 +23,7 @@ AGENTS.md              agent instructions for every tool (tool-specific files su
 README.md              public project page (screenshots, download, license)
 changelog/             tenzir-ship changelog: unreleased/ entries, releases/vX.Y.Z/ (notes.md); docs/dev/RELEASE.md
 docs/                  privacy.md (Pages), store/ (Play listing), third_party/ (licence texts), readme/ (README images)
-docs/dev/              DEVELOPMENT.md (setup, stages), BRIEF.md (plan), APP_FLOW.md, SCREENS.md, STATS.md, MULTI_DEVICE.md, RELEASE.md, PLATFORM_AUDIT.md
+docs/dev/              DEVELOPMENT.md (setup, stages), BRIEF.md (plan), APP_FLOW.md, SCREENS.md, STATS.md, MULTI_DEVICE.md, RELEASE.md, UPGRADE.md (updating installed apps: guarantees, tests), PLATFORM_AUDIT.md
 brand/                 logo SVG/PNG, colors.xml, BRAND.md (Scan7); scanjo/ = the Scanjo brand kit (BRAND.md is its spec, tokens.json)
 ml/                    Python (uv project): data, synthetic generator, training, export
   config/              cards.yaml (class list, geometry), synth.yaml (generator)

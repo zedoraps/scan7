@@ -111,4 +111,14 @@ class ShareTextTest {
         assertEquals("Dora is already in the game on another phone. Pick who you are instead, or just help.", already.en)
         assertEquals("Dora spielt schon auf einem anderen Handy mit. Wähl stattdessen, wer du bist, oder hilf einfach mit.", already.de)
     }
+
+    /** A host on another protocol (e.g. a saved session's rejoin): the older phone must update. */
+    @Test
+    fun versionMismatch_saysWhichPhoneMustUpdate() {
+        val older = ShareText.joinRejection(JoinRejection.VERSION_MISMATCH, hostProtocol = 1, ownProtocol = 2)
+        assertEquals("This game was shared from an older Scan7. Update Scan7 on the host's phone.", older.en)
+        assertEquals("Dieses Spiel wurde aus einer älteren Scan7-Version geteilt. Aktualisiere Scan7 auf dem Handy des Hosts.", older.de)
+        val newer = ShareText.joinRejection(JoinRejection.VERSION_MISMATCH, hostProtocol = 2, ownProtocol = 1)
+        assertEquals("Update Scan7 on this phone to join this game.", newer.en)
+    }
 }

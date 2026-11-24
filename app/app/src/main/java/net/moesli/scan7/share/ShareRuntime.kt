@@ -127,6 +127,8 @@ data class GuestInfo(
     val paused: Boolean = false,
     /** The foreground service and its notification run. */
     val service: Boolean = true,
+    /** Protocol of a host that refused the join ([ShareText.joinRejection]). */
+    val hostProtocol: Int? = null,
 ) {
     /** Refused, removed, left, or the host stopped sharing: nothing to continue. */
     val over: Boolean get() = status.isOver
@@ -1034,6 +1036,7 @@ class ShareRuntime(
             avatarPlayers = v.players.keys.filter { GuestRules.mayChangeAvatar(me, it) }.mapNotNull(local).toSet(),
             avatarRefusal = v.avatarRejection?.problem,
             joinRejection = v.joinRejection,
+            hostProtocol = v.hostProtocol,
             transport = j.transportStatus,
             labels = labels,
             radioStats = j.radioStats,
