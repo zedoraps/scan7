@@ -60,6 +60,8 @@ sealed interface Route : NavKey {
         val onTie: TieRule = TieRule.ONE_MORE_ROUND,
         val step: NewGameStep = if (seating.isNullOrEmpty()) NewGameStep.PLAYERS else NewGameStep.GAME,
         val shareOnStart: Boolean = false,
+        /** Game over's New game while sharing: that game's share goes on with the new one, also a paused or saved one. */
+        val shareFrom: Long? = null,
     ) : Route {
         companion object {
             /** "Same players, new game" after [state]. */

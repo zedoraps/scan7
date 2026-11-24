@@ -49,6 +49,12 @@ class ShareTextTest {
         val two = ShareText.notice(ShareState(host = host.copy(guests = listOf(DeviceInfo("a"), DeviceInfo("b"), DeviceInfo("c", connected = false)))))!!
         assertEquals("2 phones connected", two.text.en)
         assertEquals("2 Handys verbunden", two.text.de)
+        // Phones were there before: not "yet".
+        val away = ShareText.notice(ShareState(host = host.copy(guests = listOf(DeviceInfo("a", connected = false)))))!!
+        assertEquals("No phones connected right now", away.text.en)
+        assertEquals("Gerade ist kein Handy verbunden", away.text.de)
+        // Nothing runs (paused, or the radio can't work): no notification.
+        assertEquals(null, ShareText.notice(ShareState(host = host.copy(service = false))))
         assertEquals("Du teilst dein Spiel", two.title.de)
 
         val guest = GuestInfo(
@@ -61,13 +67,21 @@ class ShareTextTest {
         assertEquals("Joined the game on Philip's phone", joined.title.en)
         assertEquals("Im Spiel auf Philips Handy", joined.title.de)
         assertEquals(ShareNotice.Action.LEAVE, joined.action)
-        assertEquals("Connecting to the game…", ShareText.notice(ShareState(guest = guest.copy(status = ClientStatus.CONNECTING)))!!.text.en)
-        // Reconnecting a game it joined before: still "Joined"; never joined yet: "Joining", not "Joined … Host".
-        assertEquals("Joined the game on Philip's phone", ShareText.notice(ShareState(guest = guest.copy(status = ClientStatus.CONNECTING)))!!.title.en)
+        // Reconnecting a game it joined before: says so; never joined yet: "Joining", not "Joined … Host".
+        for (lost in listOf(ClientStatus.CONNECTING, ClientStatus.DISCONNECTED)) {
+            val n = ShareText.notice(ShareState(guest = guest.copy(status = lost)))!!
+            assertEquals("Reconnecting to Philip's phone", n.title.en)
+            assertEquals("Verbinde wieder mit Philips Handy", n.title.de)
+            assertEquals("Your scans wait here until it's back.", n.text.en)
+        }
         val joining = ShareText.notice(ShareState(guest = guest.copy(status = ClientStatus.CONNECTING, localGameId = null, host = DeviceLabel.Host)))!!
         assertEquals("Joining a game", joining.title.en)
         assertEquals("Trete einem Spiel bei", joining.title.de)
         assertEquals("Verbinde mit dem Spiel …", joining.text.de)
+        assertEquals(null, ShareText.notice(ShareState(guest = guest.copy(service = false, paused = true))))
+        for (over in listOf(ClientStatus.ENDED, ClientStatus.REJECTED, ClientStatus.LEFT)) {
+            assertEquals(null, ShareText.notice(ShareState(guest = guest.copy(status = over))))
+        }
     }
 
     @Test

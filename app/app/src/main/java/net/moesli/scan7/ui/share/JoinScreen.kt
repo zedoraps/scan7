@@ -93,6 +93,8 @@ fun JoinRoute(initialLink: String?, onBack: () -> Unit, onJoined: (Long) -> Unit
     }
     val guest = share.guest?.takeIf { parsed != null && it.link.sameSession(parsed) }
     LaunchedEffect(guest?.localGameId) { guest?.localGameId?.let(onJoined) }
+    // The search idled in the background (SharePolicy): back on this screen it goes on.
+    LaunchedEffect(guest?.paused) { if (guest?.paused == true) runtime.retryJoin() }
     // Back before the join connected cancels it: discovery and the "Joining" notification went on
     // as a ghost session. A joined game stays joined (its round screen has Leave).
     val back: () -> Unit = {

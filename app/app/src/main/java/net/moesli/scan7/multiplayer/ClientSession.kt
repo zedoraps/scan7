@@ -161,6 +161,16 @@ class ClientSession(
     /** Saved after each change and passed back after an app restart (the outbox survives). */
     fun exportState() = ClientSessionState(nextIntent, _view.value.pending, _view.value.seq, nonce)
 
+    /**
+     * Pause: closes the link without a word (the host sees a drop and keeps the claims) and stops
+     * searching; the outbox stays. [attach] continues.
+     */
+    fun detach() {
+        transport?.disconnect()
+        transport = null
+        _view.update { if (it.status == ClientStatus.REJECTED || it.status == ClientStatus.ENDED) it else it.copy(status = ClientStatus.DISCONNECTED) }
+    }
+
     /** "Leave game": releases this phone's claims; the outbox is dropped. */
     fun leave() {
         send(Leave)

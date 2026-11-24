@@ -111,7 +111,29 @@ class Phone(val serial: String, val pkg: String, val name: String) {
         shell("am force-stop $pkg")
     }
 
+    /** Only the process dies (low memory): Android keeps the task and restores its screen on the next [launch]. */
+    fun killProcess() {
+        shell("run-as $pkg kill -9 ${pid()}")
+    }
+
+    fun home() {
+        shell("input keyevent KEYCODE_HOME")
+        Thread.sleep(1_500) // the process lifecycle says "background" 700 ms later
+    }
+
     fun pid(): String = shell("pidof $pkg").trim()
+
+    /** The sharing service runs in the foreground. */
+    fun shareServiceRunning(): Boolean = shell("dumpsys activity services $pkg").let { it.contains("ShareService") && it.contains("isForeground=true") }
+
+    /** Title and text of the sharing notification, `null` = none shown. */
+    fun shareNotification(): String? {
+        val dump = shell("dumpsys notification --noredact")
+        val record = dump.substringAfter("NotificationRecord(", "").let { "NotificationRecord($it" }.split("NotificationRecord(").firstOrNull { it.contains("pkg=$pkg ") && it.contains(" id=7 ") }
+            ?: return null
+        fun extra(key: String) = Regex("""android\.$key=\w+ \((.*)\)""").find(record)?.groupValues?.get(1).orEmpty()
+        return "${extra("title")} · ${extra("text")}"
+    }
 
     // ---- UI ----------------------------------------------------------------------------------
 

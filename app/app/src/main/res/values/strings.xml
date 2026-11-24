@@ -418,6 +418,7 @@
         <item quantity="other">%d phones stay connected</item>
     </plurals>
     <string name="gameover_phones_none">Still sharing · no phone connected right now</string>
+    <string name="gameover_share_paused">Sharing is paused · the next game continues it</string>
     <string name="gameover_stop_body">The other phones are told that you stopped. They keep their copy of this game.</string>
     <!-- Guest: waiting for the host's next game, or the host is gone. %1$s = "Philip's phone". -->
     <string name="gameover_waiting_next">Waiting for the next game on %1$s…</string>
@@ -694,11 +695,16 @@
     <string name="scoreboard_left_description">%1$s, left in round %2$d</string>
     <string name="scoreboard_cell_absent">Round %1$d, %2$s: not playing</string>
     <!-- Multiplayer (docs/dev/MULTI_DEVICE.md): share, join, claims, guest round screen. -->
-    <string name="share_notification_channel">Multiplayer</string>
+    <!-- Notification category in Android's settings: name + what it is for. -->
+    <string name="share_channel">Shared games</string>
+    <string name="share_channel_text">Shown while this phone shares a game or is connected to one</string>
     <string name="share_notification_title">Scan7 is sharing a game</string>
     <string name="share_notification_hosting">Sharing your game</string>
     <string name="share_notification_joining">Joining a game</string>
     <string name="share_notification_joined">Joined the game on %1$s</string>
+    <!-- %1$s = "Philip's phone": joined before, not connected right now. -->
+    <string name="share_notification_reconnecting">Reconnecting to %1$s</string>
+    <string name="share_notification_reconnecting_text">Your scans wait here until it\'s back.</string>
     <string name="share_notification_text">The phones at your table stay connected.</string>
     <string name="share_action">Share this game</string>
     <!-- Pill next to Share / Join: multiplayer is new. -->
@@ -714,6 +720,14 @@
     <string name="share_code">Code %1$s</string>
     <string name="share_qr_description">QR code to join this game</string>
     <string name="share_no_phones">No phones connected yet</string>
+    <string name="share_no_phones_now">No phones connected right now</string>
+    <!-- Snackbar: opening the game continued its saved session. -->
+    <string name="share_continued">Sharing this game again</string>
+    <!-- Its action, opens the share sheet. -->
+    <string name="share_continued_action">Details</string>
+    <!-- Snackbar with Share again: shared too long ago to continue by itself. -->
+    <string name="share_before">This game was shared</string>
+    <string name="share_before_action">Share again</string>
     <plurals name="share_phones">
         <item quantity="one">%d phone connected</item>
         <item quantity="other">%d phones connected</item>

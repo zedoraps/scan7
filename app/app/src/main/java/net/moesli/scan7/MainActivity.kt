@@ -21,6 +21,7 @@ import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import net.moesli.scan7.ui.home.HomeLoading
 import java.io.File
 import net.moesli.scan7.camera.VolumeKeyShutter
+import net.moesli.scan7.data.AppGraph
 import net.moesli.scan7.debug.DebugSeedLaunch
 import net.moesli.scan7.debug.ScanDemoLaunch
 import net.moesli.scan7.debug.photoCapture
@@ -76,6 +77,8 @@ class MainActivity : ComponentActivity() {
         // Edge-to-edge, window background, night mode + splash for the next start (ThemedWindow keeps them current).
         val themeChoice = ThemeSettings.choice(this)
         applyWindowTheme(themeChoice, themeChoice.isDark(systemDark()))
+        // Notification categories, visible in Android's settings before the first share; recreated with the app's language.
+        AppGraph.radio.onAppStart(this)
         if (BuildConfig.DEBUG && intent.getBooleanExtra(EXTRA_DEBUG_CPU, false)) {
             net.moesli.scan7.detection.DetectorHolder.forceCpu = true
         }

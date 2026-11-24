@@ -34,8 +34,8 @@ import java.util.concurrent.Executors
  * Two phones, each with its own database and [ShareRuntime], over a fake Nearby radio (the real
  * Nearby transports on [FakeNearbyMedium]). An app restart is simulated like process death: the
  * old runtime and its radio vanish without cleaning up, and a new [GameRepository] + runtime start
- * on the same database (routers and scan filters are in memory, like in the app). The rejoin /
- * resume calls are the ones the round screen makes.
+ * on the same database (routers and scan filters are in memory, like in the app). [Phone.open] is
+ * what the round screen does when the game is opened.
  */
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [34])
@@ -68,8 +68,9 @@ class TwoPhoneShareTest {
             return RadioLink(t, t.status)
         }
 
-        override fun sessionActive(context: Context, active: Boolean) {
+        override fun sessionActive(context: Context, active: Boolean): Boolean {
             this.active = active
+            return true
         }
     }
 
@@ -77,7 +78,12 @@ class TwoPhoneShareTest {
         val db: Scan7Database = Room.inMemoryDatabaseBuilder(context, Scan7Database::class.java).allowMainThreadQueries().build()
         var repo = GameRepository(db)
         var radio = FakeRadio(onThread { medium.api() })
-        var runtime = ShareRuntime(context, repo, radio, thread)
+
+        /** This phone's clock ahead of the real one. */
+        @Volatile
+        var offset = 0L
+        private val clock = { System.currentTimeMillis() + offset }
+        var runtime = ShareRuntime(context, repo, radio, thread, clock)
 
         val host get() = runtime.state.value.host
         val guest get() = runtime.state.value.guest
@@ -90,21 +96,34 @@ class TwoPhoneShareTest {
             }
             repo = GameRepository(db)
             radio = FakeRadio(onThread { medium.api() })
-            runtime = ShareRuntime(context, repo, radio, thread)
+            runtime = ShareRuntime(context, repo, radio, thread, clock)
         }
 
-        /** What the round screen does for a joined copy without a live session. */
+        /** The user opens the game (Home → Resume, or Android restored its screen): its saved session continues. */
+        fun open(gameId: Long) = runBlocking { runtime.continueSaved(gameId).join() }
+
+        /** [open] a joined copy: rejoins. */
         fun rejoinSaved(localGameId: Long) {
-            val row = runBlocking { repo.shareSession(localGameId) }!!
-            assertEquals("GUEST", row.role)
-            runtime.join(JoinLink(row.sessionId, row.token), LinkMode.RADIO)
+            assertEquals("GUEST", runBlocking { repo.shareSession(localGameId) }!!.role)
+            open(localGameId)
         }
 
-        /** What the round screen does for its own game with a saved HOST session. */
+        /** [open] its own game with a saved HOST session: shares it again. */
         fun resumeHosting(gameId: Long) {
             assertEquals("HOST", runBlocking { repo.shareSession(gameId) }!!.role)
-            runtime.host(gameId, LinkMode.RADIO)
+            open(gameId)
         }
+
+        fun background() = runBlocking { runtime.setForeground(false).join() }
+
+        fun foreground() = runBlocking { runtime.setForeground(true).join() }
+
+        fun later(minutes: Int) {
+            offset += minutes * 60_000L
+            runBlocking { runtime.checkIdle().join() }
+        }
+
+        fun calls(name: String) = onThread { radio.api.calls.count { it == name } }
     }
 
     private fun <T> onThread(block: () -> T): T = thread.submit(block).get()
@@ -398,6 +417,247 @@ class TwoPhoneShareTest {
         // The host edits Ben on its own phone while sharing: the guest's copy follows.
         runBlocking { g.hostPhone.repo.updatePlayer(g.ben, "Ben", wink) }
         await("host edit mirrored") { g.guestPhone.repo.observeGame(g.local).first()!!.players.getValue(g.localBen).avatar == wink }
+    }
+
+    // ---- When radio and notification run (MULTI_DEVICE §4.9) ---------------------------------
+
+    @Test
+    fun hostAppStart_runsNothing_untilTheGameIsOpened_thenTheGuestComesBackWithoutANewCode() {
+        val g = Game()
+        val code = g.hostPhone.host!!.link
+        g.hostPhone.restart()
+        await("guest lost the host") { g.guestPhone.guest?.status == ClientStatus.DISCONNECTED }
+        Thread.sleep(300)
+        assertEquals(0, g.hostPhone.calls("startAdvertising"))
+        assertTrue(!g.hostPhone.radio.active)
+        g.hostPhone.open(g.game)
+        await("guest back") { g.guestPhone.guest?.status == ClientStatus.JOINED }
+        assertEquals(code, g.hostPhone.host!!.link)
+        assertTrue(g.hostPhone.radio.active)
+    }
+
+    @Test
+    fun guestAppStart_searchesNothing_untilTheJoinedGameIsOpened() {
+        val g = Game()
+        val local = g.local
+        g.guestPhone.restart()
+        Thread.sleep(300)
+        assertNull(g.guestPhone.guest)
+        assertEquals(0, g.guestPhone.radio.joins)
+        assertTrue(!g.guestPhone.radio.active)
+        g.guestPhone.open(local)
+        await("rejoined") { g.guestPhone.guest?.status == ClientStatus.JOINED }
+        assertTrue(g.guestPhone.radio.active)
+    }
+
+    @Test
+    fun longAgo_openingTheGamesContinuesNothing_shareAndScanStillDo_withClaimsAndOutbox() {
+        val g = Game()
+        val local = g.local
+        val localAnna = g.localAnna
+        g.hostPhone.restart()
+        await("guest lost the host") { g.guestPhone.guest?.status == ClientStatus.DISCONNECTED }
+        runBlocking { g.guestPhone.repo.scorePoints(local, localAnna, 17) } // waits in the outbox
+        await("pending") { g.guestPhone.guest?.pending == 1 }
+        g.guestPhone.restart()
+        for (p in listOf(g.hostPhone, g.guestPhone)) p.offset = 13 * 3_600_000L
+        g.hostPhone.open(g.game)
+        g.guestPhone.open(local)
+        Thread.sleep(300)
+        assertNull(g.hostPhone.host)
+        assertNull(g.guestPhone.guest)
+        assertTrue(!g.hostPhone.radio.active && !g.guestPhone.radio.active)
+        // Share this game and "Join again" (the code): the same session.
+        g.hostPhone.runtime.host(g.game, LinkMode.RADIO)
+        await("hosting") { g.hostPhone.host != null }
+        g.guestPhone.runtime.join(g.hostPhone.host!!.link, LinkMode.RADIO)
+        await("joined, sent") { g.guestPhone.guest?.status == ClientStatus.JOINED && g.guestPhone.guest?.pending == 0 }
+        assertEquals(17, g.hostTotal(g.anna))
+        assertEquals(setOf(g.anna), g.hostPhone.host!!.scannedBy.keys)
+    }
+
+    @Test
+    fun hostInTheBackground_withAPhoneConnected_keepsSharing() {
+        val g = Game()
+        g.hostPhone.background()
+        g.hostPhone.later(5 * 60)
+        Thread.sleep(200)
+        assertTrue(g.hostPhone.host != null && g.hostPhone.radio.active)
+        assertEquals(ClientStatus.JOINED, g.guestPhone.guest?.status)
+        runBlocking { g.guestPhone.repo.scorePoints(g.local, g.localAnna, 4) }
+        await("scans still arrive") { g.hostTotal(g.anna) == 4 }
+    }
+
+    @Test
+    fun hostPausesAfterTheLastPhoneLeft_neverSaysEnded_andTheGuestReconnectsWhenItContinues() {
+        val g = Game()
+        g.hostPhone.background()
+        g.hostPhone.later(60) // an hour with the phone connected
+        val away = g.guestPhone.radio.api
+        onThread { away.permissionDenied = true; medium.breakLink(g.hostPhone.radio.api, away) }
+        await("host sees it offline") { g.hostPhone.host?.guests?.single()?.connected == false }
+        g.hostPhone.later(29)
+        assertTrue(g.hostPhone.host != null) // counted from the loss, not from leaving the app
+        g.hostPhone.later(1)
+        await("paused") { g.hostPhone.host == null && !g.hostPhone.radio.active }
+        assertEquals(1, g.hostPhone.calls("stopAdvertising"))
+        assertTrue(g.guestPhone.guest?.status != ClientStatus.ENDED)
+        onThread { away.permissionDenied = false }
+        g.guestPhone.runtime.retryJoin()
+        g.hostPhone.foreground()
+        g.hostPhone.open(g.game)
+        await("guest back") { g.guestPhone.guest?.status == ClientStatus.JOINED }
+        assertEquals(setOf(g.anna), g.hostPhone.host!!.scannedBy.keys)
+    }
+
+    @Test
+    fun finishedGame_withAPhoneConnected_neverPauses() {
+        val g = Game()
+        runBlocking { g.hostPhone.repo.endGame(g.game) }
+        g.hostPhone.background()
+        g.guestPhone.background()
+        g.hostPhone.later(3 * 60)
+        g.guestPhone.later(3 * 60)
+        Thread.sleep(200)
+        assertTrue(g.hostPhone.host != null && g.hostPhone.radio.active)
+        assertEquals(ClientStatus.JOINED, g.guestPhone.guest?.status)
+    }
+
+    /** 45 minutes of dinner between two games: both phones in the pocket, out of reach of each other. */
+    private fun dinner(g: Game, restart: Boolean) {
+        val firstCopy = g.local
+        val code = g.hostPhone.host!!.link.sessionId
+        runBlocking { g.hostPhone.repo.endGame(g.game) }
+        await("copy over") { runBlocking { g.guestPhone.repo.loadGame(firstCopy)!!.isOver } }
+        g.hostPhone.background()
+        g.guestPhone.background()
+        onThread { g.guestPhone.radio.api.permissionDenied = true; medium.breakLink(g.hostPhone.radio.api, g.guestPhone.radio.api) }
+        await("both lost each other") { g.hostPhone.host?.guests?.single()?.connected == false && g.guestPhone.guest?.status != ClientStatus.JOINED }
+        repeat(9) {
+            g.hostPhone.later(5)
+            g.guestPhone.later(5)
+        }
+        await("host paused") { g.hostPhone.host == null && !g.hostPhone.radio.active }
+        await("guest paused") { g.guestPhone.guest?.paused == true && !g.guestPhone.radio.active }
+        onThread { g.guestPhone.radio.api.permissionDenied = false }
+        if (restart) { // Android killed both meanwhile; it restores Game over on both
+            g.hostPhone.restart()
+            g.guestPhone.restart()
+        }
+        // The guest picks its phone up first: Game over looks for the host by itself.
+        g.guestPhone.foreground()
+        g.guestPhone.open(firstCopy)
+        await("guest searches") { g.guestPhone.guest?.paused == false && g.guestPhone.radio.active }
+        // The host: Game over shows Play again for the paused share and deletes nothing.
+        g.hostPhone.foreground()
+        g.hostPhone.open(g.game)
+        Thread.sleep(200)
+        assertNull(g.hostPhone.host) // by itself only within 10 minutes
+        assertTrue(runBlocking { g.hostPhone.runtime.canShareOn(g.game) })
+        val next = runBlocking { g.hostPhone.repo.playAgain(g.game) }
+        g.hostPhone.runtime.hostMovedTo(next, from = g.game)
+        await("host shares the next game") { g.hostPhone.host?.gameId == next }
+        assertEquals(code, g.hostPhone.host!!.link.sessionId) // no new QR
+        await("guest follows") { g.guestPhone.guest.let { it?.status == ClientStatus.JOINED && it.localGameId != null && it.localGameId != firstCopy } }
+        await("still Anna") { g.guestPhone.guest?.myScans == setOf(g.localAnna) && g.guestPhone.guest?.myPlayer == g.localAnna }
+        runBlocking { g.guestPhone.repo.scorePoints(g.local, g.localAnna, 7) }
+        await("scores in the next game") { runBlocking { g.hostPhone.repo.loadGame(next)!!.total(g.anna) } == 7 }
+    }
+
+    @Test
+    fun dinnerBetweenGames_playAgainTakesThePhonesAlong_withoutANewCode() = dinner(Game(), restart = false)
+
+    @Test
+    fun dinnerBetweenGames_bothAppsKilledMeanwhile_playAgainStillDoes() = dinner(Game(), restart = true)
+
+    @Test
+    fun pausedGuest_hostsItsOwnGame_andItsOutboxStillArrivesLater() {
+        val g = Game()
+        val local = g.local
+        val localAnna = g.localAnna
+        val own = runBlocking {
+            val r = g.guestPhone.repo
+            r.startGame(listOf(r.addPlayer("Zoe"), r.addPlayer("Yann")))
+        }
+        g.hostPhone.restart()
+        await("guest lost the host") { g.guestPhone.guest?.status == ClientStatus.DISCONNECTED }
+        runBlocking { g.guestPhone.repo.scorePoints(local, localAnna, 10) }
+        await("pending") { g.guestPhone.guest?.pending == 1 }
+        g.guestPhone.background()
+        g.guestPhone.later(11)
+        await("paused") { g.guestPhone.guest?.paused == true }
+        g.guestPhone.foreground()
+        g.guestPhone.runtime.host(own, LinkMode.RADIO)
+        await("shares its own game") { g.guestPhone.host?.gameId == own && g.guestPhone.guest == null }
+        runBlocking { g.guestPhone.runtime.stopHosting().join() }
+        // Back in the joined game: claims and the waiting scan are still there.
+        g.hostPhone.resumeHosting(g.game)
+        g.guestPhone.open(local)
+        await("sent") { g.guestPhone.guest?.status == ClientStatus.JOINED && g.guestPhone.guest?.pending == 0 }
+        assertEquals(10, g.hostTotal(g.anna))
+        assertEquals(setOf(g.anna), g.hostPhone.host!!.scannedBy.keys)
+    }
+
+    @Test
+    fun guestWithoutItsHost_pausesAfter10MinutesInTheBackground_keepsTheOutbox_andSendsItLater() {
+        val g = Game()
+        val local = g.local
+        val localAnna = g.localAnna
+        g.hostPhone.restart()
+        await("guest lost the host") { g.guestPhone.guest?.status == ClientStatus.DISCONNECTED }
+        runBlocking { g.guestPhone.repo.scorePoints(local, localAnna, 11) }
+        await("pending") { g.guestPhone.guest?.pending == 1 }
+        g.guestPhone.later(60) // in the app: keeps looking
+        assertTrue(g.guestPhone.radio.active && g.guestPhone.guest?.paused == false)
+        g.guestPhone.background()
+        g.guestPhone.later(9)
+        assertTrue(g.guestPhone.radio.active)
+        g.guestPhone.later(1)
+        await("paused") { g.guestPhone.guest?.paused == true && !g.guestPhone.radio.active }
+        val searches = g.guestPhone.calls("startDiscovery")
+        // Meanwhile the host is back: the paused phone doesn't notice (nothing searches).
+        g.hostPhone.resumeHosting(g.game)
+        await("host shares") { g.hostPhone.host != null }
+        Thread.sleep(400)
+        assertEquals(searches, g.guestPhone.calls("startDiscovery"))
+        assertEquals(1, g.guestPhone.guest?.pending)
+        // Back in the app, still on the round: searches at once; a scan made before that waits too.
+        g.guestPhone.foreground()
+        g.guestPhone.open(local)
+        await("back and sent") { g.guestPhone.guest?.status == ClientStatus.JOINED && g.guestPhone.guest?.pending == 0 }
+        assertEquals(11, g.hostTotal(g.anna))
+        assertTrue(g.guestPhone.radio.active)
+    }
+
+    @Test
+    fun pausedGuest_killedByAndroid_stillSendsItsOutboxWhenTheGameIsOpened() {
+        val g = Game()
+        val local = g.local
+        val localAnna = g.localAnna
+        g.hostPhone.restart()
+        await("guest lost the host") { g.guestPhone.guest?.status == ClientStatus.DISCONNECTED }
+        g.guestPhone.background()
+        g.guestPhone.later(11)
+        await("paused") { g.guestPhone.guest?.paused == true }
+        runBlocking { g.guestPhone.repo.scorePoints(local, localAnna, 9) } // the round screen still takes it
+        await("pending") { g.guestPhone.guest?.pending == 1 }
+        g.guestPhone.restart()
+        g.hostPhone.resumeHosting(g.game)
+        g.guestPhone.open(local)
+        await("sent") { g.guestPhone.guest?.status == ClientStatus.JOINED && g.guestPhone.guest?.pending == 0 }
+        assertEquals(9, g.hostTotal(g.anna))
+    }
+
+    @Test
+    fun guestConnected_inTheBackground_staysConnected_leavingAndEndingStopEverythingAtOnce() {
+        val g = Game()
+        g.guestPhone.background()
+        g.guestPhone.later(5 * 60)
+        assertEquals(ClientStatus.JOINED, g.guestPhone.guest?.status)
+        assertTrue(g.guestPhone.radio.active)
+        runBlocking { g.hostPhone.runtime.stopHosting().join() }
+        await("ended, nothing shown") { g.guestPhone.guest?.status == ClientStatus.ENDED && !g.guestPhone.radio.active }
+        assertNull(ShareText.notice(g.guestPhone.runtime.state.value))
     }
 
     private companion object {

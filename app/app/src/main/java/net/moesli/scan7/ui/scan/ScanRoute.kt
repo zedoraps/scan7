@@ -96,7 +96,7 @@ fun ScanRoute(
         Box(modifier.fillMaxSize().background(Scan7Theme.colors.ground))
         return
     }
-    ResumeSavedSession(gameId, snap.isJoined, state.isOver, repository)
+    ResumeSavedSession(gameId)
     // The round the screen opened in, kept: on a shared game the host may close it meanwhile, and
     // the confirmed scan must then be refused for that round, not land in the next one.
     val roundNumber = round ?: remember(gameId, playerId, start) { state.currentRound.number }

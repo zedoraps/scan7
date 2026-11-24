@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -141,18 +142,22 @@ internal fun RoundHeader(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(if (turnButton) Scan7Spacing.xs else Scan7Spacing.s),
             ) {
-                // Multiplayer (host): share this game; cyan while phones are connected.
+                // Multiplayer (host): share this game; cyan while it is really shared, with the number of
+                // connected phones once there are any.
                 if (share != null && !share.guest) {
                     IconButton(
                         onClick = actions::onShare,
                         // Not shared yet: no "0 phones connected".
-                        contentDescription = if (share.sharing) {
+                        contentDescription = if (share.sharing && share.working) {
                             pluralStringResource(R.plurals.share_header_description, share.phones, share.phones)
                         } else {
                             stringResource(R.string.share_action)
                         },
                     ) {
-                        ShareIcon(if (share.phones > 0) colors.accent else colors.text)
+                        Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                            ShareIcon(if (share.sharing && share.working) colors.accent else colors.text)
+                            if (share.phones > 0) PhoneCount(share.phones, Modifier.align(Alignment.TopEnd))
+                        }
                     }
                 }
                 // Multiplayer (guest), table view: turn the table so the seats match where the players
@@ -172,6 +177,24 @@ internal fun RoundHeader(
                     MenuIcon(colors.text)
                 }
             }
+        }
+    }
+}
+
+/** Connected phones on the header's share icon (drawn only: the button's description says it). */
+@Composable
+private fun PhoneCount(phones: Int, modifier: Modifier = Modifier) {
+    val colors = Scan7Theme.colors
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .padding(4.dp)
+            .size(16.dp)
+            .background(colors.accent, CircleShape)
+            .clearAndSetSemantics {},
+    ) {
+        CappedFontScale(maxScale = 1f) {
+            Text(phones.toString(), color = colors.onAccent, style = Scan7Type.tag11, maxLines = 1, softWrap = false)
         }
     }
 }

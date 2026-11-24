@@ -444,12 +444,12 @@ fun RoundRoute(
             null -> Unit
         }
     }
-    LaunchedEffect(snap.isJoined, guest == null) {
-        if (snap.isJoined && guest == null && shareRuntime.radioAvailable) {
-            repository.shareSession(gameId)?.takeIf { it.role == "GUEST" }?.let { row ->
-                permissions.run { shareRuntime.join(net.moesli.scan7.multiplayer.nearby.JoinLink(row.sessionId, row.token), LinkMode.RADIO) }
-            }
-        }
+    // Back in a joined game: its saved or paused session continues, if it is recent (SharePolicy).
+    var rejoins by remember(gameId) { mutableStateOf(true) }
+    LaunchedEffect(snap.isJoined, guest == null, guest?.paused) {
+        if (!snap.isJoined || (guest != null && !guest.paused) || !shareRuntime.radioAvailable) return@LaunchedEffect
+        rejoins = shareRuntime.canContinue(gameId)
+        if (rejoins) permissions.run { shareRuntime.continueSaved(gameId) }
     }
     // The session of this joined copy ended without the menu's Leave (the notification's "Leave
     // game"): back to Home like Leave, instead of a copy that can't scan any more.
@@ -458,22 +458,25 @@ fun RoundRoute(
         if (guest != null) wasGuest = true
         else if (wasGuest && snap.isJoined && repository.shareSession(gameId) == null) navigator.home()
     }
-    // The host app restarted (update, killed in the background) while sharing: share again with the
-    // saved session and code, so the guests' rejoin finds it. "Stop sharing" deletes that session.
-    LaunchedEffect(snap.isJoined, host == null) {
-        // Not while this phone is a guest elsewhere: over the radio it can't be both.
-        if (!snap.isJoined && host == null && shareState.guest == null && !snap.state.isOver && shareRuntime.radioAvailable && permissions.missing().isEmpty()) {
-            if (repository.shareSession(gameId)?.role == "HOST") shareRuntime.host(gameId, LinkMode.RADIO)
-        }
+    // Back in the host's own game (Home → Resume, or the app was killed or idled here): its saved
+    // session continues with the same code, if it is recent (SharePolicy), so the guests' rejoin finds
+    // it. "Stop sharing" deletes that session.
+    // Shared too long ago for that: offered once ("This game was shared · Share again").
+    var sharedBefore by remember(gameId) { mutableStateOf<ShareNote?>(null) }
+    LaunchedEffect(snap.isJoined, host == null, shareState.guest?.paused) {
+        if (snap.isJoined || host != null || !shareRuntime.radioAvailable) return@LaunchedEffect
+        if (permissions.missing().isEmpty()) shareRuntime.continueSaved(gameId)
+        if (shareRuntime.takeSharedBefore(gameId)) sharedBefore = ShareNote.before(System.currentTimeMillis())
     }
     // Reconnecting a joined game failed for a while (host gone, radio off, permission declined):
     // say that this is only this phone's copy and offer Join again.
     var offline by remember(gameId) { mutableStateOf(false) }
-    LaunchedEffect(snap.isJoined, guest?.status) {
+    LaunchedEffect(snap.isJoined, guest?.status, guest?.paused, rejoins) {
         offline = false
         // Not after the host stopped sharing: its code is dead, the banner says so (no Join again).
         if (snap.isJoined && guest?.status != ClientStatus.JOINED && guest?.status != ClientStatus.ENDED) {
-            delay(REJOIN_WARNING_MS)
+            // Too long ago to rejoin by itself: say so at once (not while it connects again: Join again).
+            if (rejoins || guest?.paused == false) delay(REJOIN_WARNING_MS)
             offline = true
         }
     }
@@ -526,7 +529,8 @@ fun RoundRoute(
         val shown = when {
             guest != null -> base.joined(guest)
             snap.isJoined -> base.copy(share = RoundShareUi(guest = true, waiting = uiText(R.string.round_mine_done), banner = uiText(R.string.banner_lost)))
-            host != null || (canShare && !snap.isJoined) -> base.hosted(host, snap.players)
+            host != null || (canShare && !snap.isJoined) ->
+                base.hosted(host, snap.players).let { s -> if (host == null) s.copy(share = s.share?.copy(note = sharedBefore)) else s }
             else -> base
         }
         RoundScreen(

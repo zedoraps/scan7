@@ -30,6 +30,7 @@ import net.moesli.scan7.multiplayer.DeviceInfo
 import net.moesli.scan7.multiplayer.DeviceLabel
 import net.moesli.scan7.multiplayer.nearby.JoinLink
 import net.moesli.scan7.share.LinkMode
+import net.moesli.scan7.share.SharePolicy
 import net.moesli.scan7.share.ShareRuntime
 
 /**
@@ -122,6 +123,20 @@ private class MpTestOps(private val context: Context) {
                 put("refuse", f.refuse)
                 put("open", f.openSockets)
             }
+        }
+        // Shorter SharePolicy limits (ms), so idle pauses can be tested; gone with the process.
+        "limits" -> {
+            val l = share.policy.limits
+            share.policy = SharePolicy(
+                l.copy(
+                    continueMs = a.long("continue") ?: l.continueMs,
+                    finishedContinueMs = a.long("finishedContinue") ?: l.finishedContinueMs,
+                    hostIdleMs = a.long("hostIdle") ?: l.hostIdleMs,
+                    guestLostMs = a.long("guestLost") ?: l.guestLostMs,
+                ),
+            )
+            share.checkIdle().join()
+            ok { put("limits", share.policy.limits.toString()) }
         }
         "profile" -> {
             val p = repo.saveMyProfile(a.need("name"), avatar(a) ?: Avatar.DEFAULT)
@@ -317,6 +332,8 @@ private class MpTestOps(private val context: Context) {
                         put("self", device(h.self, names))
                         put("guests", JsonArray(h.guests.map { device(it, names) }))
                         put("added", h.added?.name)
+                        put("service", h.service)
+                        put("continued", h.continuedAt != null)
                     },
                 )
             }
@@ -328,6 +345,8 @@ private class MpTestOps(private val context: Context) {
                     buildJsonObject {
                         put("status", g.status.name)
                         put("deviceId", g.deviceId)
+                        put("paused", g.paused)
+                        put("service", g.service)
                         put("localGameId", g.localGameId)
                         put("host", labelText(g.host))
                         put("me", name(g.myPlayer))

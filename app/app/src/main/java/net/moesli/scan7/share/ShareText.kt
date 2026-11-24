@@ -51,23 +51,28 @@ object ShareText {
 
     /**
      * The foreground-service notification while sharing: hosting wins (over the radio a phone is
-     * never both); `null` = nothing shared. Host: "Sharing your game · 2 phones connected" + Stop
-     * sharing; guest: "Joined the game on Philip's phone" (before the first join: "Joining a game") + Leave game.
+     * never both); `null` = nothing runs ([HostInfo.service] / [GuestInfo.service]: stopped, paused, or
+     * the radio can't work), then the service goes. Host: "Sharing your game · 2 phones connected" +
+     * Stop sharing; guest: "Joined the game on Philip's phone", without the link "Reconnecting to
+     * Philip's phone" (before the first join: "Joining a game") + Leave game.
      */
     fun notice(state: ShareState): ShareNotice? {
-        state.host?.let { h ->
+        state.host?.takeIf { it.service }?.let { h ->
             val connected = h.guests.count { it.connected }
-            val text = if (connected == 0) uiText(R.string.share_no_phones) else uiPlural(R.plurals.share_phones, connected, connected)
+            val text = when {
+                connected > 0 -> uiPlural(R.plurals.share_phones, connected, connected)
+                h.guests.isEmpty() -> uiText(R.string.share_no_phones)
+                else -> uiText(R.string.share_no_phones_now)
+            }
             return ShareNotice(uiText(R.string.share_notification_hosting), text, ShareNotice.Action.STOP_SHARING)
         }
-        // The host stopped sharing: nothing runs any more (the service stops with it).
-        val g = state.guest?.takeIf { it.status != ClientStatus.ENDED } ?: return null
-        val text = uiText(if (g.status == ClientStatus.JOINED) R.string.share_notification_text else R.string.join_connecting)
-        // "Joined" only once it has joined (now or before, reconnecting); until then "Joining a game".
-        val title = if (g.status == ClientStatus.JOINED || g.localGameId != null) {
-            uiText(R.string.share_notification_joined, phone(g.host))
-        } else {
-            uiText(R.string.share_notification_joining)
+        val g = state.guest?.takeIf { it.service && !it.over } ?: return null
+        val (title, text) = when {
+            g.status == ClientStatus.JOINED ->
+                uiText(R.string.share_notification_joined, phone(g.host)) to uiText(R.string.share_notification_text)
+            g.localGameId != null ->
+                uiText(R.string.share_notification_reconnecting, phone(g.host)) to uiText(R.string.share_notification_reconnecting_text)
+            else -> uiText(R.string.share_notification_joining) to uiText(R.string.join_connecting)
         }
         return ShareNotice(title, text, ShareNotice.Action.LEAVE)
     }

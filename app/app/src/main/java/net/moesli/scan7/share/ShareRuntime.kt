@@ -71,6 +71,12 @@ data class HostInfo(
     val radioStats: LinkStats? = null,
     /** The last player a guest's "Add me to the game" seated (the host's round screen says so once per [PlayerAdded.count]). */
     val added: PlayerAdded? = null,
+    /** When this saved session continued by itself because its game was opened (the round screen says so); `null` = the user shared it. */
+    val continuedAt: Long? = null,
+    /** The foreground service and its notification run ([SharePolicy]; `false` e.g. while the radio can't work). */
+    val service: Boolean = true,
+    /** It advertises, tries to, or a phone is connected; `false` = the radio stopped until the user acts. */
+    val working: Boolean = true,
 )
 
 /** "Anna joined the game" on the host: [count] goes up with every added player (one note each). */
@@ -117,7 +123,17 @@ data class GuestInfo(
     val profile: PlayerProfile? = null,
     /** The player this phone was before the host's game dropped them: the claim screen asks "Who are you now?". */
     val formerMe: String? = null,
-)
+    /** Not searching any more ([SharePolicy]): the session and its outbox wait until its game is opened. */
+    val paused: Boolean = false,
+    /** The foreground service and its notification run. */
+    val service: Boolean = true,
+) {
+    /** Refused, removed, left, or the host stopped sharing: nothing to continue. */
+    val over: Boolean get() = status.isOver
+}
+
+private val ClientStatus.isOver: Boolean
+    get() = this == ClientStatus.REJECTED || this == ClientStatus.LEFT || this == ClientStatus.ENDED
 
 /**
  * A refused guest action, ready for the dialog ("Already scored by Anna's phone"). [roundClosed]:
@@ -149,8 +165,12 @@ class ShareRuntime(
     private val radio: RadioSupport,
     /** Test seam: phones simulated in one JVM test share one session thread with their fake radio. */
     executor: ExecutorService = Executors.newSingleThreadExecutor { r -> Thread(r, "scan7-share") },
-    /** Test seam: the wall clock (resume on app start compares it with a finished game's end). */
+    /** Test seam: the wall clock ([SharePolicy]'s times). */
     private val now: () -> Long = System::currentTimeMillis,
+    /** When radio and notification run; the test radio's harness shortens its limits. */
+    @Volatile internal var policy: SharePolicy = SharePolicy(),
+    /** The app is on screen right now; [setForeground] keeps it current. */
+    foreground: Boolean = true,
 ) {
     private val context = context.applicationContext
     private val dispatcher = executor.asCoroutineDispatcher()
@@ -174,7 +194,32 @@ class ShareRuntime(
 
     private fun network(): FakeNetwork = inProcess ?: FakeNetwork(post = { block -> scope.launch { block() } }).also { inProcess = it }
 
-    private inner class Hosting(val gameId: Long, val link: JoinLink, val mode: LinkMode, val session: HostSession) {
+    private inner class Hosting(
+        val gameId: Long,
+        val link: JoinLink,
+        val mode: LinkMode,
+        val session: HostSession,
+        /** When a phone was last connected, or the user last shared: `share_sessions.updatedAt` ([SharePolicy.continues]). */
+        var usedAt: Long,
+        /** It continued by itself when its game was opened (then [usedAt] stays until a phone comes back). */
+        var continuedAt: Long? = null,
+    ) {
+        /** When a phone was last connected; the start of sharing before that. */
+        var lastConnectedAt = now()
+        private var hadPhones = false
+
+        val connected: Int get() = session.roster.count { it.connected && it.deviceId != HOST_DEVICE }
+
+        val working: Boolean get() = connected > 0 || transportStatus.isWorking
+
+        fun noteConnections() {
+            val any = connected > 0
+            if (any || hadPhones) {
+                lastConnectedAt = now()
+                usedAt = lastConnectedAt
+            }
+            hadPhones = any
+        }
         var transportStatus: TransportStatus? = null
         var radioStats: LinkStats? = null
         var added: PlayerAdded? = null
@@ -184,7 +229,31 @@ class ShareRuntime(
         val jobs = mutableListOf<Job>()
     }
 
-    private inner class Joined(val link: JoinLink, val mode: LinkMode, val deviceId: String, val session: ClientSession) {
+    private inner class Joined(
+        val link: JoinLink,
+        val mode: LinkMode,
+        val deviceId: String,
+        val session: ClientSession,
+        /** When the host was last connected, or the user last joined: `share_sessions.updatedAt` ([SharePolicy.continues]). */
+        var usedAt: Long,
+    ) {
+        /** Not searching ([SharePolicy]); actions still go to the outbox. */
+        var paused = false
+
+        /** When the host was last connected; the start of the search before that. */
+        var lastConnectedAt = now()
+        private var wasJoined = false
+
+        val status: ClientStatus get() = session.view.value.status
+
+        fun noteConnection() {
+            val linked = status == ClientStatus.JOINED
+            if (linked || wasJoined) {
+                lastConnectedAt = now()
+                usedAt = lastConnectedAt
+            }
+            wasJoined = linked
+        }
         var hostToLocal: Map<Long, Long> = emptyMap()
         var localGameId: Long? = null
         var uid: String? = null
@@ -202,7 +271,7 @@ class ShareRuntime(
 
     // ---- Host ------------------------------------------------------------------------------
 
-    /** Share this game: starts (or resumes, same QR) its session. */
+    /** Share this game (the user's tap): starts its session, or continues a saved one (same QR) however old it is. */
     fun host(gameId: Long, mode: LinkMode) {
         scope.launch { hostNow(gameId, mode) }
     }
@@ -221,23 +290,26 @@ class ShareRuntime(
      * database, so the round screen's auto-resume started a second one at once (field log: two
      * startAdvertising 55 ms apart, the second failed with 8001 ALREADY_ADVERTISING).
      */
-    private suspend fun hostNow(gameId: Long, mode: LinkMode) {
+    private suspend fun hostNow(gameId: Long, mode: LinkMode, continued: Boolean = false) {
         if (hosting?.gameId == gameId && hosting?.mode == mode) return
         if (starting == gameId to mode) return
         starting = gameId to mode
         try {
-            startHosting(gameId, mode)
+            startHosting(gameId, mode, continued)
         } finally {
             if (starting == gameId to mode) starting = null
         }
     }
 
-    private suspend fun startHosting(gameId: Long, mode: LinkMode) {
+    private suspend fun startHosting(gameId: Long, mode: LinkMode, continued: Boolean) {
         stopHostingNow()
         val generation = hostGeneration
         // Over the radio a phone is host or guest, not both (Nearby refuses the second role with
         // STATUS_OUT_OF_ORDER_API_CALL): sharing leaves a joined game. The debug demo does both in-process.
-        if (mode == LinkMode.RADIO && joined?.mode == LinkMode.RADIO) leaveNow()
+        if (mode == LinkMode.RADIO) {
+            joinGeneration++ // a join still starting is overtaken
+            joined?.takeIf { it.mode == LinkMode.RADIO }?.let { if (it.paused) setAside(it) else leaveNow() }
+        }
         val game = repository.loadGame(gameId) ?: return
         val players = repository.observeGame(gameId).first()?.everyone.orEmpty()
         val saved = repository.shareSession(gameId)?.takeIf { it.role == ROLE_HOST }
@@ -267,7 +339,11 @@ class ShareRuntime(
             directory = repositoryDirectory(),
             hostProfile = profile,
         )
-        h = Hosting(gameId, link, mode, session)
+        h = Hosting(
+            gameId, link, mode, session,
+            usedAt = if (continued && saved != null) saved.updatedAt else now(),
+            continuedAt = if (continued) now() else null,
+        )
         h.profileId = profile?.id
         hosting = h
         session.onChange = { hostChanged(h) }
@@ -277,38 +353,96 @@ class ShareRuntime(
         // Players edited on this phone while sharing (name, avatar) reach the guests too.
         h.jobs += scope.launch { repository.players.collect(session::updatePlayers) }
         radioLink?.let { r ->
-            h.jobs += scope.launch { r.status.collect { h.transportStatus = it; publish() } }
-            h.jobs += scope.launch { r.stats.collect { h.radioStats = it; publish() } }
+            // The session may have moved on to the next game ([hostMovedTo]).
+            fun current() = hosting?.takeIf { it.session === session } ?: h
+            h.jobs += scope.launch { r.status.collect { current().transportStatus = it; publish() } }
+            h.jobs += scope.launch { r.stats.collect { current().radioStats = it; publish() } }
         }
         session.start()
         if (restored == null) claimOwnProfile(session)
         saveHost(h)
-        if (mode == LinkMode.RADIO) radio.sessionActive(context, true)
         updateHostFilter(h)
         publish()
     }
 
     /**
-     * App start / back in the app (U12): shares the newest saved host session again (same code), so
-     * the guests come back without the host opening the game. Nothing while this phone already
-     * hosts, starts or joins a game; a stopped share has no row ([stopHostingNow] deletes it before
-     * anything else), so it never resumes by itself.
+     * The user is back in game [gameId] (its round, round menu, camera, scoreboard or Game over is on
+     * top): its saved session continues by itself (U12), the host's with the same code, the guest's
+     * rejoins, if it was really in use recently ([SharePolicy.continues]). Never on app start or on a
+     * screen outside the game. Nothing while this phone hosts, starts or joins another game (a paused
+     * joined one is set aside, its outbox kept); a stopped share has no row ([stopHostingNow] deletes it
+     * before anything else), so it never continues by itself. Nothing is ever deleted here.
      */
-    fun resumeSavedHost() = scope.launch {
-        if (hosting != null || starting != null || joined != null) return@launch
-        // The newest session only: a host session paused by joining another game (still saved)
-        // stays paused while that joined game is the newer one (its round screen rejoins it).
-        val row = repository.shareSessions().maxByOrNull { it.updatedAt }?.takeIf { it.role == ROLE_HOST } ?: return@launch
-        val game = repository.loadGame(row.gameId) ?: return@launch
-        // A finished game shares on only shortly after it ended (Play again / New game take the
-        // phones along); an older one is forgotten instead of sharing on every app start (user,
-        // 2026-10-26). A running game always resumes.
-        val ended = game.finishedAt
-        if (ended != null && now() - ended > FINISHED_RESUME_WINDOW_MS) {
-            repository.deleteShareSession(row.gameId)
+    fun continueSaved(gameId: Long) = scope.launch {
+        val j = joined
+        if (j != null && j.localGameId == gameId) {
+            if (j.paused && continues(gameId, j.usedAt, guest = true)) relink(j)
             return@launch
         }
-        hostNow(row.gameId, LinkMode.RADIO)
+        val row = savedToContinue(gameId) ?: return@launch
+        RadioLog.app.add("app", "continue the saved session (${row.role})")
+        when (row.role) {
+            ROLE_HOST -> hostNow(gameId, LinkMode.RADIO, continued = true)
+            ROLE_GUEST -> joinNow(JoinLink(row.sessionId, row.token), LinkMode.RADIO, continued = true)
+        }
+    }
+
+    /** Whether [continueSaved] would do something (the round screen asks for permissions only then). */
+    suspend fun canContinue(gameId: Long): Boolean = withContext(dispatcher) {
+        val j = joined
+        if (j != null && j.localGameId == gameId) j.paused && continues(gameId, j.usedAt, guest = true) else savedToContinue(gameId) != null
+    }
+
+    private suspend fun savedToContinue(gameId: Long): ShareSessionEntity? {
+        if (!isFree()) return null
+        val row = repository.shareSession(gameId) ?: return null
+        return row.takeIf { continues(gameId, it.updatedAt, guest = it.role == ROLE_GUEST) }
+    }
+
+    /** Nothing is shared, joined or about to be (a paused or ended joined game doesn't count). */
+    private fun isFree(): Boolean =
+        radio.available && hosting == null && starting == null && joining == null && joined.let { it == null || it.paused || it.status.isOver }
+
+    private suspend fun continues(gameId: Long, usedAt: Long, guest: Boolean): Boolean {
+        val game = repository.loadGame(gameId) ?: return false
+        return policy.continues(game.finishedAt, usedAt, now(), guest)
+    }
+
+    /** Game over: this finished game's share is paused or saved, and Play again / New game continue it ([hostMovedTo]). */
+    suspend fun canShareOn(gameId: Long): Boolean = withContext(dispatcher) { savedToShareOn(gameId) }
+
+    private suspend fun savedToShareOn(gameId: Long): Boolean {
+        if (!isFree()) return false
+        val row = repository.shareSession(gameId)?.takeIf { it.role == ROLE_HOST } ?: return false
+        val game = repository.loadGame(gameId) ?: return false
+        return policy.sharesOn(game.finishedAt, row.updatedAt, now())
+    }
+
+    /** Game over → Stop sharing while the share is only saved: its code is forgotten. */
+    fun forgetSaved(gameId: Long) = scope.launch {
+        if (hosting?.gameId == gameId) return@launch
+        if (repository.shareSession(gameId)?.role == ROLE_HOST) repository.deleteShareSession(gameId)
+    }
+
+    /**
+     * The host opened a running game whose share is too long ago to continue by itself: `true` once per
+     * share, so the round screen offers "Share again" instead of leaving the phones out silently.
+     */
+    suspend fun takeSharedBefore(gameId: Long): Boolean = withContext(dispatcher) {
+        if (!isFree()) return@withContext false
+        val row = repository.shareSession(gameId)?.takeIf { it.role == ROLE_HOST } ?: return@withContext false
+        val game = repository.loadGame(gameId) ?: return@withContext false
+        if (game.finishedAt != null || policy.continues(null, row.updatedAt, now())) return@withContext false
+        val told = "$gameId:${row.sessionId}:${row.updatedAt}"
+        if (repository.setting(KEY_SHARED_BEFORE).first() == told) return@withContext false
+        repository.putSetting(KEY_SHARED_BEFORE, told)
+        true
+    }
+
+    /** A game was started without taking the phones along (Solo challenge): sharing the game it abandoned ends. */
+    fun stopIfAbandoned() = scope.launch {
+        val h = hosting ?: return@launch
+        if (repository.loadGame(h.gameId)?.abandoned != false) stopHostingNow()
     }
 
     /**
@@ -324,9 +458,15 @@ class ShareRuntime(
         session.claim(mine, (self?.scans.orEmpty() + mine).distinct())
     }
 
-    /** "Same players, new game" while sharing: the guests move along to [gameId]. */
-    fun hostMovedTo(gameId: Long) {
+    /**
+     * "Same players, new game" while sharing: the guests move along to [gameId]. [from] = the finished
+     * game whose Game over it was started on: its paused or saved share continues first (same code, the
+     * tap counts as sharing), so the phones come back without a new QR scan, also after a long break.
+     */
+    fun hostMovedTo(gameId: Long, from: Long? = null) {
         scope.launch {
+            while (starting != null) delay(20) // Game over's own continue may be under way
+            if (hosting == null && from != null && savedToShareOn(from)) hostNow(from, LinkMode.RADIO)
             val h = hosting ?: return@launch
             if (h.gameId == gameId) return@launch
             val game = repository.loadGame(gameId) ?: return@launch
@@ -334,7 +474,8 @@ class ShareRuntime(
             repository.route(h.gameId, null)
             repository.setScanFilter(h.gameId, null)
             repository.deleteShareSession(h.gameId)
-            val moved = Hosting(gameId, h.link, h.mode, h.session).also {
+            // Play again / New game while sharing = the user shares (rule 1).
+            val moved = Hosting(gameId, h.link, h.mode, h.session, usedAt = now()).also {
                 it.transportStatus = h.transportStatus
                 it.radioStats = h.radioStats
                 it.profileId = h.profileId
@@ -382,7 +523,7 @@ class ShareRuntime(
 
     /**
      * Ends sharing. [keepSession] pauses it instead: the saved session (code, guests, claims) stays,
-     * so opening the game again shares it with the same QR code (RoundRoute's auto-resume).
+     * so opening the game again ([continueSaved]) or Share this game shares it with the same QR code.
      */
     private suspend fun stopHostingNow(keepSession: Boolean = false) {
         hostGeneration++
@@ -393,6 +534,10 @@ class ShareRuntime(
             // the flush below they found the row and shared the same code again (MP-5).
             h.stopping = true
             repository.deleteShareSession(h.gameId)
+        } else {
+            // The last word on when it was in use (SharePolicy.continues).
+            h.noteConnections()
+            saveHost(h)
         }
         hosting = null
         if (!keepSession) {
@@ -406,7 +551,6 @@ class ShareRuntime(
         h.jobs.forEach { it.cancel() }
         repository.route(h.gameId, null)
         repository.setScanFilter(h.gameId, null)
-        if (h.mode == LinkMode.RADIO && joined?.mode != LinkMode.RADIO) radio.sessionActive(context, false)
         if (h.mode == LinkMode.IN_PROCESS && joined == null) inProcess = null
         publish()
     }
@@ -416,6 +560,7 @@ class ShareRuntime(
      * claims and removals across a host restart: a guest's "I am Anna" before the first score was lost.
      */
     private fun hostChanged(h: Hosting) {
+        h.noteConnections()
         saveHost(h)
         updateHostFilter(h)
         publish()
@@ -437,7 +582,7 @@ class ShareRuntime(
         runCatching {
             runBlocking {
                 repository.saveShareSession(
-                    ShareSessionEntity(h.gameId, ROLE_HOST, h.link.sessionId, h.link.token, h.session.exportState().toJson(), System.currentTimeMillis()),
+                    ShareSessionEntity(h.gameId, ROLE_HOST, h.link.sessionId, h.link.token, h.session.exportState().toJson(), h.usedAt),
                 )
             }
         }.onFailure { Log.w(TAG, "saving the host session failed", it) }
@@ -447,61 +592,93 @@ class ShareRuntime(
 
     /** Join the game of [link] (a scanned QR / deep link, or the debug demo's host). */
     fun join(link: JoinLink, mode: LinkMode) {
-        scope.launch {
-            val current = joined
-            if (current != null && current.link.sameSession(link) && current.mode == mode) {
-                when (current.session.view.value.status) {
-                    ClientStatus.JOINED -> return@launch
-                    // "Join again" (same code) while not connected: a fresh radio link for the same
-                    // session; outbox, claims and copy stay (leaving would release the claims).
-                    ClientStatus.CONNECTING, ClientStatus.DISCONNECTED -> {
-                        transportFor(current)?.let(current.session::attach)
-                        return@launch
-                    }
-                    // Refused (e.g. this phone was removed): scanning the code again joins afresh.
-                    // Refused, left, or the host stopped sharing: the code may work again (shared anew).
-                    ClientStatus.REJECTED, ClientStatus.LEFT, ClientStatus.ENDED -> Unit
-                }
-            }
-            leaveNow()
-            // Joining over the radio pauses this phone's own sharing (field test: the 8 Pro still hosted
-            // its game and every connection request failed with 8009). The game and its code stay:
-            // opening it again shares it with the same QR code.
-            if (mode == LinkMode.RADIO && hosting?.mode == LinkMode.RADIO) stopHostingNow(keepSession = true)
-            val deviceId = repository.deviceId().let { if (mode == LinkMode.IN_PROCESS) "demo-$it" else it }
-            val saved = repository.shareSessions().firstOrNull { it.role == ROLE_GUEST && it.sessionId == link.sessionId }
-            val savedState = saved?.let { runCatching { json.decodeFromString(GuestSaved.serializer(), it.stateJson) }.getOrNull() }
-            val session = ClientSession(link.sessionId, link.token, deviceId, restored = savedState?.client, profile = repository.myProfile())
-            val j = Joined(link, mode, deviceId, session)
-            savedState?.let {
-                j.hostToLocal = it.hostToLocal
-                j.uid = it.uid
-                j.localGameId = saved.gameId
-                // Rejoin (app restart): the copy's actions must go to the host again. mirror() only
-                // routes when the local id changes, so without this every Bust / scan on the restored
-                // copy hit the read-only database and was lost.
-                repository.route(saved.gameId, guestRouter(j))
-            }
-            joined = j
-            val transport = transportFor(j) ?: return@launch
-            if (mode == LinkMode.RADIO) radio.sessionActive(context, true)
-            j.jobs += scope.launch {
-                session.view.collect { v ->
-                    // Removed by the host: forget its saved rejoin so the phone stops knocking (also
-                    // after a restart); the copy stays read-only, the round screen says "removed",
-                    // and scanning the code again joins afresh. (Calling leaveNow() here cancelled
-                    // this very collector before the saved session was deleted.)
-                    // The host stopped sharing: the same, its code is dead (the copy keeps the last state).
-                    if ((v.status == ClientStatus.REJECTED && v.joinRejection == JoinRejection.REMOVED) || v.status == ClientStatus.ENDED) {
-                        forgetSavedRejoin(j)
-                    } else {
-                        mirror(j)
-                    }
-                    publish()
-                }
-            }
-            session.attach(transport)
+        scope.launch { joinNow(link, mode, continued = false) }
+    }
+
+    /** The join in flight: a second one for the same session meanwhile is dropped (single flight). */
+    private var joining: Pair<JoinLink, LinkMode>? = null
+
+    /** Bumped by every join, leave and share: a join that was overtaken while it read the database gives up. */
+    private var joinGeneration = 0
+
+    private suspend fun joinNow(link: JoinLink, mode: LinkMode, continued: Boolean) {
+        if (joining?.let { it.first.sameSession(link) && it.second == mode } == true) return
+        val generation = ++joinGeneration
+        val mine = link to mode
+        joining = mine
+        try {
+            startJoin(link, mode, continued) { generation == joinGeneration }
+        } finally {
+            if (joining === mine) joining = null
         }
+    }
+
+    private suspend fun startJoin(link: JoinLink, mode: LinkMode, continued: Boolean, wanted: () -> Boolean) {
+        val current = joined
+        if (current != null && current.link.sameSession(link) && current.mode == mode) {
+            when (current.status) {
+                ClientStatus.JOINED -> return
+                // "Join again" (same code) while not connected: a fresh radio link for the same
+                // session; outbox, claims and copy stay (leaving would release the claims).
+                ClientStatus.CONNECTING, ClientStatus.DISCONNECTED -> {
+                    if (!continued) current.usedAt = now()
+                    relink(current)
+                    return
+                }
+                // Refused (e.g. this phone was removed): scanning the code again joins afresh.
+                // Refused, left, or the host stopped sharing: the code may work again (shared anew).
+                ClientStatus.REJECTED, ClientStatus.LEFT, ClientStatus.ENDED -> Unit
+            }
+        }
+        if (current?.paused == true) setAside(current) else leaveNow()
+        // Joining over the radio pauses this phone's own sharing (field test: the 8 Pro still hosted
+        // its game and every connection request failed with 8009). The game and its code stay:
+        // opening it again shares it with the same QR code.
+        if (mode == LinkMode.RADIO && hosting?.mode == LinkMode.RADIO) stopHostingNow(keepSession = true)
+        val deviceId = repository.deviceId().let { if (mode == LinkMode.IN_PROCESS) "demo-$it" else it }
+        val saved = repository.shareSessions().firstOrNull { it.role == ROLE_GUEST && it.sessionId == link.sessionId }
+        val savedState = saved?.let { runCatching { json.decodeFromString(GuestSaved.serializer(), it.stateJson) }.getOrNull() }
+        val profile = repository.myProfile()
+        if (!wanted()) return
+        val session = ClientSession(link.sessionId, link.token, deviceId, restored = savedState?.client, profile = profile)
+        val j = Joined(link, mode, deviceId, session, usedAt = if (continued && saved != null) saved.updatedAt else now())
+        savedState?.let {
+            j.hostToLocal = it.hostToLocal
+            j.uid = it.uid
+            j.localGameId = saved.gameId
+            // Rejoin (app restart): the copy's actions must go to the host again. mirror() only
+            // routes when the local id changes, so without this every Bust / scan on the restored
+            // copy hit the read-only database and was lost.
+            repository.route(saved.gameId, guestRouter(j))
+        }
+        joined = j
+        val transport = transportFor(j) ?: return
+        j.jobs += scope.launch {
+            session.view.collect { v ->
+                j.noteConnection()
+                // Removed by the host: forget its saved rejoin so the phone stops knocking (also
+                // after a restart); the copy stays read-only, the round screen says "removed",
+                // and scanning the code again joins afresh. (Calling leaveNow() here cancelled
+                // this very collector before the saved session was deleted.)
+                // The host stopped sharing: the same, its code is dead (the copy keeps the last state).
+                if ((v.status == ClientStatus.REJECTED && v.joinRejection == JoinRejection.REMOVED) || v.status == ClientStatus.ENDED) {
+                    forgetSavedRejoin(j)
+                } else {
+                    mirror(j)
+                }
+                publish()
+            }
+        }
+        session.attach(transport)
+    }
+
+    /** A fresh radio link for the joined session (Join again, Try again, back in its game after a pause). */
+    private fun relink(j: Joined) {
+        val transport = transportFor(j) ?: return // no radio: it stays as it is
+        j.paused = false
+        j.lastConnectedAt = now()
+        j.session.attach(transport)
+        publish()
     }
 
     /** A new link to [j]'s host (first join or "Join again"); the radio's status follows it. */
@@ -521,7 +698,6 @@ class ShareRuntime(
         repository.route(id, null)
         repository.setScanFilter(id, null)
         repository.deleteShareSession(id)
-        if (j.mode == LinkMode.RADIO && hosting?.mode != LinkMode.RADIO) radio.sessionActive(context, false)
     }
 
     /**
@@ -567,9 +743,9 @@ class ShareRuntime(
      */
     fun retryJoin() = scope.launch {
         val j = joined?.takeIf { it.mode == LinkMode.RADIO } ?: return@launch
-        if (j.session.view.value.status == ClientStatus.JOINED) return@launch
+        if (j.status == ClientStatus.JOINED) return@launch
         RadioLog.app.add("app", "guest: try again")
-        transportFor(j)?.let(j.session::attach)
+        relink(j)
     }
 
     /** Phone switches the radio depends on, for the join / share screens (`null` without a radio). */
@@ -580,7 +756,10 @@ class ShareRuntime(
     fun fixPlayServices(activity: android.app.Activity) = radio.fixPlayServices(activity)
 
     /** Leave game: the claims are released; the joined copy stays in the history. */
-    fun leave() = scope.launch { leaveNow() }
+    fun leave() = scope.launch {
+        joinGeneration++
+        leaveNow()
+    }
 
     /**
      * Back out of the Join screen for [link]: a join that never connected (no joined copy yet) is
@@ -588,10 +767,29 @@ class ShareRuntime(
      * A joined game (or one joined before, now reconnecting) stays: the round screen has Leave.
      */
     fun cancelJoin(link: JoinLink) = scope.launch {
+        if (joining?.first?.sameSession(link) == true) { // it was still starting
+            joinGeneration++
+            joining = null
+        }
         val j = joined?.takeIf { it.link.sameSession(link) } ?: return@launch
         if (j.localGameId != null || j.session.view.value.status == ClientStatus.JOINED) return@launch
         RadioLog.app.add("app", "guest: join cancelled")
         leaveNow()
+    }
+
+    /**
+     * This phone goes on with another session while [j] is paused: like process death, its saved rejoin
+     * (claims, outbox) stays for when its game is opened again.
+     */
+    private fun setAside(j: Joined) {
+        joined = null
+        j.jobs.forEach { it.cancel() }
+        j.statusJob?.cancel()
+        j.localGameId?.let {
+            repository.route(it, null)
+            repository.setScanFilter(it, null)
+        }
+        publish()
     }
 
     private suspend fun leaveNow() {
@@ -605,7 +803,6 @@ class ShareRuntime(
             repository.setScanFilter(it, null)
             repository.deleteShareSession(it)
         }
-        if (j.mode == LinkMode.RADIO && hosting?.mode != LinkMode.RADIO) radio.sessionActive(context, false)
         publish()
     }
 
@@ -646,7 +843,7 @@ class ShareRuntime(
         val id = j.localGameId ?: return
         val saved = GuestSaved(j.session.exportState(), j.hostToLocal, j.uid)
         repository.saveShareSession(
-            ShareSessionEntity(id, ROLE_GUEST, j.link.sessionId, j.link.token, json.encodeToString(GuestSaved.serializer(), saved), System.currentTimeMillis()),
+            ShareSessionEntity(id, ROLE_GUEST, j.link.sessionId, j.link.token, json.encodeToString(GuestSaved.serializer(), saved), j.usedAt),
         )
     }
 
@@ -675,8 +872,105 @@ class ShareRuntime(
     // ---- State -----------------------------------------------------------------------------
 
     private fun publish() {
-        _state.value = ShareState(host = hosting?.let(::hostInfo), guest = joined?.let(::guestInfo))
+        val h = hosting?.takeIf { it.mode == LinkMode.RADIO }
+        val j = joined?.takeIf { it.mode == LinkMode.RADIO && !it.paused }
+        h?.noteConnections()
+        val phone = SharePolicy.Phone(foreground, backgroundSince, serviceRefused)
+        val decision = when {
+            h != null -> policy.host(
+                phone,
+                SharePolicy.Host(h.connected, h.lastConnectedAt, h.transportStatus.isWorking),
+                now(),
+            )
+            j != null -> policy.guest(phone, SharePolicy.Guest(j.status == ClientStatus.JOINED, j.status.isOver, j.lastConnectedAt, j.transportStatus.isWorking), now())
+            else -> RunDecision(service = false)
+        }
+        // Until a pause is carried out, the service stays as it is.
+        val service = if (decision.pause) serviceOn else decision.service && !serviceRefused
+        _state.value = ShareState(
+            host = hosting?.let { hostInfo(it).copy(service = service) },
+            guest = joined?.let { guestInfo(it).copy(service = service && !it.paused) },
+        )
+        idle.set(decision.checkAt?.let { it - now() })
+        if (decision.pause) {
+            // Not from inside a session or transport callback. The radio stops first, then the service.
+            scope.launch {
+                if (h != null && hosting === h && !h.stopping) pauseHosting() else if (j != null && joined === j) pauseGuest(j)
+            }
+        } else {
+            setService(service)
+        }
     }
+
+    // ---- Radio and service: when they run (SharePolicy) --------------------------------------
+
+    private var foreground = foreground
+    private var backgroundSince = now()
+
+    /** The foreground service was started and not stopped again. */
+    private var serviceOn = false
+
+    /** Android refused the service: nothing runs in the background, tried again when the app is back on screen. */
+    private var serviceRefused = false
+
+    private val idle = IdleTimer(scope, wakeAt = { radio.wakeAt(this.context, it) }) { publish() }
+
+    /** The app came on screen or left it (process lifecycle, AppGraph). */
+    fun setForeground(on: Boolean) = scope.launch {
+        if (foreground == on) return@launch
+        foreground = on
+        if (on) serviceRefused = false else backgroundSince = now()
+        publish()
+    }
+
+    /** [RadioSupport]'s service couldn't go to the foreground after all. */
+    fun serviceFailed() = scope.launch {
+        serviceOn = false
+        serviceRefused = true
+        publish()
+    }
+
+    /** Asks the policy again ([RadioSupport.wakeAt]'s alarm; tests move the clock). */
+    internal fun checkIdle() = scope.launch { publish() }
+
+    private fun setService(on: Boolean) {
+        if (on == serviceOn) return
+        if (on) {
+            serviceOn = radio.sessionActive(context, true)
+            if (!serviceOn) {
+                serviceRefused = true
+                publish()
+            }
+        } else {
+            serviceOn = false
+            radio.sessionActive(context, false)
+        }
+    }
+
+    /** Idle in the background: the radio and the service stop, the saved session (code, claims) stays; no `ended` for the guests. */
+    private suspend fun pauseHosting() {
+        RadioLog.app.add("app", "host: paused (idle)")
+        stopHostingNow(keepSession = true)
+    }
+
+    /** Idle in the background: no more searching; the session, its router and its outbox stay. */
+    private fun pauseGuest(j: Joined) {
+        RadioLog.app.add("app", "guest: paused (idle)")
+        if (j.paused) return
+        j.paused = true
+        j.session.detach()
+        j.statusJob?.cancel()
+        j.transportStatus = null
+        publish()
+    }
+
+    /** `false`: the radio stopped for good or until the user acts, so nothing advertises or searches. */
+    private val TransportStatus?.isWorking: Boolean
+        get() = when (this) {
+            is TransportStatus.MissingPermissions, is TransportStatus.NeedsSetting, is TransportStatus.NearbyRefused,
+            is TransportStatus.Failed, TransportStatus.Stopped -> false
+            else -> true
+        }
 
     private fun hostInfo(h: Hosting): HostInfo {
         val roster = h.session.roster
@@ -691,6 +985,8 @@ class ShareRuntime(
             transport = h.transportStatus,
             radioStats = h.radioStats,
             added = h.added,
+            continuedAt = h.continuedAt,
+            working = h.working,
         )
     }
 
@@ -743,6 +1039,7 @@ class ShareRuntime(
             radioStats = j.radioStats,
             profile = j.session.profile,
             formerMe = v.formerMe,
+            paused = j.paused,
         )
     }
 
@@ -758,6 +1055,9 @@ class ShareRuntime(
         const val ROLE_GUEST = "GUEST"
         const val RETRY_DEBOUNCE_MS = 300L
 
+        /** Settings key: the share "This game was shared" was last said for. */
+        const val KEY_SHARED_BEFORE = "shared_before_told"
+
         /** Stop sharing over the radio: time for the "ended" frame and the graceful disconnects (300 ms) to get out. */
         const val END_FLUSH_MS = 500L
         val json = Json { ignoreUnknownKeys = true }
@@ -766,6 +1066,3 @@ class ShareRuntime(
 
 /** Id of a shared game across phones (`sessionId:hostGameId`): a rejoin updates the same joined copy. */
 internal fun sharedGameUid(sessionId: String, hostGameId: Long) = "$sessionId:$hostGameId"
-
-/** How long after a game ended its share still resumes on app start (later: forgotten). */
-const val FINISHED_RESUME_WINDOW_MS = 10 * 60 * 1000L

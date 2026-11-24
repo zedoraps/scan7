@@ -41,6 +41,11 @@
             android:exported="false"
             android:foregroundServiceType="connectedDevice" />
 
+        <!-- The idle alarm while sharing (share/SharePolicy). -->
+        <receiver
+            android:name=".share.ShareIdleReceiver"
+            android:exported="false" />
+
         <!-- Merged in by play-services-nearby for Exposure Notifications (a restricted API family
              Scan7 doesn't use): removed so the release declares only what the app needs. -->
         <service

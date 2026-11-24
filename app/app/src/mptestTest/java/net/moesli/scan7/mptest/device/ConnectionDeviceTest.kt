@@ -77,17 +77,6 @@ class ConnectionDeviceTest : MpDeviceTest() {
     }
 
     @Test
-    fun hostReopensTheAppToHome_sharingResumesWithoutOpeningTheRound() {
-        // U12: "Reopening Scan7 resumes sharing with the same QR, and guests reconnect."
-        val link = joinedGame()
-        host.kill()
-        eventually("guest lost the host") { guestInfo().str("status") == "DISCONNECTED" }
-        host.launch()
-        eventually("sharing again from Home", 15_000) { host.state().obj("host").str("link") == link }
-        eventually("guest back", 30_000) { guestInfo().str("status") == "JOINED" }
-    }
-
-    @Test
     fun guestProcessDeath_reopeningTheJoinedGameRejoins_sameCopyAndClaims() {
         joinedGame()
         val copy = guestInfo().str("localGameId")

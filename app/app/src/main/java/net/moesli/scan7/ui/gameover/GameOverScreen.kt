@@ -121,6 +121,8 @@ data class HostNextUi(
     val onNewGame: () -> Unit,
     /** Stop sharing (asked first on the screen): the guests are told the host is gone. */
     val onStopSharing: () -> Unit,
+    /** Not sharing right now (idle, app restarted): Play again / New game continue it with the same code. */
+    val paused: Boolean = false,
 )
 
 /**
@@ -432,7 +434,11 @@ private fun TwoLineButton(caps: String, name: String, description: String, onCli
 private fun HostNextBar(next: HostNextUi, onHome: () -> Unit) {
     val colors = Scan7Theme.colors
     var stopping by rememberSaveable { mutableStateOf(false) }
-    val phones = if (next.phones == 0) stringResource(R.string.gameover_phones_none) else pluralStringResource(R.plurals.gameover_phones_stay, next.phones, next.phones)
+    val phones = when {
+        next.paused -> stringResource(R.string.gameover_share_paused)
+        next.phones == 0 -> stringResource(R.string.gameover_phones_none)
+        else -> pluralStringResource(R.plurals.gameover_phones_stay, next.phones, next.phones)
+    }
     Column(verticalArrangement = Arrangement.spacedBy(Scan7Spacing.s), modifier = Modifier.fillMaxWidth()) {
         Text(
             phones,

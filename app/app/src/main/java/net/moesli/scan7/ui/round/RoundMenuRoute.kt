@@ -27,6 +27,7 @@ import net.moesli.scan7.game.GameKind
 import net.moesli.scan7.ui.components.Confirmations
 import net.moesli.scan7.ui.components.Scan7ConfirmDialog
 import net.moesli.scan7.ui.nav.EntryMode
+import net.moesli.scan7.ui.share.ResumeSavedSession
 import net.moesli.scan7.ui.share.SavePlayersDialog
 import net.moesli.scan7.ui.text.summary
 import net.moesli.scan7.ui.theme.Scan7Theme
@@ -130,6 +131,7 @@ fun RoundMenuRoute(
     // A joined copy (live or not) is read-only: no host actions, no game settings.
     val readOnly = guest != null || snap.isJoined
     val canShare = shareRuntime.radioAvailable || BuildConfig.DEBUG
+    ResumeSavedSession(gameId)
     // A guest follows the host to Game over (as the round screen does).
     val joinedOver = snap.isJoined && state.isOver
     LaunchedEffect(joinedOver) { if (joinedOver) navigator.gameOver() }

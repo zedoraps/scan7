@@ -278,6 +278,19 @@ fun RoundScreen(
                     .padding(horizontal = Scan7Spacing.screenMargin)
                     .zIndex(17f),
             )
+            // Host: opening the game continued sharing it (or could): never a surprise. Right below the
+            // header's share icon, away from the thumb on Scan next and from the other notes.
+            val note = state.share?.note
+            NoticeSnackbarHost(
+                key = note?.key ?: 0,
+                message = note?.message?.resolve(),
+                action = note?.action?.resolve(),
+                onAction = actions::onShare,
+                modifier = Modifier
+                    .offset(y = m.areaTop - Scan7Spacing.s)
+                    .padding(horizontal = Scan7Spacing.screenMargin)
+                    .zIndex(16f),
+            )
             // One more round because of a tie: said once when the round starts (the strip keeps saying it).
             if (!state.seating) TieSnackbarHost(
                 round = state.round,

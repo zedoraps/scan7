@@ -85,10 +85,22 @@ object Radio : RadioSupport {
         return RadioLink(LoggingClientTransport(t), t.status, t.stats)
     }
 
-    override fun sessionActive(context: Context, active: Boolean) {
-        val intent = Intent(context, ShareService::class.java)
-        if (active) ContextCompat.startForegroundService(context, intent) else context.stopService(intent)
+    override fun sessionActive(context: Context, active: Boolean): Boolean {
+        // Off: the service sees the state and stops itself ([ShareService]).
+        if (!active) return true
+        return try {
+            ContextCompat.startForegroundService(context, Intent(context, ShareService::class.java))
+            true
+        } catch (e: RuntimeException) {
+            // Android 12+: not allowed from the background (ForegroundServiceStartNotAllowedException).
+            log("foreground service refused: ${e.javaClass.simpleName}")
+            false
+        }
     }
+
+    override fun wakeAt(context: Context, elapsedRealtime: Long?) = ShareIdleReceiver.schedule(context, elapsedRealtime)
+
+    override fun onAppStart(context: Context) = ShareNotifications.createChannel(context)
 
     override fun settings(context: Context): RadioSettings {
         val location = context.getSystemService(LocationManager::class.java)?.let(LocationManagerCompat::isLocationEnabled)

@@ -58,6 +58,8 @@ fun RoundUiState.hosted(host: HostInfo?, players: Map<Long, Player>): RoundUiSta
             sharing = true,
             notice = host.added?.let { uiText(R.string.share_player_added, it.name) },
             noticeKey = host.added?.count ?: 0,
+            working = host.working,
+            note = host.continuedAt?.let(ShareNote::continued),
         ),
         players = this.players.map { p -> p.copy(player = p.player.copy(share = marks[p.id.toLong()])) },
     )
@@ -137,27 +139,28 @@ internal fun ConnectionSnackbarHost(status: ConnectionStatus?, onRejoin: () -> U
     }
 }
 
-private class NoticeSnackbarVisuals(override val message: String) : SnackbarVisuals {
-    override val actionLabel: String? = null
+private class NoticeSnackbarVisuals(override val message: String, override val actionLabel: String?) : SnackbarVisuals {
     override val withDismissAction: Boolean = false
-    override val duration: SnackbarDuration = SnackbarDuration.Short
+    override val duration: SnackbarDuration = if (actionLabel == null) SnackbarDuration.Short else SnackbarDuration.Long
 }
 
 /**
- * The host's short notes while sharing ("Anna joined the game": a guest's "Add me to the game") as a
- * Material 3 snackbar in the Bust toast's look, once per [key] (saved: not again after the camera).
+ * The host's short notes while sharing ("Anna joined the game": a guest's "Add me to the game";
+ * a [ShareNote] with its [action]) as a Material 3 snackbar in the Bust
+ * toast's look, once per [key] (saved: not again after the camera).
  */
 @Composable
-internal fun NoticeSnackbarHost(key: Int, message: String?, modifier: Modifier = Modifier) {
+internal fun NoticeSnackbarHost(key: Int, message: String?, modifier: Modifier = Modifier, action: String? = null, onAction: () -> Unit = {}) {
+    val act by rememberUpdatedState(onAction)
     val host = remember { SnackbarHostState() }
     var shownFor by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableIntStateOf(0) }
     LaunchedEffect(key, message) {
         if (message == null || key == 0 || shownFor >= key) return@LaunchedEffect
         shownFor = key
-        host.showSnackbar(NoticeSnackbarVisuals(message))
+        if (host.showSnackbar(NoticeSnackbarVisuals(message, action)) == SnackbarResult.ActionPerformed) act()
     }
     SnackbarHost(hostState = host, modifier = modifier) { snackbar ->
-        ToastPanel(snackbar.visuals.message, action = null, actionDescription = "", onAction = {})
+        ToastPanel(snackbar.visuals.message, action = snackbar.visuals.actionLabel, actionDescription = snackbar.visuals.actionLabel.orEmpty(), onAction = snackbar::performAction)
     }
 }
 

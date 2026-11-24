@@ -19,5 +19,5 @@ object Radio : RadioSupport {
 
     override fun join(context: Context, link: JoinLink, scheduler: Scheduler): RadioLink<ClientTransport>? = null
 
-    override fun sessionActive(context: Context, active: Boolean) = Unit
+    override fun sessionActive(context: Context, active: Boolean) = true
 }

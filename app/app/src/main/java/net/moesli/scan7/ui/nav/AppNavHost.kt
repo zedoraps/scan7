@@ -82,7 +82,8 @@ import net.moesli.scan7.ui.share.JoinRoute
 import net.moesli.scan7.ui.share.SavePlayersDialog
 import net.moesli.scan7.ui.share.StartOwnGameSheet
 import net.moesli.scan7.ui.share.rememberRadioPermissionRequest
-import net.moesli.scan7.ui.share.ResumeSharingOnStart
+import net.moesli.scan7.ui.share.RadioPermissionRequest
+import net.moesli.scan7.ui.share.ResumeSavedSession
 import net.moesli.scan7.ui.gameover.GuestNextUi
 import net.moesli.scan7.ui.gameover.HostNextUi
 import net.moesli.scan7.ui.newgame.newGameMinPlayers
@@ -197,8 +198,6 @@ fun AppNavHost(debug: DebugLaunch, models: List<BundledModel>, joinLink: String?
     val share = remember { AppGraph.share(context) }
     val shareState by share.state.collectAsStateWithLifecycle()
     val joinedId = shareState.guest?.localGameId
-    // A saved host session shares again on app start, from any screen (U12).
-    ResumeSharingOnStart()
     var lastJoinedId by remember { mutableStateOf(joinedId) }
     LaunchedEffect(joinedId) {
         val top = stack.top
@@ -270,7 +269,7 @@ private fun Screen(route: Route, nav: EntryNav, debug: DebugLaunch, models: List
                 if (route.shareOnStart) RoundMenuRequests.send(it, RoundMenuRequest.SHARE)
                 nav.replaceTop(Route.Round(it))
                 // "Same players, new game" while sharing: the guests move along.
-                shareRuntime.hostMovedTo(it)
+                shareRuntime.hostMovedTo(it, from = route.shareFrom)
             },
             initialSeating = route.seating,
             initialStep = route.step,
@@ -282,7 +281,11 @@ private fun Screen(route: Route, nav: EntryNav, debug: DebugLaunch, models: List
         )
         is Route.SoloSetup -> SoloSetupRoute(
             onBack = back,
-            onGameStarted = { nav.replaceTop(Route.Round(it)) },
+            onGameStarted = {
+                // A solo game takes no phones along: the shared game it abandoned isn't shared any more.
+                shareRuntime.stopIfAbandoned()
+                nav.replaceTop(Route.Round(it))
+            },
             initialPlayer = route.playerId,
             initialKind = route.kind,
             initialTarget = route.target,
@@ -365,6 +368,8 @@ private fun ScoreboardRoute(gameId: Long, nav: EntryNav) {
     val repository = AppGraph.repository(LocalContext.current)
     val game by remember(gameId) { repository.observeGame(gameId) }.collectAsStateWithLifecycle(initialValue = null)
     val snap = game ?: return Loading()
+    // The running game's scoreboard is inside the game; an old game's (Home history) isn't.
+    ResumeSavedSession(gameId, enabled = !snap.state.isOver)
     var saving by remember { mutableStateOf(false) }
     var adjustmentsOf by remember { mutableStateOf<Long?>(null) }
     val scope = rememberCoroutineScope()
@@ -433,19 +438,15 @@ private fun GameOverRoute(gameId: Long, nav: EntryNav) {
     val share by shareRuntime.state.collectAsStateWithLifecycle()
     val host = share.host?.takeIf { it.gameId == gameId }
     val guest = share.guest?.takeIf { it.localGameId == gameId }
-    val permissions = rememberRadioPermissionRequest()
     val scope = rememberCoroutineScope()
     // Several games in a row (MULTI_DEVICE §2): after an app restart on Game over, the host shares
     // again with its saved code and a guest rejoins, so the next game still comes along.
-    val joined = game?.isJoined
-    LaunchedEffect(joined, host == null, guest == null) {
-        if (joined == null || !shareRuntime.radioAvailable || permissions.missing().isNotEmpty()) return@LaunchedEffect
-        val row = repository.shareSession(gameId) ?: return@LaunchedEffect
-        when {
-            joined && guest == null && share.guest == null && row.role == "GUEST" ->
-                shareRuntime.join(net.moesli.scan7.multiplayer.nearby.JoinLink(row.sessionId, row.token), LinkMode.RADIO)
-            !joined && host == null && share.guest == null && row.role == "HOST" -> shareRuntime.host(gameId, LinkMode.RADIO)
-        }
+    ResumeSavedSession(gameId)
+    // The share idled or the app was killed: Play again / New game continue it (same code).
+    val permissions = remember { RadioPermissionRequest(context) }
+    var shareSaved by remember(gameId) { mutableStateOf(false) }
+    LaunchedEffect(gameId, host == null) {
+        shareSaved = host == null && permissions.missing().isEmpty() && shareRuntime.canShareOn(gameId)
     }
     // A guest whose host stays out of reach: after a while, offer to go on without it (it keeps trying).
     var unreachable by remember(gameId) { mutableStateOf(false) }
@@ -508,24 +509,28 @@ private fun GameOverRoute(gameId: Long, nav: EntryNav) {
             nav.reset(Route.Home)
         }) else null,
         // Sharing: the guests stay connected and come along to the next game.
-        hostNext = if (host != null && !snap.state.isSolo) {
+        hostNext = if ((host != null || shareSaved) && !snap.state.isSolo && !snap.isJoined) {
             HostNextUi(
-                phones = host.guests.count { it.connected },
+                phones = host?.guests.orEmpty().count { it.connected },
+                paused = host == null,
                 onPlayAgain = {
                     if (!starting) {
                         starting = true
                         scope.launch {
                             runCatching { outlivingUi { repository.playAgain(gameId) } }
                                 .onSuccess { id ->
-                                    shareRuntime.hostMovedTo(id)
+                                    shareRuntime.hostMovedTo(id, from = gameId)
                                     nav.reset(Route.Home, Route.Round(id))
                                 }
                             starting = false
                         }
                     }
                 },
-                onNewGame = { nav.reset(Route.Home, Route.NewGame.samePlayers(snap.state)) },
-                onStopSharing = { shareRuntime.stopHosting() },
+                onNewGame = { nav.reset(Route.Home, Route.NewGame.samePlayers(snap.state).copy(shareFrom = gameId)) },
+                onStopSharing = {
+                    shareSaved = false
+                    if (host != null) shareRuntime.stopHosting() else shareRuntime.forgetSaved(gameId)
+                },
             )
         } else {
             null

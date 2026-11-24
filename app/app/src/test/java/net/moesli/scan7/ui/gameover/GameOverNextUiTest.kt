@@ -58,6 +58,23 @@ class GameOverNextUiTest {
     }
 
     @Test
+    fun host_withAPausedShare_stillOffersPlayAgain_andSaysSo() {
+        val taps = mutableListOf<String>()
+        compose.setContent {
+            Scan7Theme {
+                GameOverScreen(
+                    sampleGameOver(), onNewGameSamePlayers = {}, onHome = {}, onScoreboard = {},
+                    hostNext = HostNextUi(0, { taps += "again" }, { taps += "new" }, {}, paused = true),
+                )
+            }
+        }
+        compose.onNodeWithText("Sharing is paused · the next game continues it").assertExists()
+        compose.onNode(hasContentDescription("Play again: same players, same game, starts now")).performClick()
+        compose.onNode(hasContentDescription("New game: change players or options first")).performClick()
+        assertEquals(listOf("again", "new"), taps)
+    }
+
+    @Test
     fun guest_waitsForTheHostsNextGame() {
         var left = false
         compose.setContent {

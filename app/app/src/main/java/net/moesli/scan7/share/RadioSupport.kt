@@ -43,7 +43,20 @@ interface RadioSupport {
 
     fun join(context: Context, link: JoinLink, scheduler: Scheduler): RadioLink<ClientTransport>?
 
-    fun sessionActive(context: Context, active: Boolean)
+    /**
+     * Starts / stops the foreground service with its notification ([SharePolicy] decides when). `false` =
+     * Android refused the start (e.g. from the background): then nothing may run in the background.
+     */
+    fun sessionActive(context: Context, active: Boolean): Boolean
+
+    /**
+     * Wakes the phone at [elapsedRealtime] (about then; `null` = not any more) to ask the idle rules
+     * again ([ShareRuntime.checkIdle]): timers stand still while it sleeps.
+     */
+    fun wakeAt(context: Context, elapsedRealtime: Long?) = Unit
+
+    /** App start, and again after a language change: the notification channels (`play` builds). */
+    fun onAppStart(context: Context) = Unit
 
     /** Location / Bluetooth / Wi-Fi on or off (the transports check them before each try); `null` without a radio. */
     fun settings(context: Context): RadioSettings? = null

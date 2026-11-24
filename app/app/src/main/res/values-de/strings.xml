@@ -400,6 +400,7 @@
         <item quantity="other">%d Handys bleiben verbunden</item>
     </plurals>
     <string name="gameover_phones_none">Teilen läuft · gerade kein Handy verbunden</string>
+    <string name="gameover_share_paused">Teilen ist pausiert · das nächste Spiel setzt es fort</string>
     <string name="gameover_stop_body">Die anderen Handys erfahren, dass du aufgehört hast. Ihre Kopie dieses Spiels bleibt.</string>
     <!-- Gast: wartet auf das nächste Spiel, oder der Gastgeber ist weg. %1$s = "Philips Handy". -->
     <string name="gameover_waiting_next">Warte auf das nächste Spiel auf %1$s …</string>
@@ -665,11 +666,14 @@
     <string name="scoreboard_left_description">%1$s, in Runde %2$d ausgestiegen</string>
     <string name="scoreboard_cell_absent">Runde %1$d, %2$s: nicht dabei</string>
     <!-- Mehrspieler (docs/dev/MULTI_DEVICE.md): teilen, beitreten, wer scannt wen, Gast-Rundenbildschirm. -->
-    <string name="share_notification_channel">Mehrspieler</string>
+    <string name="share_channel">Geteilte Spiele</string>
+    <string name="share_channel_text">Sichtbar, solange dieses Handy ein Spiel teilt oder mit einem verbunden ist</string>
     <string name="share_notification_title">Scan7 teilt ein Spiel</string>
     <string name="share_notification_hosting">Du teilst dein Spiel</string>
     <string name="share_notification_joining">Trete einem Spiel bei</string>
     <string name="share_notification_joined">Im Spiel auf %1$s</string>
+    <string name="share_notification_reconnecting">Verbinde wieder mit %1$s</string>
+    <string name="share_notification_reconnecting_text">Deine Scans warten hier, bis es zurück ist.</string>
     <string name="share_notification_text">Die Handys an deinem Tisch bleiben verbunden.</string>
     <string name="beta_tag">BETA</string>
     <string name="share_action">Dieses Spiel teilen</string>
@@ -684,6 +688,11 @@
     <string name="share_code">Code %1$s</string>
     <string name="share_qr_description">QR-Code zum Beitreten</string>
     <string name="share_no_phones">Noch keine Handys verbunden</string>
+    <string name="share_no_phones_now">Gerade ist kein Handy verbunden</string>
+    <string name="share_continued">Dieses Spiel wird wieder geteilt</string>
+    <string name="share_continued_action">Details</string>
+    <string name="share_before">Dieses Spiel war geteilt</string>
+    <string name="share_before_action">Wieder teilen</string>
     <plurals name="share_phones">
         <item quantity="one">%d Handy verbunden</item>
         <item quantity="other">%d Handys verbunden</item>

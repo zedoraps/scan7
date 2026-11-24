@@ -163,7 +163,7 @@ wrong behaviour with a workaround; **low** = latent (no UI path today) or cosmet
   `HostSession.claim` refuses such a `me` anyway (returns `false`, nothing changes; the host's
   claims still win for scans), so no guest is left a nameless "Joining…" phone. Test
   `MultiplayerReleaseTest.hostTakingAGuestsMe_isRefused_theGuestStaysThatPlayer`. MULTI_DEVICE.md §4.3.
-- **Q-3 · What does "reopening Scan7" resume (U12)?** Decided 2026-10-26 (user): a saved host session resumes on app start (`ResumeSharingOnStart`, see MP-4); a deliberately stopped share never resumes (MP-5).
+- **Q-3 · What does "reopening Scan7" resume (U12)?** Decided 2026-10-26 (user): a saved host session resumes on app start (see MP-4); a deliberately stopped share never resumes (MP-5). **Changed 2026-11-24 (user: "it should only appear as soon as you press Resume")**: app start shares nothing, the session continues when its game is opened (MULTI_DEVICE.md §4.9); `ResumeSharingOnStart` and `ConnectionDeviceTest.hostReopensTheAppToHome_…` are gone, `SharingLifecycleDeviceTest` covers the new rules.
 - **Q-4 · Host label.** Decided 2026-10-26 (user): the host is automatically its My profile player when that player is in the game (`ShareRuntime.claimOwnProfile` on a fresh session and each new game); "You are" can still change it. Guests see "Philip's phone", history rows get the host name.
 
 ### Checked and fine (highlights)

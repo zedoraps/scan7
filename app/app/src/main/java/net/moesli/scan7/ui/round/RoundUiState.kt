@@ -7,7 +7,9 @@ import net.moesli.scan7.ui.components.PlayerStatus
 import net.moesli.scan7.ui.components.PlayerUi
 import net.moesli.scan7.ui.components.RoundView
 import net.moesli.scan7.ui.components.isDone
+import net.moesli.scan7.R
 import net.moesli.scan7.ui.text.UiText
+import net.moesli.scan7.ui.text.uiText
 
 /**
  * One seat on the Round screen.
@@ -110,7 +112,25 @@ data class RoundShareUi(
     /** Host: a short note ("Anna joined the game"), shown once per [noticeKey]. */
     val notice: UiText? = null,
     val noticeKey: Int = 0,
+    /** Host: the radio works (icon cyan); `false` = it stopped until the user acts. */
+    val working: Boolean = true,
+    /** Host: what opening the game means for its share, once ([ShareNote]). */
+    val note: ShareNote? = null,
 )
+
+/** "Sharing this game again" / "This game was shared": [action] opens the share sheet; said once per [key] (a minute). */
+@Immutable
+data class ShareNote(val message: UiText, val action: UiText, val key: Int) {
+    companion object {
+        /** Opening the game continued its saved session at [at]. */
+        fun continued(at: Long) = ShareNote(uiText(R.string.share_continued), uiText(R.string.share_continued_action), keyOf(at))
+
+        /** Its share is too long ago to continue by itself. */
+        fun before(at: Long) = ShareNote(uiText(R.string.share_before), uiText(R.string.share_before_action), keyOf(at))
+
+        private fun keyOf(at: Long) = (at / 60_000).toInt()
+    }
+}
 
 /**
  * Everything the Round screen can ask for. All callbacks default to no-ops so previews and partial
@@ -183,6 +203,7 @@ interface RoundActions {
 
     /** Multiplayer (host): header share icon → share sheet. */
     fun onShare() {}
+
 
     /** Multiplayer guest: the table's turn button (one more quarter turn clockwise). */
     fun onTurnTable() {}

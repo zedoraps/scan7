@@ -86,6 +86,10 @@ object MpTestRadio : RadioSupport {
 
     override fun sessionActive(context: Context, active: Boolean) = Radio.sessionActive(context, active)
 
+    override fun wakeAt(context: Context, elapsedRealtime: Long?) = Radio.wakeAt(context, elapsedRealtime)
+
+    override fun onAppStart(context: Context) = Radio.onAppStart(context)
+
     override fun settings(context: Context): RadioSettings = if (tcp(context) != null) RadioSettings(true, true, true) else Radio.settings(context)
 
     override fun playServices(context: Context): PlayServicesInfo? = Radio.playServices(context)

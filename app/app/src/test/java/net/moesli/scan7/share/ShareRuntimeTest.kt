@@ -43,7 +43,7 @@ class ShareRuntimeTest {
         override fun missingPermissions(context: Context) = emptyList<String>()
         override fun host(context: Context, link: net.moesli.scan7.multiplayer.nearby.JoinLink, scheduler: net.moesli.scan7.multiplayer.nearby.Scheduler) = null
         override fun join(context: Context, link: net.moesli.scan7.multiplayer.nearby.JoinLink, scheduler: net.moesli.scan7.multiplayer.nearby.Scheduler) = null
-        override fun sessionActive(context: Context, active: Boolean) = Unit
+        override fun sessionActive(context: Context, active: Boolean) = true
     }
 
     @After
@@ -197,7 +197,18 @@ class ShareRuntimeTest {
 
     /** A radio whose host is never found: records the foreground service and the link's disconnect. */
     private class SilentRadio : RadioSupport {
-        val active = mutableListOf<Boolean>()
+        /** Every start / stop of the foreground service. */
+        val active: MutableList<Boolean> = java.util.Collections.synchronizedList(mutableListOf())
+        val running get() = active.lastOrNull() == true
+
+        /** Android 12+ in the background. */
+        var refuseService = false
+        val hostStatus = MutableStateFlow<TransportStatus>(TransportStatus.Advertising)
+        val joinStatus = MutableStateFlow<TransportStatus>(TransportStatus.Discovering)
+        var joins = 0
+
+        /** No link can be made. */
+        var noJoin = false
         var disconnects = 0
         var hosts = 0
         var hostStops = 0
@@ -214,21 +225,27 @@ class ShareRuntimeTest {
                         hostStops++
                     }
                 },
-                MutableStateFlow(TransportStatus.Advertising),
+                hostStatus,
             )
         }
-        override fun join(context: Context, link: JoinLink, scheduler: Scheduler) = RadioLink<ClientTransport>(
+        override fun join(context: Context, link: JoinLink, scheduler: Scheduler) = if (noJoin) null else RadioLink<ClientTransport>(
             object : ClientTransport {
+                init {
+                    joins++
+                }
+
                 override fun start(listener: ClientTransport.Listener) = Unit
                 override fun send(frame: ByteArray) = Unit
                 override fun disconnect() {
                     disconnects++
                 }
             },
-            MutableStateFlow(TransportStatus.Discovering),
+            joinStatus,
         )
-        override fun sessionActive(context: Context, active: Boolean) {
+        override fun sessionActive(context: Context, active: Boolean): Boolean {
+            if (active && refuseService) return false
             this.active += active
+            return true
         }
     }
 
@@ -239,14 +256,14 @@ class ShareRuntimeTest {
         val link = JoinLink.create()
         guestPhone.join(link, LinkMode.RADIO)
         await("searching") { guestPhone.state.value.guest?.status == ClientStatus.CONNECTING }
-        assertEquals(listOf(true), radio.active)
+        await("service") { radio.active == listOf(true) }
         // Back from another code's Join screen does nothing.
         runBlocking { guestPhone.cancelJoin(JoinLink.create()).join() }
         assertTrue(guestPhone.state.value.guest != null)
 
         runBlocking { guestPhone.cancelJoin(link).join() }
         assertEquals(null, guestPhone.state.value.guest)
-        assertEquals(listOf(true, false), radio.active) // the service and its notification stop
+        await("service gone") { radio.active == listOf(true, false) } // the service and its notification stop
         assertEquals(1, radio.disconnects) // discovery stops
 
         // Joined (in-process demo): back from the Join screen keeps the game.
@@ -287,26 +304,377 @@ class ShareRuntimeTest {
     }
 
     @Test
-    fun appStart_resumesTheSavedHostSession_sameCode_butNeverAStoppedOne() {
+    fun appStart_sharesNothing_openingTheGameContinuesItsSession_sameCode_butNeverAStoppedOne() {
         val game = runBlocking { repo.startGame(listOf(repo.addPlayer("Anna"))) }
         val before = ShareRuntime(context, repo, SilentRadio())
         before.host(game, LinkMode.RADIO)
         await("hosting") { before.state.value.host != null }
+        assertEquals(null, before.state.value.host!!.continuedAt) // the user shared it
         val code = before.state.value.host!!.link
-        // Process death: a new runtime on the same database; the app start resumes it from Home (U12).
-        val after = ShareRuntime(context, repo, SilentRadio())
-        runBlocking { after.resumeSavedHost().join() }
+        before.killForTest()
+
+        // Process death: a new runtime on the same database. The app starts on Home: nothing runs (U12).
+        val radio = SilentRadio()
+        val after = ShareRuntime(context, repo, radio)
+        Thread.sleep(300)
+        assertEquals(ShareState(), after.state.value)
+        assertEquals(0, radio.hosts)
+        assertTrue(radio.active.isEmpty())
+
+        // Home → Resume: the game is open again, its session continues with the same code.
+        assertTrue(runBlocking { after.canContinue(game) })
+        runBlocking { after.continueSaved(game).join() }
         await("shared again") { after.state.value.host != null }
         assertEquals(game, after.state.value.host!!.gameId)
         assertEquals(code, after.state.value.host!!.link)
+        assertTrue(after.state.value.host!!.continuedAt != null) // the round screen says so, with Stop sharing
+        assertTrue(radio.running)
 
-        // Stop sharing: the next app start shares nothing (MP-5: a stopped share never comes back).
+        // Stop sharing: opening the game again shares nothing (MP-5: a stopped share never comes back).
         runBlocking { after.stopHosting().join() }
         assertEquals(null, runBlocking { repo.shareSession(game) })
+        assertTrue(!radio.running)
         val again = ShareRuntime(context, repo, SilentRadio())
-        runBlocking { again.resumeSavedHost().join() }
+        runBlocking { again.continueSaved(game).join() }
         Thread.sleep(200)
         assertEquals(null, again.state.value.host)
+    }
+
+    // ---- When radio and notification run (MULTI_DEVICE §4.9) ---------------------------------
+
+    /** A phone whose clock is [offset] ahead of the real one. */
+    private inner class Timed(var offset: Long = 0, val radio: SilentRadio = SilentRadio(), foreground: Boolean = true) {
+        val runtime = ShareRuntime(context, repo, radio, now = { System.currentTimeMillis() + offset }, foreground = foreground)
+
+        fun later(minutes: Int) {
+            offset += minutes * 60_000L
+            runBlocking { runtime.checkIdle().join() }
+        }
+
+        fun background() = runBlocking { runtime.setForeground(false).join() }
+
+        fun foreground() = runBlocking { runtime.setForeground(true).join() }
+    }
+
+    private fun newGame() = runBlocking { repo.startGame(listOf(repo.addPlayer("Anna"), repo.addPlayer("Ben"))) }
+
+    private fun Timed.share(game: Long) {
+        runtime.host(game, LinkMode.RADIO)
+        await("hosting") { runtime.state.value.host?.gameId == game }
+    }
+
+    @Test
+    fun bugReport_aGameSharedLongAgo_neverSharesItselfAgain_shareThisGameContinuesIt() {
+        // The report: the notification was always there. Every app start shared the newest saved
+        // host session again, however old, until somebody tapped Stop sharing.
+        val game = newGame()
+        val first = Timed()
+        first.share(game)
+        val code = first.runtime.state.value.host!!.link
+        first.runtime.killForTest()
+
+        val later = Timed(offset = 13 * 3_600_000L)
+        assertTrue(!runBlocking { later.runtime.canContinue(game) })
+        runBlocking { later.runtime.continueSaved(game).join() } // Resume, to finish it alone
+        Thread.sleep(200)
+        assertEquals(null, later.runtime.state.value.host)
+        assertEquals(null, ShareText.notice(later.runtime.state.value))
+        assertTrue(later.radio.active.isEmpty())
+        // Share this game: the same session, so phones that kept it come back.
+        later.share(game)
+        assertEquals(code, later.runtime.state.value.host!!.link)
+        assertEquals(null, later.runtime.state.value.host!!.continuedAt)
+        runBlocking { later.runtime.stopHosting().join() }
+    }
+
+    @Test
+    fun openingTheGameAloneAgainAndAgain_doesNotKeepItsSessionFresh() {
+        val game = newGame()
+        val first = Timed()
+        first.share(game)
+        first.runtime.killForTest()
+        // 11 hours later, opened alone: continues, but nobody comes.
+        val second = Timed(offset = 11 * 3_600_000L)
+        runBlocking { second.runtime.continueSaved(game).join() }
+        await("shared") { second.runtime.state.value.host != null }
+        runBlocking { repo.scorePoints(game, repo.loadGame(game)!!.playerIds[0], 5) }
+        second.runtime.killForTest()
+        // Two hours after that: more than 12 hours since it was really used.
+        val third = Timed(offset = 13 * 3_600_000L)
+        assertTrue(!runBlocking { third.runtime.canContinue(game) })
+    }
+
+    @Test
+    fun hostAloneInTheBackground_pausesAfter30Minutes_theSessionStays_openingTheGameContinuesIt() {
+        val game = newGame()
+        val phone = Timed()
+        phone.share(game)
+        val code = phone.runtime.state.value.host!!.link
+        // Hours in the app without a phone: still sharing, with its notification.
+        phone.later(180)
+        assertTrue(phone.radio.running)
+        phone.background()
+        phone.later(29)
+        assertTrue(phone.runtime.state.value.host != null && phone.radio.running)
+        assertTrue(ShareText.notice(phone.runtime.state.value) != null)
+        phone.later(1)
+        await("paused") { phone.runtime.state.value.host == null }
+        assertEquals(1, phone.radio.hostStops)
+        await("service gone") { !phone.radio.running }
+        assertEquals(null, ShareText.notice(phone.runtime.state.value))
+        assertEquals(code.sessionId, runBlocking { repo.shareSession(game) }?.sessionId)
+        // Back in the app, on Home: nothing. Back in the game: the same code.
+        phone.foreground()
+        assertEquals(null, phone.runtime.state.value.host)
+        runBlocking { phone.runtime.continueSaved(game).join() }
+        await("shared again") { phone.runtime.state.value.host != null }
+        assertEquals(code, phone.runtime.state.value.host!!.link)
+        assertTrue(phone.radio.running)
+        // Not at once again in the background: the 30 minutes start over.
+        phone.background()
+        phone.later(10)
+        assertTrue(phone.runtime.state.value.host != null)
+        runBlocking { phone.runtime.stopHosting().join() }
+    }
+
+    @Test
+    fun gameOver_continuesAFinishedGameByItselfWithinTenMinutes_laterOnlyPlayAgainDoes() {
+        val game = newGame()
+        val before = Timed()
+        before.share(game)
+        runBlocking { repo.endGame(game) }
+        before.runtime.killForTest()
+        // 9 minutes later: Play again / New game should still take the phones along.
+        val soon = Timed(offset = 9 * 60_000L)
+        runBlocking { soon.runtime.continueSaved(game).join() }
+        await("shared again") { soon.runtime.state.value.host != null }
+        soon.runtime.killForTest()
+        // 11 minutes after the end: nothing shares by itself, but nothing is forgotten either.
+        val late = Timed(offset = 11 * 60_000L)
+        runBlocking { late.runtime.continueSaved(game).join() }
+        Thread.sleep(200)
+        assertEquals(null, late.runtime.state.value.host)
+        val code = runBlocking { repo.shareSession(game) }!!.sessionId
+        assertTrue(runBlocking { late.runtime.canShareOn(game) })
+        val next = runBlocking { repo.playAgain(game) }
+        late.runtime.hostMovedTo(next, from = game)
+        await("shares the next game") { late.runtime.state.value.host?.gameId == next }
+        assertEquals(code, late.runtime.state.value.host!!.link.sessionId)
+        assertEquals(null, late.runtime.state.value.host!!.continuedAt) // a tap is sharing
+        assertEquals(null, runBlocking { repo.shareSession(game) }) // moved to the next game
+        runBlocking { late.runtime.stopHosting().join() }
+    }
+
+    @Test
+    fun gameOver_stopSharingWhilePaused_forgetsTheCode_andTheNextGameIsPrivate() {
+        val game = newGame()
+        val before = Timed()
+        before.share(game)
+        runBlocking { repo.endGame(game) }
+        before.runtime.killForTest()
+        val late = Timed(offset = 60 * 60_000L)
+        assertTrue(runBlocking { late.runtime.canShareOn(game) })
+        runBlocking { late.runtime.forgetSaved(game).join() }
+        assertTrue(!runBlocking { late.runtime.canShareOn(game) })
+        val next = runBlocking { repo.playAgain(game) }
+        late.runtime.hostMovedTo(next, from = game)
+        Thread.sleep(200)
+        assertEquals(null, late.runtime.state.value.host)
+    }
+
+    @Test
+    fun gameOver_daysLater_playAgainSharesNothing() {
+        val game = newGame()
+        val before = Timed()
+        before.share(game)
+        runBlocking { repo.endGame(game) }
+        before.runtime.killForTest()
+        val late = Timed(offset = 13 * 3_600_000L)
+        assertTrue(!runBlocking { late.runtime.canShareOn(game) })
+        val next = runBlocking { repo.playAgain(game) }
+        late.runtime.hostMovedTo(next, from = game)
+        Thread.sleep(200)
+        assertEquals(null, late.runtime.state.value.host)
+    }
+
+    @Test
+    fun afterTheLimit_theHostIsToldOnce_thatTheGameWasShared() {
+        val game = newGame()
+        val first = Timed()
+        first.share(game)
+        first.runtime.killForTest()
+        assertTrue(!runBlocking { Timed(offset = 3_600_000L).runtime.takeSharedBefore(game) }) // continues by itself
+        val late = Timed(offset = 13 * 3_600_000L)
+        assertTrue(runBlocking { late.runtime.takeSharedBefore(game) })
+        assertTrue(!runBlocking { late.runtime.takeSharedBefore(game) })
+        assertTrue(!runBlocking { Timed(offset = 14 * 3_600_000L).runtime.takeSharedBefore(game) }) // also after a restart
+        // Shared again and then long ago again: told again.
+        late.share(game)
+        late.runtime.killForTest()
+        assertTrue(runBlocking { Timed(offset = 30 * 3_600_000L).runtime.takeSharedBefore(game) })
+        // Never shared: nothing to say.
+        val other = newGame()
+        assertTrue(!runBlocking { Timed(offset = 13 * 3_600_000L).runtime.takeSharedBefore(other) })
+    }
+
+    @Test
+    fun hostWithAStoppedRadio_pausesInTheBackground_beingBackInTheGameTriesAgain() {
+        val game = newGame()
+        val phone = Timed()
+        phone.share(game)
+        phone.radio.hostStatus.value = TransportStatus.Failed(net.moesli.scan7.multiplayer.nearby.ApiError.OTHER)
+        await("not working") { phone.runtime.state.value.host?.working == false }
+        phone.background()
+        await("paused") { phone.runtime.state.value.host == null }
+        phone.radio.hostStatus.value = TransportStatus.Advertising
+        phone.foreground()
+        runBlocking { phone.runtime.continueSaved(game).join() }
+        await("sharing again") { phone.runtime.state.value.host?.working == true }
+        assertEquals(2, phone.radio.hosts)
+        runBlocking { phone.runtime.stopHosting().join() }
+    }
+
+    @Test
+    fun theNextGame_stillSeesTheRadioStop() {
+        val game = newGame()
+        val phone = Timed()
+        phone.share(game)
+        runBlocking { repo.endGame(game) }
+        val next = runBlocking { repo.playAgain(game) }
+        phone.runtime.hostMovedTo(next)
+        await("moved") { phone.runtime.state.value.host?.gameId == next }
+        phone.radio.hostStatus.value = TransportStatus.Failed(net.moesli.scan7.multiplayer.nearby.ApiError.OTHER)
+        await("not working") { phone.runtime.state.value.host?.working == false && !phone.radio.running }
+        runBlocking { phone.runtime.stopHosting().join() }
+    }
+
+    @Test
+    fun joining_isSingleFlight_andCancelOvertakesAStartingJoin() {
+        val phone = Timed()
+        val link = JoinLink.create()
+        // The join screen and a second deep link / recomposition ask at once.
+        repeat(3) { phone.runtime.join(link, LinkMode.RADIO) }
+        await("searching") { phone.runtime.state.value.guest != null }
+        Thread.sleep(200)
+        assertEquals(1, phone.radio.joins)
+        runBlocking { phone.runtime.leave().join() }
+        phone.runtime.join(link, LinkMode.RADIO)
+        phone.runtime.cancelJoin(link)
+        Thread.sleep(300)
+        assertEquals(null, phone.runtime.state.value.guest)
+        await("service gone") { !phone.radio.running }
+    }
+
+    @Test
+    fun aPausedJoin_doesNotBlockTheOwnGame() {
+        val game = newGame()
+        val phone = Timed()
+        phone.share(game)
+        phone.runtime.join(JoinLink.create(), LinkMode.RADIO) // pauses the own share
+        await("searching") { phone.runtime.state.value.guest != null && phone.runtime.state.value.host == null }
+        assertTrue(!runBlocking { phone.runtime.canContinue(game) }) // one role at a time
+        phone.background()
+        phone.later(11)
+        await("paused") { phone.runtime.state.value.guest?.paused == true }
+        phone.foreground()
+        runBlocking { phone.runtime.continueSaved(game).join() }
+        await("own game") { phone.runtime.state.value.host?.gameId == game && phone.runtime.state.value.guest == null }
+        runBlocking { phone.runtime.stopHosting().join() }
+    }
+
+    @Test
+    fun tryingAgainWithoutARadio_leavesAPausedJoinPaused() {
+        val phone = Timed()
+        phone.runtime.join(JoinLink.create(), LinkMode.RADIO)
+        await("searching") { phone.runtime.state.value.guest != null }
+        phone.background()
+        phone.later(11)
+        await("paused") { phone.runtime.state.value.guest?.paused == true }
+        phone.radio.noJoin = true
+        runBlocking { phone.runtime.retryJoin().join() }
+        assertTrue(phone.runtime.state.value.guest!!.paused)
+        assertTrue(!phone.radio.running)
+        runBlocking { phone.runtime.leave().join() }
+    }
+
+    @Test
+    fun soloChallengeWhileSharing_endsTheShareOfTheGameItAbandoned() {
+        val game = newGame()
+        val phone = Timed()
+        phone.share(game)
+        runBlocking { phone.runtime.stopIfAbandoned().join() }
+        assertTrue(phone.runtime.state.value.host != null) // still running
+        runBlocking { repo.startGame(listOf(repo.addPlayer("Cleo"))) }
+        runBlocking { phone.runtime.stopIfAbandoned().join() }
+        assertEquals(null, phone.runtime.state.value.host)
+        await("service gone") { !phone.radio.running }
+        assertEquals(null, runBlocking { repo.shareSession(game) })
+    }
+
+    @Test
+    fun aRadioThatCantWork_showsNoNotification_andTheServiceComesBackWithIt() {
+        val game = newGame()
+        val phone = Timed()
+        phone.share(game)
+        await("service") { phone.radio.running }
+        for (stopped in listOf(
+            TransportStatus.MissingPermissions(listOf("p")),
+            TransportStatus.Failed(net.moesli.scan7.multiplayer.nearby.ApiError.OTHER),
+            TransportStatus.NeedsSetting(net.moesli.scan7.multiplayer.nearby.RadioSetting.BLUETOOTH),
+        )) {
+            phone.radio.hostStatus.value = stopped
+            await("no service at $stopped") { !phone.radio.running }
+            assertEquals(null, ShareText.notice(phone.runtime.state.value))
+            assertTrue(phone.runtime.state.value.host != null) // the share sheet says why and offers Try again
+            phone.radio.hostStatus.value = TransportStatus.Advertising
+            await("service again") { phone.radio.running }
+        }
+        runBlocking { phone.runtime.stopHosting().join() }
+    }
+
+    @Test
+    fun androidRefusesTheService_sharingWorksInTheApp_andPausesInTheBackground() {
+        val game = newGame()
+        val phone = Timed(radio = SilentRadio().apply { refuseService = true })
+        phone.share(game)
+        assertEquals(null, ShareText.notice(phone.runtime.state.value))
+        assertEquals(0, phone.radio.hostStops)
+        phone.background()
+        await("paused") { phone.runtime.state.value.host == null }
+        assertEquals(1, phone.radio.hostStops)
+        assertTrue(runBlocking { repo.shareSession(game) } != null)
+        // The service that started but couldn't go to the foreground: the same.
+        phone.radio.refuseService = false
+        phone.foreground()
+        phone.share(game)
+        await("service") { phone.radio.running }
+        phone.background()
+        runBlocking { phone.runtime.serviceFailed().join() }
+        await("paused again") { phone.runtime.state.value.host == null }
+    }
+
+    @Test
+    fun joinLeftSearching_pausesAfter10MinutesInTheBackground_theJoinScreenSearchesAgain() {
+        val phone = Timed()
+        val link = JoinLink.create()
+        phone.runtime.join(link, LinkMode.RADIO)
+        await("searching") { phone.runtime.state.value.guest?.status == ClientStatus.CONNECTING && phone.radio.running }
+        phone.later(60) // in the app: as long as it takes
+        assertTrue(phone.radio.running)
+        phone.background()
+        phone.later(9)
+        assertTrue(phone.radio.running)
+        phone.later(1)
+        await("paused") { phone.runtime.state.value.guest?.paused == true && !phone.radio.running }
+        assertEquals(1, phone.radio.disconnects)
+        assertEquals(null, ShareText.notice(phone.runtime.state.value))
+        phone.foreground()
+        assertTrue(!phone.radio.running)
+        runBlocking { phone.runtime.retryJoin().join() } // what the Join screen does
+        await("searching again") { phone.radio.joins == 2 && phone.radio.running && phone.runtime.state.value.guest?.paused == false }
+        runBlocking { phone.runtime.cancelJoin(link).join() }
+        assertEquals(null, phone.runtime.state.value.guest)
+        await("service gone") { !phone.radio.running }
     }
 
     @Test
@@ -429,24 +797,5 @@ class ShareRuntimeTest {
         assertEquals(setOf("Anna", "Zoe"), runBlocking { repo.players.first() }.map { it.name }.toSet())
         val game = runBlocking { repo.startGame(seating) }
         assertEquals(seating, runBlocking { repo.loadGame(game)!!.playerIds })
-    }
-
-    @Test
-    fun appStart_resumesAFinishedGameOnlyWithinTenMinutes() {
-        val game = runBlocking { repo.startGame(listOf(repo.addPlayer("Anna"), repo.addPlayer("Ben"))) }
-        val before = ShareRuntime(context, repo, SilentRadio())
-        before.host(game, LinkMode.RADIO)
-        await("hosting") { before.state.value.host != null }
-        val ended = runBlocking { repo.endGame(game) }.finishedAt!!
-        // 9 minutes later: Play again / New game should still take the phones along.
-        val soon = ShareRuntime(context, repo, SilentRadio(), now = { ended + 9 * 60_000L })
-        runBlocking { soon.resumeSavedHost().join() }
-        await("shared again") { soon.state.value.host != null }
-        // 11 minutes later (another app start): forgotten, nothing shares, the saved row is gone.
-        val late = ShareRuntime(context, repo, SilentRadio(), now = { ended + 11 * 60_000L })
-        runBlocking { late.resumeSavedHost().join() }
-        Thread.sleep(200)
-        assertEquals(null, late.state.value.host)
-        assertEquals(null, runBlocking { repo.shareSession(game) })
     }
 }

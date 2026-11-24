@@ -1,7 +1,13 @@
 package net.moesli.scan7.data
 
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import androidx.annotation.VisibleForTesting
+import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.ProcessLifecycleOwner
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -49,19 +55,47 @@ object AppGraph {
     @Volatile
     var radioOverride: RadioSupport? = null
 
+    val radio: RadioSupport get() = radioOverride.takeIf { BuildConfig.DEBUG } ?: Radio
+
     /** Multiplayer sessions of this phone (docs/dev/MULTI_DEVICE.md; radio = the flavor's [Radio]). */
     fun share(context: Context): ShareRuntime =
         share ?: synchronized(this) {
-            share ?: ShareRuntime(context, repository(context), radioOverride.takeIf { BuildConfig.DEBUG } ?: Radio).also { share = it }
+            share ?: ShareRuntime(context, repository(context), radio, foreground = appInFront()).also {
+                share = it
+                followAppLifecycle(it)
+            }
         }
+
+    private fun appInFront() = ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+
+    /** The share runtime pauses what idles in the background (SharePolicy), so it follows the app's lifecycle. */
+    private fun followAppLifecycle(runtime: ShareRuntime) {
+        // addObserver needs the main thread; [share] may be called from another one (test radio, service).
+        Handler(Looper.getMainLooper()).post {
+            runtime.setForeground(appInFront())
+            ProcessLifecycleOwner.get().lifecycle.addObserver(
+                object : DefaultLifecycleObserver {
+                    override fun onStart(owner: LifecycleOwner) {
+                        runtime.setForeground(true)
+                    }
+
+                    override fun onStop(owner: LifecycleOwner) {
+                        runtime.setForeground(false)
+                    }
+                },
+            )
+        }
+    }
+
     /**
-     * Instrumented UI tests only: every later [repository] / [database] call returns these (e.g. a
-     * fresh in-memory DB per test); `null` goes back to the app's own database on the next call.
+     * UI tests only: every later [repository] / [database] / [share] call uses these (e.g. a fresh
+     * in-memory DB per test); `null` goes back to the app's own database on the next call.
      */
     @VisibleForTesting
     fun overrideForTests(database: Scan7Database?, repository: GameRepository?) = synchronized(this) {
         this.database = database
         this.repository = repository
+        share = null // its sessions write to the repository it was created with
     }
 }
 

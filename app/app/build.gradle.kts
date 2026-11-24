@@ -187,6 +187,8 @@ dependencies {
     implementation(libs.androidx.core.splashscreen)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.lifecycle.runtime.compose)
+    // App on screen / in the background (multiplayer: share/SharePolicy).
+    implementation(libs.androidx.lifecycle.process)
     // For batches C/D (audit #13, #22, #5): ViewModels, training JSON, Navigation 3.
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.lifecycle.viewmodel.navigation3)
