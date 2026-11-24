@@ -40,6 +40,7 @@ import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Text
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -435,7 +436,15 @@ fun ClaimScreen(
             }
         }
     }
-    if (confirm) {
+    // The other phone let go (unticked, left, was removed) while the dialog asks: nothing to take over any more.
+    val conflictsGone = confirm && conflicts.isEmpty()
+    LaunchedEffect(conflictsGone) {
+        if (conflictsGone) {
+            confirm = false
+            submit(false)
+        }
+    }
+    if (confirm && !conflictsGone) {
         val first = conflicts.first()
         val who = guest.scannedBy[first]?.let { guest.labels[it.deviceId] } ?: othersMe[first]
         Scan7ConfirmDialog(

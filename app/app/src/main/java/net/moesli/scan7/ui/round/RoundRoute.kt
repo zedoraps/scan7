@@ -75,6 +75,12 @@ private const val TAG = "RoundRoute"
 
 /** Where the Round screen can lead. */
 interface RoundNavigator {
+    /**
+     * The round is the screen on top (a snapshot read): the others do nothing while it isn't, e.g.
+     * while a back swipe already shows it below the page being left.
+     */
+    val isCurrent: Boolean get() = true
+
     /** Scan / manual entry for [playerId]; [round] `null` = the running round. */
     fun scan(playerId: Long, start: ScanStart, round: Int? = null)
 
@@ -483,14 +489,26 @@ fun RoundRoute(
         }
     }
     val roundClosed = snap.state.currentRound.isClosed
+    // Both wait until the round is on top: Navigation 3 composes it during a back swipe, while it is
+    // still below the page being left and navigating does nothing (as in GameOverRoute).
+    val onTop = navigator.isCurrent
     // Only the host settles a closed round (a guest's copy follows the host's next round).
-    LaunchedEffect(roundClosed) { if (roundClosed && !snap.isJoined) controller.settleClosedRound() }
+    LaunchedEffect(roundClosed, onTop) { if (roundClosed && onTop && !snap.isJoined) controller.settleClosedRound() }
     // A guest follows the host to Game over.
     val joinedOver = snap.isJoined && snap.state.isOver
-    LaunchedEffect(joinedOver) { if (joinedOver) navigator.gameOver() }
+    LaunchedEffect(joinedOver, onTop) { if (joinedOver && onTop) navigator.gameOver() }
     // A guest that hasn't said who it is yet: the claim sheet opens once it is connected.
     val needsClaim = guest != null && guest.status == ClientStatus.JOINED && guest.myPlayer == null && guest.me?.helperName == null
     LaunchedEffect(needsClaim) { if (needsClaim) flags.claimSheet = true }
+    // Refused because another phone took one of these players a moment earlier: the screen opens again,
+    // now with that phone's mark, and its Done asks to take them over.
+    val claimConflict = guest?.claimRejection?.let { it.problem == null } ?: false
+    LaunchedEffect(claimConflict) {
+        if (claimConflict) {
+            shareRuntime.clearClaimRejection()
+            flags.claimSheet = true
+        }
+    }
     val typeEntry = entry == EntryMode.TYPE
     // "Start next round automatically": everyone is done → the ring counts down, then Next round.
     val countingDown = autoNextRuns(

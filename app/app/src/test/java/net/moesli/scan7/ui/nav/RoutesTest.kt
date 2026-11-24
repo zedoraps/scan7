@@ -96,6 +96,35 @@ class RoutesTest {
         assertEquals(home, Stack.replaceTop(home, Route.Home))
     }
 
+    /** A guest's host started the next game (1 → 2): where the guest's screens go. */
+    @Test
+    fun guestFollowsTheHostsNextGame() {
+        fun move(vararg stack: Route, from: Long? = 1, to: Long? = 2) = Stack.guestMove(listOf(Route.Home) + stack, from, to)
+        // Looking at the old game: straight to the next one.
+        listOf(Route.Round(1), Route.RoundMenu(1), Route.GameOver(1), Route.Scoreboard(1), Route.Story(1)).forEach {
+            assertEquals("$it", GuestMove.FOLLOW, move(it))
+        }
+        assertEquals(GuestMove.FOLLOW, move(Route.GameOver(1), Route.Scoreboard(1)))
+        assertEquals(GuestMove.FOLLOW, move(Route.GameOver(1), Route.Scoreboard(1), Route.Story(1)))
+        assertEquals(GuestMove.FOLLOW, move(Route.Round(1), Route.Scoreboard(1)))
+        // Scanning or typing a score isn't interrupted: the move waits until it is left.
+        ScanStart.entries.forEach { assertEquals(GuestMove.WAIT, move(Route.Round(1), Route.Scan(1, 3, it))) }
+        assertEquals(GuestMove.FOLLOW, move(Route.Round(1)))
+        // Any other screen over the old game waits too.
+        assertEquals(GuestMove.WAIT, move(Route.Round(1), Route.Join()))
+        assertEquals(GuestMove.WAIT, move(Route.GameOver(1), Route.Round(3)))
+        // Not at the old game (Home, another game's scoreboard), or there already: nothing to follow.
+        assertEquals(GuestMove.NONE, move())
+        assertEquals(GuestMove.NONE, move(Route.Scoreboard(7)))
+        assertEquals(GuestMove.NONE, move(Route.Story()))
+        assertEquals(GuestMove.NONE, move(Route.Round(2)))
+        assertEquals(GuestMove.NONE, move(Route.Round(1), Route.Round(2)))
+        // No move: the same game, the first join, a left session.
+        assertEquals(GuestMove.NONE, move(Route.Round(1), to = 1))
+        assertEquals(GuestMove.NONE, move(Route.Round(1), from = null))
+        assertEquals(GuestMove.NONE, move(Route.Round(1), to = null))
+    }
+
     /** The round menu page: Scoreboard / Players take its place, so their back returns to the round. */
     @Test
     fun roundMenuIsReplacedByScoreboardAndPlayers() {

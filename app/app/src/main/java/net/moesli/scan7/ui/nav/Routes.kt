@@ -187,6 +187,35 @@ val Route.hasCamera: Boolean
     get() = (this is Route.Scan && (start == ScanStart.CAMERA || start == ScanStart.NEXT)) ||
         (this is Route.Debug && screen == DebugScreen.CAMERA)
 
+/** The game this screen belongs to (`null`: none). */
+private val Route.game: Long?
+    get() = when (this) {
+        is Route.Round -> gameId
+        is Route.RoundMenu -> gameId
+        is Route.GamePlayers -> gameId
+        is Route.Scan -> gameId
+        is Route.Scoreboard -> gameId
+        is Route.GameOver -> gameId
+        is Route.Story -> gameId
+        else -> null
+    }
+
+/** Screens that only show their game: leaving them for the host's next game loses no input. */
+private val Route.showsGame: Boolean
+    get() = this is Route.Round || this is Route.RoundMenu || this is Route.Scoreboard || this is Route.GameOver || this is Route.Story
+
+/** What a guest's screens do about the host's next game ([Stack.guestMove]). */
+enum class GuestMove {
+    /** Open the next game's round now. */
+    FOLLOW,
+
+    /** The old game is still open under a screen that isn't interrupted: later. */
+    WAIT,
+
+    /** Nothing to follow: no next game, its screens aren't open, or the next game's round already is. */
+    NONE,
+}
+
 /**
  * Pure back-stack operations. The stack always starts with [Route.Home], is never empty and holds
  * each [stateKey] at most once (Navigation 3 keeps one saved state per content key).
@@ -206,6 +235,18 @@ object Stack {
 
     /** Replaces the top entry (e.g. New game → Round, Join → Round). */
     fun replaceTop(stack: List<Route>, route: Route): List<Route> = push(stack.dropLast(1), route)
+
+    /**
+     * A guest's session went on from its copy [from] to [to] (the host's next game): where its screens
+     * go. A screen of the old game that only shows it is left at once; a scan or manual entry isn't
+     * interrupted, the move waits until it is left.
+     */
+    fun guestMove(stack: List<Route>, from: Long?, to: Long?): GuestMove = when {
+        from == null || to == null || from == to -> GuestMove.NONE
+        stack.any { it.game == to } || stack.none { it.game == from } -> GuestMove.NONE
+        stack.last().let { it.game == from && it.showsGame } -> GuestMove.FOLLOW
+        else -> GuestMove.WAIT
+    }
 
     /** Ensures Home at the bottom (restored or hand-made stacks) and no repeated [stateKey]. */
     fun normalize(stack: List<Route>): List<Route> {

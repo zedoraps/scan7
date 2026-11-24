@@ -1,5 +1,8 @@
 package net.moesli.scan7.ui.share
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -76,6 +79,26 @@ class ClaimScreenUiTest {
         }
         compose.onNodeWithText("Who are you now?").assertExists()
         compose.onNodeWithText("Dora isn't playing in this game.").assertExists()
+    }
+
+    @Test
+    fun takeOverDialogOpen_theOtherPhoneLetsGo_claimsWithoutAsking() {
+        var claim: List<Any?>? = null
+        var dismissed = 0
+        var shown by mutableStateOf(guest())
+        compose.setContent {
+            Scan7Theme { ClaimScreen(shown, onDone = { me, scans, helper, force -> claim = listOf(me, scans, helper, force) }, onDismiss = { dismissed++ }) }
+        }
+        compose.onAllNodesWithTextFirst("Ben").performClick()
+        compose.onNodeWithText("Done").performClick()
+        compose.onNodeWithText("Take over Ben?").assertExists()
+        assertEquals(null, claim)
+        // Ben's phone leaves (or picks someone else): the conflicts are gone while the dialog asks.
+        shown = guest().copy(othersMe = emptyMap(), scannedBy = emptyMap())
+        compose.waitForIdle()
+        compose.onNodeWithText("Take over Ben?").assertDoesNotExist()
+        assertEquals(listOf(2L, listOf(2L), null, false), claim)
+        assertEquals(1, dismissed)
     }
 
     @Test

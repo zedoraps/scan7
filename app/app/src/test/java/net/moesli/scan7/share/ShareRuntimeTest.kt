@@ -612,6 +612,28 @@ class ShareRuntimeTest {
     }
 
     @Test
+    fun anAbandonedGame_neverSharesItselfAgain() {
+        val game = newGame()
+        val before = Timed()
+        before.share(game)
+        before.runtime.killForTest()
+        // App killed, then New game from Home: the shared game is abandoned, its saved session stays.
+        val next = runBlocking { repo.startGame(listOf(repo.addPlayer("Cleo"), repo.addPlayer("Dan"))) }
+        assertTrue(runBlocking { repo.loadGame(game)!!.abandoned })
+        assertEquals("HOST", runBlocking { repo.shareSession(game) }?.role)
+        // Looking at it in the history (its scoreboard): no radio for a dead game, guests stay out.
+        val phone = Timed(offset = 60_000L)
+        assertTrue(!runBlocking { phone.runtime.canContinue(game) })
+        runBlocking { phone.runtime.continueSaved(game).join() }
+        Thread.sleep(200)
+        assertEquals(null, phone.runtime.state.value.host)
+        assertEquals(0, phone.radio.hosts)
+        // The running game can be shared as usual.
+        phone.share(next)
+        runBlocking { phone.runtime.stopHosting().join() }
+    }
+
+    @Test
     fun aRadioThatCantWork_showsNoNotification_andTheServiceComesBackWithIt() {
         val game = newGame()
         val phone = Timed()

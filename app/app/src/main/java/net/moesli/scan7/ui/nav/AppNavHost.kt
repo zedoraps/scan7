@@ -200,16 +200,19 @@ fun AppNavHost(debug: DebugLaunch, models: List<BundledModel>, joinLink: String?
     val share = remember { AppGraph.share(context) }
     val shareState by share.state.collectAsStateWithLifecycle()
     val joinedId = shareState.guest?.localGameId
-    var lastJoinedId by remember { mutableStateOf(joinedId) }
-    LaunchedEffect(joinedId) {
-        val top = stack.top
-        if (joinedId != null && lastJoinedId != null && joinedId != lastJoinedId &&
-            ((top is Route.Round && top.gameId == lastJoinedId) || (top is Route.RoundMenu && top.gameId == lastJoinedId) ||
-                (top is Route.GameOver && top.gameId == lastJoinedId) || (top is Route.Story && top.gameId == lastJoinedId))
-        ) {
-            stack.reset(Route.Home, Route.Round(joinedId))
+    // The joined game the screens are at; the session's current one until it moves on. Saveable: a move
+    // still to follow survives a recreated activity.
+    var lastJoinedId by rememberSaveable { mutableStateOf(joinedId) }
+    // Also on every change of the top screen: a move that waited (a scan of the old game) is made up for.
+    LaunchedEffect(joinedId, stack.top) {
+        when (Stack.guestMove(stack.entries, lastJoinedId, joinedId)) {
+            GuestMove.FOLLOW -> {
+                stack.reset(Route.Home, Route.Round(checkNotNull(joinedId)))
+                lastJoinedId = joinedId
+            }
+            GuestMove.WAIT -> Unit
+            GuestMove.NONE -> lastJoinedId = joinedId
         }
-        lastJoinedId = joinedId
     }
 
     NavDisplay(
@@ -334,6 +337,8 @@ private fun Screen(route: Route, nav: EntryNav, debug: DebugLaunch, models: List
 }
 
 private fun roundNavigator(gameId: Long, nav: EntryNav) = object : RoundNavigator {
+    override val isCurrent: Boolean get() = nav.isCurrent
+
     override fun scan(playerId: Long, start: ScanStart, round: Int?) = nav.push(Route.Scan(gameId, playerId, start, round))
 
     override fun gameOver() = nav.reset(Route.Home, Route.GameOver(gameId))
@@ -396,6 +401,8 @@ private fun ScoreboardRoute(gameId: Long, nav: EntryNav) {
     // Last removed edit, for the dialog's "Removed … · Undo" line (as in the player sheet).
     var removed by remember { mutableStateOf<ScoreAdjustment?>(null) }
     var restoring by remember { mutableStateOf(false) }
+    // Edits whose Remove was tapped: a second tap before the row is gone does nothing (an undone edit gets a new id).
+    val removing = remember { mutableSetOf<Long>() }
     adjustmentsOf?.let { id ->
         val list = snap.state.adjustments.filter { it.playerId == id }
         val close = {
@@ -414,10 +421,17 @@ private fun ScoreboardRoute(gameId: Long, nav: EntryNav) {
             AdjustmentsDialog(
                 name = snap.players[id]?.name.orEmpty(),
                 adjustments = list,
-                // A joined game is a read-only copy.
-                onRemove = if (snap.isJoined) null else ({ a ->
-                    removed = a
-                    scope.launch { outlivingUi { repository.removeAdjustment(gameId, a.id) } }
+                // A joined game is a read-only copy, an abandoned one can't be changed any more.
+                onRemove = if (snap.isJoined || snap.state.abandoned) null else ({ a ->
+                    if (removing.add(a.id)) {
+                        removed = a
+                        scope.launch {
+                            runCatching { outlivingUi { repository.removeAdjustment(gameId, a.id) } }.onFailure {
+                                removing.remove(a.id)
+                                if (removed?.id == a.id) removed = null
+                            }
+                        }
+                    }
                 }),
                 onDismiss = close,
                 removed = removed.takeUnless { restoring },

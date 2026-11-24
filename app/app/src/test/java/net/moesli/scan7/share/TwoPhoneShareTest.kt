@@ -10,11 +10,17 @@ import net.moesli.scan7.data.GameRepository
 import net.moesli.scan7.data.Scan7Database
 import net.moesli.scan7.game.Avatar
 import net.moesli.scan7.game.AvatarCatalog
+import net.moesli.scan7.game.GameState
+import net.moesli.scan7.game.Player
 import net.moesli.scan7.multiplayer.AvatarProblem
 import net.moesli.scan7.multiplayer.ClientStatus
 import net.moesli.scan7.multiplayer.ClientTransport
+import net.moesli.scan7.multiplayer.HostSession
 import net.moesli.scan7.multiplayer.HostTransport
 import net.moesli.scan7.multiplayer.JoinRejection
+import net.moesli.scan7.multiplayer.PROTOCOL_VERSION
+import net.moesli.scan7.multiplayer.WireCodec
+import net.moesli.scan7.multiplayer.nearby.Cancellable
 import net.moesli.scan7.multiplayer.nearby.FakeConnectionsApi
 import net.moesli.scan7.multiplayer.nearby.FakeNearbyMedium
 import net.moesli.scan7.multiplayer.nearby.JoinLink
@@ -266,6 +272,99 @@ class TwoPhoneShareTest {
     }
 
     @Test
+    fun stopSharing_afterPlayAgain_aTapDuringTheFlush_staysInTheRunningGame() {
+        // Until the radio has sent "ended" (500 ms), the next game's taps still went through the old
+        // route, whose store fell back to the first shared game: a finished game was overwritten.
+        val g = Game()
+        val r = g.hostPhone.repo
+        runBlocking {
+            r.scorePoints(g.game, g.anna, 40)
+            r.scorePoints(g.game, g.ben, 30)
+            r.closeRoundAndStartNext(g.game)
+            r.endGame(g.game)
+        }
+        val before = runBlocking { r.loadGame(g.game)!!.copy(scanOnly = null) }
+        val next = runBlocking { r.playAgain(g.game) }
+        g.hostPhone.runtime.hostMovedTo(next)
+        await("moved") { g.hostPhone.host?.gameId == next && g.hostPhone.host?.guests?.single()?.connected == true }
+        val stop = g.hostPhone.runtime.stopHosting()
+        await("the flush: the guest is told") { g.guestPhone.guest?.status == ClientStatus.ENDED }
+        assertTrue("still flushing", stop.isActive)
+        val tap = runCatching { runBlocking { r.bust(next, g.anna) } }
+        assertEquals(before, runBlocking { r.loadGame(g.game)!!.copy(scanOnly = null) })
+        tap.getOrThrow()
+        assertEquals(net.moesli.scan7.game.ResultStatus.BUST, runBlocking { r.loadGame(next)!!.currentRound.result(g.anna).status })
+        runBlocking { stop.join() }
+        // The plain local path afterwards: every open player is offered again.
+        assertEquals(null, runBlocking { r.loadGame(next)!!.scanOnly })
+        runBlocking { r.scorePoints(next, g.ben, 5) }
+        assertEquals(5, runBlocking { r.loadGame(next)!!.total(g.ben) })
+    }
+
+    /** Runs [block] while [p]'s database can't be written (a slow phone): what it sees meanwhile comes in one burst. */
+    private fun whileItsDatabaseIsBusy(p: Phone, block: () -> Unit) {
+        val busy = java.util.concurrent.CountDownLatch(1)
+        val done = java.util.concurrent.CountDownLatch(1)
+        val writer = Thread {
+            p.db.runInTransaction {
+                busy.countDown()
+                done.await()
+            }
+        }
+        writer.start()
+        busy.await()
+        try {
+            block()
+        } finally {
+            done.countDown()
+            writer.join()
+        }
+    }
+
+    @Test
+    fun theLastRoundAndStopSharing_inOneBurst_theGuestsCopyIsFinished() {
+        val g = Game()
+        val local = g.local
+        val localAnna = g.localAnna
+        val r = g.hostPhone.repo
+        whileItsDatabaseIsBusy(g.guestPhone) {
+            runBlocking {
+                r.scorePoints(g.game, g.anna, 220)
+                r.bust(g.game, g.ben)
+                r.closeRound(g.game)
+            }
+            assertTrue(runBlocking { r.loadGame(g.game)!!.isOver })
+            runBlocking { g.hostPhone.runtime.stopHosting().join() }
+        }
+        await("guest told") { g.guestPhone.guest?.status == ClientStatus.ENDED }
+        await("saved rejoin forgotten") { runBlocking { g.guestPhone.repo.shareSession(local) } == null }
+        await("the copy keeps the last state") { runBlocking { g.guestPhone.repo.loadGame(local)!! }.let { it.isOver && it.total(localAnna) == 220 } }
+        // Still read-only, and nothing to rejoin.
+        assertTrue(runCatching { runBlocking { g.guestPhone.repo.scorePoints(local, localAnna, 9, round = 1) } }.isFailure)
+        assertNull(runBlocking { g.guestPhone.repo.shareSession(local) })
+    }
+
+    @Test
+    fun theLastEntryAndTheRemoval_inOneBurst_theGuestsCopyHasIt() {
+        val g = Game()
+        val local = g.local
+        val localAnna = g.localAnna
+        val device = g.guestPhone.guest!!.deviceId
+        whileItsDatabaseIsBusy(g.guestPhone) {
+            runBlocking {
+                g.hostPhone.repo.scorePoints(g.game, g.anna, 12)
+                g.hostPhone.repo.scorePoints(g.game, g.anna, 33)
+                g.hostPhone.runtime.removeGuest(device).join()
+            }
+            Thread.sleep(200) // the frames arrive
+        }
+        await("removed") { g.guestPhone.guest?.joinRejection == JoinRejection.REMOVED }
+        await("saved session gone") { runBlocking { g.guestPhone.repo.shareSession(local) } == null }
+        await("the last entry") { runBlocking { g.guestPhone.repo.loadGame(local)!!.total(localAnna) } == 33 }
+        assertNull(runBlocking { g.guestPhone.repo.shareSession(local) })
+    }
+
+    @Test
     fun aPausedShare_isNoEnd_theGuestKeepsTrying() {
         val g = Game()
         // Joining another game over the radio pauses sharing (same code later): no "ended" for the guests.
@@ -292,6 +391,119 @@ class TwoPhoneShareTest {
         assertEquals(local, g.guestPhone.guest!!.localGameId) // the same copy
         runBlocking { g.guestPhone.repo.scorePoints(local, g.localBen, 6) }
         await("scored after rejoining") { g.hostTotal(g.ben) == 6 }
+    }
+
+    /** A host on another protocol (not updated yet) shares the session of [link]; returns its radio. */
+    private fun oldHost(link: JoinLink): FakeConnectionsApi = onThread {
+        val api = medium.api()
+        val timer = java.util.Timer(true)
+        val scheduler = Scheduler { delayMs, block ->
+            val task = object : java.util.TimerTask() {
+                override fun run() {
+                    if (!thread.isShutdown) thread.execute(block)
+                }
+            }
+            timer.schedule(task, delayMs)
+            Cancellable { task.cancel() }
+        }
+        val players = listOf(Player(1, "Anna"), Player(2, "Ben"))
+        HostSession(
+            sessionId = link.sessionId, token = link.token, initial = GameState.newGame(players), players = players,
+            transport = NearbyHostTransport(api, SERVICE, link.sessionId, link.token, scheduler, flushDelayMs = 10),
+            clock = { 0L }, codec = WireCodec(version = PROTOCOL_VERSION - 1),
+        ).start()
+        api
+    }
+
+    private fun Phone.storedPlayers(): Int = db.openHelper.readableDatabase.query("SELECT COUNT(*) FROM players").use { it.moveToFirst(); it.getInt(0) }
+
+    @Test
+    fun refusedByAnOldHost_thenItIsUpdated_scanningTheCodeAgainContinuesTheSession() {
+        val g = Game()
+        val local = g.local
+        val localAnna = g.localAnna
+        val link = g.hostPhone.host!!.link
+        g.hostPhone.restart()
+        await("guest lost the host") { g.guestPhone.guest?.status != ClientStatus.JOINED }
+        runBlocking { g.guestPhone.repo.scorePoints(local, localAnna, 14) }
+        await("pending") { g.guestPhone.guest?.pending == 1 }
+        val players = g.guestPhone.storedPlayers()
+        val hostApi = oldHost(link)
+        await("refused") { g.guestPhone.guest?.status == ClientStatus.REJECTED }
+        assertEquals(JoinRejection.VERSION_MISMATCH, g.guestPhone.guest!!.joinRejection)
+
+        // The host is updated; this app still runs and scans the code again (that went through "leave":
+        // the saved session and the score were dropped and the players created a second time).
+        onThread { medium.kill(hostApi) }
+        g.hostPhone.resumeHosting(g.game)
+        g.guestPhone.runtime.join(link, LinkMode.RADIO)
+        await("rejoined") { g.guestPhone.guest?.status == ClientStatus.JOINED && g.guestPhone.guest?.pending == 0 }
+        await("the waiting score arrived") { g.hostTotal(g.anna) == 14 }
+        assertNull(g.guestPhone.guest!!.refusal)
+        assertEquals(setOf(g.anna), g.hostPhone.host!!.scannedBy.keys)
+        assertEquals(setOf(localAnna), g.guestPhone.guest!!.myScans)
+        assertEquals(local, g.guestPhone.guest!!.localGameId)
+        assertEquals(players, g.guestPhone.storedPlayers())
+        assertEquals(1, g.hostPhone.host!!.guests.size)
+        runBlocking { g.guestPhone.repo.resetToOpen(local, localAnna) }
+        await("still its own entry") { g.hostTotal(g.anna) == 0 }
+    }
+
+    @Test
+    fun refusedByAnOldHost_sharingItsOwnGame_keepsTheUnsentScore() {
+        val g = Game()
+        val local = g.local
+        val localAnna = g.localAnna
+        val link = g.hostPhone.host!!.link
+        g.hostPhone.restart()
+        await("guest lost the host") { g.guestPhone.guest?.status != ClientStatus.JOINED }
+        runBlocking { g.guestPhone.repo.scorePoints(local, localAnna, 14) }
+        await("pending") { g.guestPhone.guest?.pending == 1 }
+        val hostApi = oldHost(link)
+        await("refused") { g.guestPhone.guest?.status == ClientStatus.REJECTED }
+        val own = runBlocking { g.guestPhone.repo.startGame(listOf(g.guestPhone.repo.addPlayer("Dan"), g.guestPhone.repo.addPlayer("Eve"))) }
+        g.guestPhone.runtime.host(own, LinkMode.RADIO)
+        await("shares its own game") { g.guestPhone.host?.gameId == own }
+        assertNull(g.guestPhone.guest)
+        runBlocking { g.guestPhone.runtime.stopHosting().join() }
+        onThread { medium.kill(hostApi) }
+        g.hostPhone.resumeHosting(g.game)
+        g.guestPhone.rejoinSaved(local)
+        await("the waiting score arrived") { g.hostTotal(g.anna) == 14 }
+        assertEquals(setOf(g.anna), g.hostPhone.host!!.scannedBy.keys)
+    }
+
+    @Test
+    fun anUnreadableSavedRejoin_startsOverInTheSameCopy_withoutARejoinLoop() {
+        val g = Game()
+        val local = g.local
+        val link = g.hostPhone.host!!.link
+        g.hostPhone.restart()
+        await("guest lost the host") { g.guestPhone.guest?.status != ClientStatus.JOINED }
+        onThread { g.guestPhone.runtime.killForTest(); medium.kill(g.guestPhone.radio.api) }
+        runBlocking { g.guestPhone.repo.run { saveShareSession(shareSession(local)!!.copy(stateJson = "{not json")) } }
+        g.guestPhone.restart()
+        g.guestPhone.rejoinSaved(local)
+        await("searching") { g.guestPhone.guest != null }
+        assertEquals(local, g.guestPhone.guest!!.localGameId)
+        // Refused: the copy's screens ask again and again, nothing searches.
+        val hostApi = oldHost(link)
+        await("refused") { g.guestPhone.guest?.status == ClientStatus.REJECTED }
+        val joins = g.guestPhone.radio.joins
+        repeat(3) {
+            g.guestPhone.open(local)
+            Thread.sleep(100)
+        }
+        assertEquals(joins, g.guestPhone.radio.joins)
+        // Host and app are back: the same copy, and its scans reach the host.
+        onThread { medium.kill(hostApi) }
+        g.hostPhone.resumeHosting(g.game)
+        g.guestPhone.runtime.join(link, LinkMode.RADIO)
+        await("rejoined") { g.guestPhone.guest?.status == ClientStatus.JOINED && g.guestPhone.guest?.players?.size == 3 }
+        assertEquals(local, g.guestPhone.guest!!.localGameId)
+        await("mirrored") { runBlocking { g.guestPhone.repo.loadGame(local)!! }.playerIds.contains(g.localAnna) }
+        runBlocking { g.guestPhone.repo.scorePoints(local, g.localAnna, 6) }
+        await("the scan arrived") { g.hostTotal(g.anna) == 6 }
     }
 
     @Test

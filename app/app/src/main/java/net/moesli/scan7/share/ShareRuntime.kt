@@ -248,6 +248,12 @@ class ShareRuntime(
 
         val status: ClientStatus get() = session.view.value.status
 
+        /**
+         * Going on with another session keeps this one's saved rejoin (claims, outbox): it is paused, or
+         * the host's other protocol refused it, until both phones are updated.
+         */
+        val keepsSession: Boolean get() = paused || (status == ClientStatus.REJECTED && session.view.value.joinRejection == JoinRejection.VERSION_MISMATCH)
+
         fun noteConnection() {
             val linked = status == ClientStatus.JOINED
             if (linked || wasJoined) {
@@ -310,7 +316,7 @@ class ShareRuntime(
         // STATUS_OUT_OF_ORDER_API_CALL): sharing leaves a joined game. The debug demo does both in-process.
         if (mode == LinkMode.RADIO) {
             joinGeneration++ // a join still starting is overtaken
-            joined?.takeIf { it.mode == LinkMode.RADIO }?.let { if (it.paused) setAside(it) else leaveNow() }
+            joined?.takeIf { it.mode == LinkMode.RADIO }?.let { if (it.keepsSession) setAside(it) else leaveNow() }
         }
         val game = repository.loadGame(gameId) ?: return
         val players = repository.observeGame(gameId).first()?.everyone.orEmpty()
@@ -398,6 +404,8 @@ class ShareRuntime(
     private suspend fun savedToContinue(gameId: Long): ShareSessionEntity? {
         if (!isFree()) return null
         val row = repository.shareSession(gameId) ?: return null
+        // A game abandoned while nothing was shared keeps its row: opening it in the history never shares it.
+        if (row.role == ROLE_HOST && repository.loadGame(gameId)?.abandoned != false) return null
         return row.takeIf { continues(gameId, it.updatedAt, guest = it.role == ROLE_GUEST) }
     }
 
@@ -542,6 +550,9 @@ class ShareRuntime(
             saveHost(h)
         }
         hosting = null
+        // From here on this phone's taps go straight to the database: through the route they reached the
+        // session during the flush below, whose store then wrote to the first game it had shared.
+        repository.route(h.gameId, null)
         if (!keepSession) {
             // For good: the guests are told (their Game over offers to go on without this phone);
             // over the radio the frame needs a moment before the links close.
@@ -551,8 +562,7 @@ class ShareRuntime(
         }
         h.session.stop()
         h.jobs.forEach { it.cancel() }
-        repository.route(h.gameId, null)
-        repository.setScanFilter(h.gameId, null)
+        repository.setScanFilter(h.gameId, null) // last: end() still set it (hostChanged)
         if (h.mode == LinkMode.IN_PROCESS && joined == null) inProcess = null
         publish()
     }
@@ -627,12 +637,13 @@ class ShareRuntime(
                     relink(current)
                     return
                 }
-                // Refused (e.g. this phone was removed): scanning the code again joins afresh.
-                // Refused, left, or the host stopped sharing: the code may work again (shared anew).
+                // Refused (e.g. this phone was removed): scanning the code again joins afresh; after an
+                // update it continues the session another protocol refused (setAside, below).
+                // Left, or the host stopped sharing: the code may work again (shared anew).
                 ClientStatus.REJECTED, ClientStatus.LEFT, ClientStatus.ENDED -> Unit
             }
         }
-        if (current?.paused == true) setAside(current) else leaveNow()
+        if (current?.keepsSession == true) setAside(current) else leaveNow()
         // Joining over the radio pauses this phone's own sharing (field test: the 8 Pro still hosted
         // its game and every connection request failed with 8009). The game and its code stay:
         // opening it again shares it with the same QR code.
@@ -644,10 +655,12 @@ class ShareRuntime(
         if (!wanted()) return
         val session = ClientSession(link.sessionId, link.token, deviceId, restored = savedState?.client, profile = profile)
         val j = Joined(link, mode, deviceId, session, usedAt = if (continued && saved != null) saved.updatedAt else now())
-        savedState?.let {
-            j.hostToLocal = it.hostToLocal
-            j.uid = it.uid
+        saved?.let {
+            // Also when its state can't be read: it starts over in the same copy. Without the copy's id its
+            // screens took this phone for free after a refusal and joined again and again.
             j.localGameId = saved.gameId
+            j.hostToLocal = savedState?.hostToLocal.orEmpty()
+            j.uid = savedState?.uid
             // Rejoin (app restart): the copy's actions must go to the host again. mirror() only
             // routes when the local id changes, so without this every Bust / scan on the restored
             // copy hit the read-only database and was lost.
@@ -662,11 +675,11 @@ class ShareRuntime(
                 // after a restart); the copy stays read-only, the round screen says "removed",
                 // and scanning the code again joins afresh. (Calling leaveNow() here cancelled
                 // this very collector before the saved session was deleted.)
-                // The host stopped sharing: the same, its code is dead (the copy keeps the last state).
+                // The host stopped sharing: the same, its code is dead. The copy keeps the last state, so
+                // it is written first: the last event and the end may come as one update (the view conflates).
+                mirror(j)
                 if ((v.status == ClientStatus.REJECTED && v.joinRejection == JoinRejection.REMOVED) || v.status == ClientStatus.ENDED) {
                     forgetSavedRejoin(j)
-                } else {
-                    mirror(j)
                 }
                 publish()
             }
@@ -780,8 +793,9 @@ class ShareRuntime(
     }
 
     /**
-     * This phone goes on with another session while [j] is paused: like process death, its saved rejoin
-     * (claims, outbox) stays for when its game is opened again.
+     * This phone goes on with another session while [j] is paused or refused for its protocol
+     * ([Joined.keepsSession]): like process death, its saved rejoin (claims, outbox) stays for when its
+     * game is opened or its code scanned again.
      */
     private fun setAside(j: Joined) {
         joined = null
