@@ -133,6 +133,16 @@ class BrutalGameTest {
         assertEquals(2L, closed.result(1, 1).bonusTarget)
     }
 
+    /** The review's "before" while another's Flip 7 has named the player: their −15 counts already, scored or not. */
+    @Test
+    fun totalWithout_keepsTheMinus15FromOthers() {
+        val named = game().scoreCards(1, flip7, ResultSource.SCAN, now = 1, bonusTarget = 2)
+        assertEquals(-15, named.totalWithout(1, 2))
+        val scored = named.scoreCards(2, cards(N8), ResultSource.SCAN, now = 2)
+        assertEquals(-7, scored.total(2))
+        assertEquals(-15, scored.totalWithout(1, 2))
+    }
+
     @Test
     fun flip7Choice_goesWithTheResult() {
         val given = game().scoreCards(1, flip7, ResultSource.SCAN, now = 1, bonusTarget = 2)

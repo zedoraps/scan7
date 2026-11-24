@@ -12,7 +12,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -61,6 +60,9 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -83,6 +85,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
@@ -195,6 +198,9 @@ fun StoryScreen(cards: List<StoryCard>, players: Map<Long, Player>, onClose: () 
     val current = index.coerceIn(0, cards.lastIndex)
     val card = cards[current]
     val close by rememberUpdatedState(onClose)
+    val closeDrag = with(LocalDensity.current) { CloseDrag.toPx() }
+    // Per card: one that is replaced under the finger never ends its drag.
+    val swipeDown = remember(closeDrag, current) { SwipeDownToClose(closeDrag) { close() } }
     // Lambdas, not local functions: references to a local function compare equal whatever it captured,
     // so rememberUpdatedState would keep the first card's.
     // The last card closes with Done only, and not at once: a quick tapper's next taps would close the
@@ -252,13 +258,7 @@ fun StoryScreen(cards: List<StoryCard>, players: Map<Long, Player>, onClose: () 
                         contentDescription = spoken
                         liveRegion = LiveRegionMode.Polite
                     }
-                    .pointerInput(Unit) {
-                        var dragged = 0f
-                        detectVerticalDragGestures(
-                            onDragStart = { dragged = 0f },
-                            onDragEnd = { if (dragged > CloseDrag.toPx()) close() },
-                        ) { _, amount -> dragged += amount }
-                    }
+                    .nestedScroll(swipeDown)
                     .pointerInput(Unit) {
                         detectTapGestures(
                             onPress = {
@@ -435,6 +435,33 @@ private fun rememberShareStamp(cards: List<StoryCard>): ShareStamp {
             measurer.measure(mark, TextStyle(fontFamily = DisplayFont, fontWeight = FontWeight.Bold, fontSize = 22.sp)),
             measurer.measure(date, Scan7Type.text13.copy(color = colors.text)),
         )
+    }
+}
+
+/**
+ * Closes after a drag of more than [threshold] px down. Not a drag gesture around the card: the card's
+ * own vertical scroll takes every vertical drag (also when it has nothing to scroll), so this is what
+ * it leaves over. A drag that scrolled the card isn't one.
+ */
+private class SwipeDownToClose(private val threshold: Float, private val close: () -> Unit) : NestedScrollConnection {
+    private var dragged = 0f
+    private var scrolled = false
+
+    override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+        if (source == NestedScrollSource.UserInput) {
+            dragged += available.y
+            if (consumed.y != 0f) scrolled = true
+        }
+        return Offset.Zero
+    }
+
+    /** The finger is up. */
+    override suspend fun onPreFling(available: Velocity): Velocity {
+        val closes = !scrolled && dragged > threshold
+        dragged = 0f
+        scrolled = false
+        if (closes) close()
+        return Velocity.Zero
     }
 }
 

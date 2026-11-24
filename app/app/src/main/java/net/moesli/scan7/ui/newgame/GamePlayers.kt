@@ -58,6 +58,14 @@ fun pickedLineup(state: GameState, selected: List<Long>): List<Long> =
     state.playerIds.filter { it in selected } + selected.filter { it !in state.playerIds }
 
 /**
+ * [selected] after the seated players changed from [base] to [seated] while the picker was open (a
+ * guest added themselves, another phone's change): who joined is ticked, who left isn't any more,
+ * the host's own ticks and unticks stay.
+ */
+fun followLineup(base: List<Long>, seated: List<Long>, selected: List<Long>): List<Long> =
+    selected.filter { it in seated || it !in base } + seated.filter { it !in base && it !in selected }
+
+/**
  * The confirmation for unticking [playerId] (seated in [state]): they leave the game; `null` for a
  * player who isn't seated (only ticked in this step: unticks at once).
  */
@@ -81,7 +89,8 @@ fun removeConfirm(state: GameState, playerId: Long, name: String): ConfirmSpec? 
  * ([removeConfirm], warning style). **Done** with a changed lineup → the Seats step (round table /
  * list arrange, new players placed after the last seat) → **Done** → `repository.changePlayers`
  * in one transaction → [onDone] (back to the round). Unchanged lineup: Done goes straight back.
- * Back from Seats returns to the picker; back from the picker leaves without changes.
+ * Back from Seats returns to the picker; back from the picker leaves without changes. Players who
+ * join or leave meanwhile (a guest's "Add me to the game") are followed ([followLineup]).
  */
 @Composable
 fun GamePlayersRoute(
@@ -96,6 +105,8 @@ fun GamePlayersRoute(
     var step by rememberSaveable { mutableIntStateOf(1) }
     // `null` until the game is loaded: then the seated players, in seating order.
     var selected by rememberSaveable(stateSaver = NullableLongListSaver) { mutableStateOf<List<Long>?>(null) }
+    // The seated players [selected] goes by (a shared game's guests can join meanwhile, see followLineup).
+    var base by rememberSaveable(stateSaver = NullableLongListSaver) { mutableStateOf<List<Long>?>(null) }
     var draft by rememberSaveable(stateSaver = GameDraftSaver) { mutableStateOf<SeatingDraft?>(null) }
     var editorKey by rememberSaveable { mutableStateOf<Long?>(null) }
     var query by rememberSaveable { mutableStateOf("") }
@@ -108,8 +119,20 @@ fun GamePlayersRoute(
     val snap: GameSnapshot? = game
     val list = stored
     val history = rememberPickerHistory(repository, list)
-    LaunchedEffect(snap != null) {
-        if (snap != null && selected == null) selected = snap.state.playerIds
+    val seatedNow = snap?.state?.playerIds
+    LaunchedEffect(seatedNow) {
+        if (seatedNow == null) return@LaunchedEffect
+        val before = base
+        val ticked = selected
+        if (before == null || ticked == null) {
+            selected = seatedNow
+        } else if (before.toSet() != seatedNow.toSet()) {
+            val merged = followLineup(before, seatedNow, ticked)
+            selected = merged
+            // Seats of another lineup: back to the picker, which shows the change. (After the own save they match.)
+            if (draft?.ids?.toSet() != merged.toSet()) draft = null
+        }
+        base = seatedNow
     }
     val picked = selected
     if (snap == null || list == null || picked == null || history == null) {

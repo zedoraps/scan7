@@ -573,6 +573,17 @@ class GameStateTest {
         assertEquals(ViewMode.LIST, ViewMode.defaultFor(7))
     }
 
+    @Test
+    fun totalWithout_isTheTotalWithoutThatRoundsResult() {
+        val r2 = start.playRound(96, 10, 30).nextRound()
+        assertEquals("still open: the total", 96, r2.totalWithout(2, 1))
+        val scored = r2.scorePoints(1, 46, 2).adjustTotal(1, 5, null, now = 3)
+        assertEquals(147, scored.total(1))
+        assertEquals(101, scored.totalWithout(2, 1))
+        assertEquals(51, scored.totalWithout(1, 1))
+        assertEquals(96, r2.bust(1, 2).totalWithout(2, 1))
+    }
+
     // ---- Target change (round menu) ----
 
     @Test
@@ -588,6 +599,17 @@ class GameStateTest {
         assertTrue(closed.isOver)
         assertEquals(listOf(1L), closed.winners)
         assertEquals(4L, closed.finishedAt)
+    }
+
+    /** Only the players at the table decide whether the game ends ([GameState.isOver]), so only they reach a target. */
+    @Test
+    fun reachesTarget_ignoresPlayersWhoLeft() {
+        val r2 = start.playRound(195, 150, 30).nextRound()
+        val withoutAnna = r2.adjustTotal(1, 15, null, now = 2).removePlayer(1, now = 3)
+        assertEquals(210, withoutAnna.total(1))
+        assertFalse(withoutAnna.reachesTarget(200))
+        assertTrue(withoutAnna.reachesTarget(150))
+        assertFalse(withoutAnna.reachesTarget(151))
     }
 
     @Test

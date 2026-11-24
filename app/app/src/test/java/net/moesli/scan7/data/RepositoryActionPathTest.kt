@@ -126,6 +126,44 @@ class RepositoryActionPathTest {
         assertEquals("Annie", db.playerDao().byId(map.getValue(101))!!.name)
     }
 
+    /** New game's preselection: solo games and joined copies are no lineup of this phone's table. */
+    @Test
+    fun lastLineup_isTheLastOwnGameWithTwoOrMorePlayers() = runBlocking {
+        assertEquals(emptyList<Long>(), repo.lastLineup())
+        val (group, ids) = newGame()
+        repo.endGame(group)
+        assertEquals(ids, repo.lastLineup())
+        // A finished solo game, then an abandoned one (the next game abandons it).
+        val solo = repo.startGame(listOf(ids[1]), target = 20)
+        repo.scorePoints(solo, ids[1], 25)
+        repo.closeRoundAndStartNext(solo)
+        assertEquals(ids, repo.lastLineup())
+        repo.startGame(listOf(ids[2]))
+        val two = repo.startGame(ids.take(2))
+        assertEquals(ids, repo.lastLineup())
+        repo.endGame(two)
+        assertEquals(ids.take(2), repo.lastLineup())
+        // A finished joined copy.
+        val map = repo.joinedPlayers(listOf(Player(100, "Philip"), Player(101, "Anna")), emptyMap())
+        val host = GameState.newGame(listOf(Player(100, "Philip"), Player(101, "Anna")), startedAt = 5).scorePoints(100, 12, now = 6).endGame(1_000_000)
+        val copy = repo.saveJoinedGame(null, "uid-9", "Philip", host.mapIds(map))
+        assertEquals(1_000_000L, repo.loadGame(copy)!!.finishedAt)
+        assertEquals(ids.take(2), repo.lastLineup())
+    }
+
+    /** "New game with these players": a player the guest saved and deleted again is listed, so they come back. */
+    @Test
+    fun playersForOwnGame_bringsBackADeletedPlayer() = runBlocking {
+        val map = repo.joinedPlayers(listOf(Player(100, "Philip"), Player(101, "Ben")), emptyMap())
+        val host = GameState.newGame(listOf(Player(100, "Philip"), Player(101, "Ben")), startedAt = 5)
+        repo.saveJoinedGame(null, "uid-9", "Philip", host.mapIds(map))
+        repo.keepJoinedPlayers(map.values)
+        repo.deletePlayer(map.getValue(101))
+        assertEquals(listOf("Philip"), repo.players.first().map { it.name })
+        assertEquals(map.values.toList(), repo.playersForOwnGame(map.values.toList()))
+        assertEquals(listOf("Ben", "Philip"), repo.players.first().map { it.name }.sorted())
+    }
+
     @Test
     fun deviceId_isStable() = runBlocking {
         val id = repo.deviceId()

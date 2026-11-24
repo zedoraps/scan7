@@ -84,9 +84,13 @@ interface GameDao {
     @Query("SELECT id FROM games WHERE finishedAt IS NULL AND joinedFrom IS NULL")
     suspend fun unfinishedIds(): List<Long>
 
-    /** The most recently finished or abandoned game (the first Home history entry), or null. */
-    @Query("SELECT id FROM games WHERE finishedAt IS NOT NULL ORDER BY finishedAt DESC, id DESC LIMIT 1")
-    suspend fun lastFinishedId(): Long?
+    /** This phone's most recently finished or abandoned game (no joined copy) with two or more seated players (no solo game), or null. */
+    @Query(
+        "SELECT id FROM games WHERE finishedAt IS NOT NULL AND joinedFrom IS NULL " +
+            "AND (SELECT COUNT(*) FROM game_players gp WHERE gp.gameId = games.id AND gp.leftRound IS NULL) >= 2 " +
+            "ORDER BY finishedAt DESC, id DESC LIMIT 1",
+    )
+    suspend fun lastLineupId(): Long?
 
     /** Most recent game whose (final, seated) players are exactly [ids]. */
     @Query(
@@ -180,7 +184,7 @@ interface ShareDao {
     @Query("SELECT id FROM games WHERE gameUid = :uid AND joinedFrom IS NOT NULL LIMIT 1")
     suspend fun joinedGame(uid: String): Long?
 
-    @Query("UPDATE players SET joinedOnly = 0 WHERE id IN (:ids)")
+    @Query("UPDATE players SET joinedOnly = 0, archived = 0 WHERE id IN (:ids)")
     suspend fun keepPlayers(ids: List<Long>)
 
     /** Host: this phone's players a guest profile is (see [PlayerAliasEntity]). */

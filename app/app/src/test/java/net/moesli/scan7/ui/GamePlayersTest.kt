@@ -11,6 +11,7 @@ import net.moesli.scan7.ui.history.scoreTable
 import net.moesli.scan7.ui.history.describe
 import net.moesli.scan7.ui.history.text
 import net.moesli.scan7.ui.home.toPastGameUi
+import net.moesli.scan7.ui.newgame.followLineup
 import net.moesli.scan7.ui.newgame.gamePickList
 import net.moesli.scan7.ui.newgame.pickedLineup
 import net.moesli.scan7.ui.newgame.removeConfirm
@@ -55,6 +56,22 @@ class GamePlayersTest {
     fun pickedLineup_staysInSeatingOrder_newOnesAfter() {
         val s = start.reorderSeats(listOf(3, 1, 2))
         assertEquals(listOf(3L, 2L, 4L), pickedLineup(s, listOf(4, 2, 3)))
+    }
+
+    @Test
+    fun followLineup_whoJoinedIsTicked_whoLeftIsNot_ownTicksStay() {
+        val base = listOf(1L, 2L, 3L)
+        // Dan (4) joined on his phone; the host had ticked 9 and unticked Ben (2).
+        assertEquals(listOf(1L, 3L, 9L, 4L), followLineup(base, listOf(1, 2, 3, 4), listOf(1, 3, 9)))
+        // Ticked by the host too: once.
+        assertEquals(listOf(1L, 2L, 3L, 4L), followLineup(base, listOf(1, 2, 3, 4), listOf(1, 2, 3, 4)))
+        // Cleo (3) left meanwhile, the unticked Ben is still seated: both stay out, 9 stays in.
+        assertEquals(listOf(1L, 9L), followLineup(base, listOf(1, 2), listOf(1, 3, 9)))
+        // Joined and left again.
+        val joined = followLineup(base, listOf(1, 2, 3, 4), base)
+        assertEquals(base, followLineup(listOf(1, 2, 3, 4), base, joined))
+        // Nothing changed.
+        assertEquals(listOf(1L, 9L), followLineup(base, base, listOf(1, 9)))
     }
 
     @Test

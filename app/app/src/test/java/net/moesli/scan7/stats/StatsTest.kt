@@ -264,6 +264,41 @@ class StatsTest {
     }
 
     @Test
+    fun soloStory_reachedTheTarget() {
+        val g = game(ids = listOf(1)).rounds(mapOf(1L to 90), mapOf(1L to 60), mapOf(1L to 50))
+        assertTrue(g.isOver)
+        val end = gameStory(gameHighlights(g), name).last()
+        assertEquals("Ada reached 200 in 3 rounds.", end.line.en)
+        assertEquals(listOf(1L), end.players)
+        assertEquals("200 points", end.value?.en)
+    }
+
+    /** Ended early below the target: nothing was reached, so no crown and no confetti (nobody on the card). */
+    @Test
+    fun soloStory_endedEarly_saysSo() {
+        val g = game(ids = listOf(1)).rounds(mapOf(1L to 50), mapOf(1L to 40)).scorePoints(1, 0, 1).endGame(2)
+        assertTrue(g.isOver)
+        val end = gameStory(gameHighlights(g), name).last()
+        assertEquals(StoryArt.WINNER, end.art)
+        assertEquals("Ended after 3 rounds", end.line.en)
+        assertEquals("Beendet nach 3 Runden", end.line.de)
+        assertEquals("90 points", end.value?.en)
+        assertEquals(emptyList<Long>(), end.players)
+    }
+
+    @Test
+    fun flip7Card_namesOnlyThePlayersWithThatMany() {
+        val row = listOf(Card.N1, Card.N2, Card.N3, Card.N4, Card.N5, Card.N6, Card.N7).map(::ConfirmedCard)
+        fun card(g: GameState) = gameStory(gameHighlights(g), name).first { it.topic == StoryTopic.FLIP7 }
+        val both = game(ids = listOf(1, 2))
+            .scoreCards(1, row, ResultSource.MANUAL, now = 1).scoreCards(2, row, ResultSource.MANUAL, now = 1).closeAndStartNext(1)
+        assertEquals(listOf(1L, 2L), card(both).players)
+        val ahead = card(both.scoreCards(1, row, ResultSource.MANUAL, now = 2).scorePoints(2, 5, now = 2).closeAndStartNext(2))
+        assertEquals("2 Flip 7s", ahead.value?.en)
+        assertEquals(listOf(1L), ahead.players)
+    }
+
+    @Test
     fun nightStory_endsWithTheChampion() {
         val s = computeStats(listOf(finished(id = 1), finished(id = 2, start = 2 * hour)), StatsFilter(period = StatsPeriod.LAST_NIGHT))
         val cards = statsStory(s, name)

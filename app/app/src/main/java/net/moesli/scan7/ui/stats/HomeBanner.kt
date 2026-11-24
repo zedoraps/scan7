@@ -31,6 +31,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -307,7 +308,8 @@ fun HomeBanner(
 /** Runs [onStop] when the screen goes to the background. */
 @Composable
 private fun LifecycleStopEffect(onStop: () -> Unit) {
-    LifecycleStartEffect(Unit) { onStopOrDispose { onStop() } }
+    val stop by rememberUpdatedState(onStop)
+    LifecycleStartEffect(Unit) { onStopOrDispose { stop() } }
 }
 
 /** Lines of the longest of [texts] in [width], at least two: the height every fact gets. */

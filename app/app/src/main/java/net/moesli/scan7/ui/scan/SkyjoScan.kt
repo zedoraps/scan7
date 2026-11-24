@@ -107,6 +107,7 @@ internal fun SkyjoScanFlow(
     editCards: List<SkyjoCard>?,
     mode: ScanMode,
     roundNumber: Int?,
+    totalBefore: Int = player.total,
     initialCapture: ScanCapture?,
     onSave: (List<SkyjoCard>, ResultSource) -> Unit,
     onSaveTotal: (Int) -> Unit,
@@ -242,6 +243,7 @@ internal fun SkyjoScanFlow(
                 detected = detected,
                 excluded = excluded,
                 roundNumber = roundNumber,
+                totalBefore = totalBefore,
                 onToggleExclude = { i -> excluded = toggleExcluded(excluded, i) },
                 onRetake = {
                     excluded = emptySet()
@@ -281,6 +283,7 @@ private fun SkyjoReviewStep(
     detected: List<SkyjoDetected>,
     excluded: Set<Int>,
     roundNumber: Int?,
+    totalBefore: Int,
     onToggleExclude: (Int) -> Unit,
     onRetake: () -> Unit,
     onFix: () -> Unit,
@@ -301,7 +304,7 @@ private fun SkyjoReviewStep(
             if (detected.isEmpty()) {
                 EmptyPanel(player, capture.error, onRetake, onFix, hint = stringResource(R.string.skyjo_review_no_cards_hint))
             } else {
-                SkyjoStatus(player, cards.skyjoSum, roundNumber, overLimit, faceDown)
+                SkyjoStatus(player, cards.skyjoSum, roundNumber, totalBefore, overLimit, faceDown)
                 PanelContent {
                     SkyjoChips(chips, onToggleExclude)
                     Row(horizontalArrangement = Arrangement.spacedBy(Scan7Spacing.s), modifier = Modifier.fillMaxWidth()) {
@@ -323,7 +326,7 @@ private fun SkyjoReviewStep(
  * the round's points big in cyan; under it one status line (over the limit / face-down cards).
  */
 @Composable
-private fun SkyjoStatus(player: PlayerUi, points: Int, roundNumber: Int?, overLimit: Boolean, faceDown: Int) {
+private fun SkyjoStatus(player: PlayerUi, points: Int, roundNumber: Int?, totalBefore: Int, overLimit: Boolean, faceDown: Int) {
     val colors = Scan7Theme.colors
     Column(
         verticalArrangement = Arrangement.SpaceBetween,
@@ -340,7 +343,7 @@ private fun SkyjoStatus(player: PlayerUi, points: Int, roundNumber: Int?, overLi
             PlayerAvatar(player.avatar, ReviewAvatar)
             Column(verticalArrangement = Arrangement.spacedBy(2.dp), modifier = Modifier.weight(1f)) {
                 FitText(player.name, Scan7Type.button.copy(fontSize = 17.sp), color = colors.text, minSize = 12.dp)
-                val progress = "${formatPoints(player.total)} → ${formatPoints(player.total + points)}"
+                val progress = "${formatPoints(totalBefore)} → ${formatPoints(totalBefore + points)}"
                 Text(
                     text = roundNumber?.let { stringResource(R.string.review_round_progress, it, progress) } ?: progress,
                     color = colors.textMuted,

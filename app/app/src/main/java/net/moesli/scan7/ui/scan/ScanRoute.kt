@@ -8,11 +8,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -57,7 +59,7 @@ private const val BUST_OVERLAY_MS = 1_000L
  * @param round the round to score; `null` = the running round (editing a closed round recomputes
  *   totals and game over).
  * @param onSaved called after saving (also after the camera's Bust tap): back to the table.
- * @param onLeave cancel / ← back to the table.
+ * @param onLeave cancel / ← back to the table, also when the player is no longer in the game.
  * @param debugCapture DEBUG: start camera scans in Review on this capture (photo file hook).
  * @param bustToast shared bust undo toast: Back during the camera's bust overlay shows it on the
  *   round screen, and its Undo reopens the busted player.
@@ -97,16 +99,20 @@ fun ScanRoute(
         val kind = state?.kind
         if (scannable && debugCapture != null && kind != null) value = debugCapture(context, kind.detectorModel)
     }
+    // The host removed the player meanwhile: nothing to scan any more.
+    if (state != null && index < 0) LaunchedEffect(Unit) { onLeave() }
     if (snap == null || state == null || index < 0 || (camera && debugCapture != null && capture == null)) {
         Box(modifier.fillMaxSize().background(Scan7Theme.colors.ground))
         return
     }
     ResumeSavedSession(gameId)
-    // The round the screen opened in, kept: on a shared game the host may close it meanwhile, and
-    // the confirmed scan must then be refused for that round, not land in the next one.
-    val roundNumber = round ?: remember(gameId, playerId, start) { state.currentRound.number }
+    // The round the screen opened in, kept (also across a recreation, like the typed cards): on a
+    // shared game the host may close it meanwhile, and the confirmed scan must then be refused for
+    // that round, not land in the next one.
+    val roundNumber = round ?: rememberSaveable(gameId, playerId, start) { state.currentRound.number }
     val players = state.playerUis(snap.players, roundNumber, state.everyoneIds)
     val player = players[index]
+    val totalBefore = state.totalWithout(roundNumber, playerId)
     val save = { what: String, block: suspend GameRepository.() -> GameState ->
         if (!saving) {
             saving = true
@@ -135,6 +141,7 @@ fun ScanRoute(
                 editCards = editCards,
                 mode = if (start == ScanStart.NEXT) ScanMode.ScanNext else ScanMode.Normal,
                 roundNumber = roundNumber,
+                totalBefore = totalBefore,
                 initialCapture = capture,
                 onSave = { entered, source ->
                     save("saving the cards") { scoreCards(gameId, playerId, entered.toConfirmedCards(), source, roundNumber) }
@@ -181,6 +188,7 @@ fun ScanRoute(
             mode = if (start == ScanStart.NEXT) ScanMode.ScanNext else ScanMode.Normal,
             initialCards = if (start == ScanStart.EDIT) state.result(playerId, roundNumber).cards.flip7Cards() else null,
             roundNumber = roundNumber,
+            totalBefore = totalBefore,
             initialCapture = capture,
             deck = state.kind.deck ?: Deck.FLIP7,
             fresh = FreshEntry(if (camera) EntryWay.CAMERA else EntryWay.TYPED, camera || canScan),

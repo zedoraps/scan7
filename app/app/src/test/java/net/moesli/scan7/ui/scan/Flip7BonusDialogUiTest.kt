@@ -1,5 +1,8 @@
 package net.moesli.scan7.ui.scan
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -50,6 +53,22 @@ class Flip7BonusDialogUiTest {
         val picks = open()
         compose.onNode(hasContentDescription("+15 for Anna, 88 points")).assertIsSelected()
         compose.onNode(hasContentDescription("−15 for Ben, 172 points")).assertExists()
+        compose.onNodeWithText("Save").performClick()
+        assertEquals(listOf<String?>(null), picks)
+    }
+
+    /** The host removes the chosen player while the dialog is open: the choice is gone with them. */
+    @Test
+    fun theChosenPlayerLeaves_theBonusStaysMine() {
+        var others by mutableStateOf(listOf(cleo, ben))
+        val picks = mutableListOf<String?>()
+        compose.setContent {
+            Scan7Theme { Flip7BonusDialog(me, others, current = null, onPick = { picks += it }, onCancel = {}) }
+        }
+        compose.onNode(hasContentDescription("−15 for Ben", substring = true)).performClick()
+        others = listOf(cleo)
+        compose.waitForIdle()
+        compose.onNode(hasContentDescription("+15 for Anna", substring = true)).assertIsSelected()
         compose.onNodeWithText("Save").performClick()
         assertEquals(listOf<String?>(null), picks)
     }

@@ -28,6 +28,10 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import net.moesli.scan7.R
@@ -87,11 +91,14 @@ class HomeBannerUiTest {
         override val isWindowFocused: Boolean get() = focused
     }
 
+    /** Another lifecycle than the activity's (`null` = the activity's). */
+    private var owner: LifecycleOwner? = null
+
     private fun show(vararg facts: BannerFactUi) {
         current = facts.toList()
         compose.mainClock.autoAdvance = false
         compose.setContent {
-            CompositionLocalProvider(LocalWindowInfo provides window) {
+            CompositionLocalProvider(LocalWindowInfo provides window, LocalLifecycleOwner provides (owner ?: LocalLifecycleOwner.current)) {
             Scan7Theme {
                 Column(Modifier.width(360.dp)) {
                     if (shown) {
@@ -234,6 +241,33 @@ class HomeBannerUiTest {
         val action = actions().first { it.label == "Next fact" }
         compose.runOnIdle { action.action() }
         advance(200)
+    }
+
+    /** Back from another app starts with the first fact, also after the number of facts changed (a game was deleted). */
+    @Test
+    fun backFromAnotherApp_startsWithTheFirstFact_alsoWithOtherFacts() {
+        paused = true
+        val other = object : LifecycleOwner {
+            override val lifecycle = LifecycleRegistry.createUnsafe(this)
+        }
+        other.lifecycle.currentState = Lifecycle.State.RESUMED
+        owner = other
+        fun leaveAndReturn() {
+            compose.runOnIdle { other.lifecycle.currentState = Lifecycle.State.CREATED }
+            advance(200)
+            compose.runOnIdle { other.lifecycle.currentState = Lifecycle.State.RESUMED }
+            advance(200)
+        }
+        show(streak, rivals, last)
+        next()
+        leaveAndReturn()
+        assertEquals(streakText, spoken())
+        current = listOf(streak, rivals)
+        advance(200)
+        next()
+        assertTrue(spoken().contains("Neck and neck"))
+        leaveAndReturn()
+        assertEquals(streakText, spoken())
     }
 
     @Test

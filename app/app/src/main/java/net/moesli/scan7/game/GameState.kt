@@ -37,7 +37,8 @@ data class GameState(
     val abandoned: Boolean = false,
     /**
      * Ended early from the round menu ("End game", [endGame]): the game is over with the current
-     * leader(s) as winners although nobody reached [target]. Cleared by [reopenRound].
+     * leader(s) as winners although nobody reached [target]. Cleared by [reopenRound]. Also a
+     * finished game that an edit would have reopened while another game runs ([keptFinished]).
      */
     val endedEarly: Boolean = false,
     /** View chosen for this game; `null` = use the app preference / default. */
@@ -225,6 +226,15 @@ data class GameState(
         round.results.filter { (p, r) -> p != playerId && r.isDone }.map { it.value.points }
 
     fun total(playerId: Long): Int = totals.getValue(playerId)
+
+    /**
+     * [playerId]'s total without their own result of [round]: what a new result for it is added to
+     * (Rescan / Edit). Brutal mode's −15 from others stays in, like for a player who is still open.
+     */
+    fun totalWithout(round: Int, playerId: Long): Int {
+        val r = round(round)
+        return copy(rounds = rounds.replace(round, r.copy(results = r.results - playerId))).total(playerId)
+    }
 
     /** [playerId]'s adjustments, oldest first. */
     fun adjustmentsOf(playerId: Long): List<ScoreAdjustment> = adjustments.filter { it.playerId == playerId }
@@ -601,6 +611,20 @@ data class GameState(
     /** Ends the game from the menu without a winner. */
     fun abandon(now: Long): GameState = if (finishedAt != null) this else copy(abandoned = true, finishedAt = now)
 
+    /**
+     * This edit of [before] when another game is running: a finished game stays finished. One that the
+     * edit would reopen counts as [endedEarly] (its leaders win) with its old [finishedAt], and as a
+     * normal win again once an edit brings it over the line by itself. Reopening its last round does
+     * nothing. Only for edits: the repository decides when ([net.moesli.scan7.data.GameRepository.applyLocal]).
+     */
+    fun keptFinished(before: GameState): GameState {
+        if (before.finishedAt == null || before.abandoned) return this
+        if (!currentRound.isClosed) return before
+        if (finishedAt == null) return copy(endedEarly = true, finishedAt = before.finishedAt)
+        val won = endedEarly && copy(endedEarly = false).isOver && !before.copy(endedEarly = false).isOver
+        return if (won) copy(endedEarly = false) else this
+    }
+
     /** Keeps [finishedAt] in sync with [isOver] after a change. */
     private fun settled(now: Long): GameState = when {
         abandoned -> this
@@ -750,8 +774,8 @@ data class GameState(
         return copy(target = target).settled(now)
     }
 
-    /** Someone's total (incl. adjustments) is at or above [target]: with that target the game ends at the round close. */
-    fun reachesTarget(target: Int): Boolean = totals.values.any { it >= target }
+    /** A seated player's total (incl. adjustments) is at or above [target]: with that target the game ends at the round close. */
+    fun reachesTarget(target: Int): Boolean = seatedTotals.values.any { it >= target }
 
     companion object {
         /**

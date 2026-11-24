@@ -75,6 +75,8 @@ private sealed interface Step {
  * @param initialCards non-null opens the manual screen prefilled with these cards (Fix/Edit of an
  *   existing result; action cards / backs in it are shown as ignored). Cancel then calls [onCancel].
  * @param roundNumber shown in the review panel ("Round 4 · 96 → 198") when known.
+ * @param totalBefore the player's total without this round's result, the review's "before" (a
+ *   Rescan's stored result is already in [PlayerUi.total]).
  * @param onCancel the player was not scored (← on the camera, system back).
  * @param onBust non-null shows **Bust** next to the shutter: the caller marks the player busted
  *   (no cards, like the in-card Bust) and moves on. Not a scan result: no training outcome is saved.
@@ -102,6 +104,7 @@ internal fun ScanFlowContent(
     bustOverlay: String? = null,
     onUndoBustOverlay: () -> Unit = {},
     deck: Deck = Deck.FLIP7,
+    totalBefore: Int = player.total,
     fresh: FreshEntry = FreshEntry(EntryWay.CAMERA, canScan = true),
 ) {
     val context = LocalContext.current
@@ -236,6 +239,7 @@ internal fun ScanFlowContent(
                 player = player,
                 capture = s.capture,
                 roundNumber = roundNumber,
+                totalBefore = totalBefore,
                 onRetake = {
                     excluded = emptySet()
                     step = Step.Camera

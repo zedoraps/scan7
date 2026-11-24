@@ -179,7 +179,10 @@ fun StatsRoute(onBack: () -> Unit, onPlayer: (id: Long, filter: StatsFilter) -> 
                 runCatching { outlivingUi { repository.setStatsSince(null) } }.onFailure { return@launch }
                 // Not asked first, so it can be taken back: the date isn't lost.
                 val result = snackbar.showSnackbar(countedAll, undo, duration = SnackbarDuration.Long)
-                if (result == SnackbarResult.ActionPerformed) runCatching { outlivingUi { repository.setStatsSince(before) } }
+                if (result == SnackbarResult.ActionPerformed) {
+                    onFilter(StatsFilter()) // as in onReset
+                    runCatching { outlivingUi { repository.setStatsSince(before) } }
+                }
             }
         },
         snackbar = snackbar,

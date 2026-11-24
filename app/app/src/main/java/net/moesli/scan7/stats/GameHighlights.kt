@@ -3,6 +3,7 @@ package net.moesli.scan7.stats
 import net.moesli.scan7.game.GameKind
 import net.moesli.scan7.game.GameState
 import net.moesli.scan7.game.ResultStatus
+import net.moesli.scan7.game.hasSoloResult
 
 /** The highlights of one game (Game over, "Rewind this game"); every part is `null` / empty when there is nothing to tell. */
 data class GameHighlights(
@@ -15,6 +16,8 @@ data class GameHighlights(
     /** Everyone who played. */
     val players: Int,
     val solo: Boolean,
+    /** A solo game that reached its target (not ended early, [hasSoloResult]). */
+    val soloReached: Boolean,
     val winners: List<Long>,
     val winnerTotal: Int?,
     val bestRound: RoundRecord?,
@@ -68,6 +71,7 @@ fun gameHighlights(game: GameState, past: List<GameState> = emptyList()): GameHi
         rounds = game.closedRounds.size,
         players = order.size,
         solo = !game.isVersus,
+        soloReached = game.hasSoloResult,
         winners = winners,
         winnerTotal = winners.firstOrNull()?.let { game.total(it) },
         bestRound = game.bestRound(),

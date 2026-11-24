@@ -260,11 +260,12 @@ class GameRepository(
     }
 
     /**
-     * The seated players (seating order, without the ones who left mid-game) of the most recently
-     * finished or abandoned game: New game preselects them. Empty without such a game.
+     * The seated players (seating order, without the ones who left mid-game) of this phone's most
+     * recently finished or abandoned game with two or more of them (solo games and joined copies are
+     * no lineup): New game preselects them. Empty without such a game.
      */
     suspend fun lastLineup(): List<Long> {
-        val gameId = gameDao.lastFinishedId() ?: return emptyList()
+        val gameId = gameDao.lastLineupId() ?: return emptyList()
         return gameDao.seats(gameId).map { it.playerId }
     }
 
@@ -465,13 +466,17 @@ class GameRepository(
     /**
      * Applies the action in one transaction and returns the stored state (new adjustments with the
      * ids the database gave them). [now] is the action's time (the host passes the event's).
-     * Joined games (guest copies) are read-only here.
+     * Joined games (guest copies) are read-only here. A finished game stays finished while another
+     * own game is running ([GameState.keptFinished]).
      */
     suspend fun applyLocal(gameId: Long, build: (GameState) -> GameAction, now: Long = clock()): GameState = db.withTransaction {
         val details = checkNotNull(gameDao.load(gameId)) { "No game $gameId" }
         check(details.game.joinedFrom == null) { "Joined game $gameId is read-only" }
         val old = details.toState()
-        val new = build(old).apply(old, now, seq = 0)
+        val edited = build(old).apply(old, now, seq = 0)
+        // A finished game doesn't become a second unfinished one (the next New game would abandon it).
+        // Not while it is shared: its guests apply the same action themselves.
+        val new = if (!routers.containsKey(gameId) && gameDao.unfinishedIds().any { it != gameId }) edited.keptFinished(old) else edited
         persist(details, old, new)
         val stored = if (new.adjustments.any { it.id == 0L }) checkNotNull(gameDao.load(gameId)).toState() else new
         stored.filtered()

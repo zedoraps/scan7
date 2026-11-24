@@ -145,6 +145,7 @@ internal fun ScanReviewStep(
     player: PlayerUi,
     capture: ScanCapture,
     roundNumber: Int?,
+    totalBefore: Int,
     onRetake: () -> Unit,
     onFix: () -> Unit,
     onEnterManually: () -> Unit,
@@ -171,7 +172,7 @@ internal fun ScanReviewStep(
         panel = {
             when (variant) {
                 ReviewVariant.Scored, ReviewVariant.Bust ->
-                    ResultPanel(player, included, chips, roundNumber, bust, overLimit, onRetake, onFix, confirm, onToggleExclude)
+                    ResultPanel(player, included, chips, roundNumber, totalBefore, bust, overLimit, onRetake, onFix, confirm, onToggleExclude)
                 ReviewVariant.Empty -> EmptyPanel(player, capture.error, onRetake, onEnterManually)
             }
         },
@@ -314,6 +315,7 @@ private fun ResultPanel(
     cards: List<Card>,
     chips: List<ReviewChip>,
     roundNumber: Int?,
+    totalBefore: Int,
     bust: Boolean,
     overLimit: Boolean,
     onRetake: () -> Unit,
@@ -322,7 +324,7 @@ private fun ResultPanel(
     onToggleExclude: (Int) -> Unit,
 ) {
     val colors = Scan7Theme.colors
-    StatusSlot(player, cards, roundNumber, bust, overLimit)
+    StatusSlot(player, cards, roundNumber, totalBefore, bust, overLimit)
     PanelContent {
         PointsLine(cards, bust)
         ReviewChips(chips, onToggleExclude)
@@ -355,7 +357,7 @@ private val PointsLineHeight = 44.dp
  * warning or "Second Chance used · 7 counted once" (else stays empty).
  */
 @Composable
-private fun StatusSlot(player: PlayerUi, cards: List<Card>, roundNumber: Int?, bust: Boolean, overLimit: Boolean) {
+private fun StatusSlot(player: PlayerUi, cards: List<Card>, roundNumber: Int?, totalBefore: Int, bust: Boolean, overLimit: Boolean) {
     val colors = Scan7Theme.colors
     val score = scoreRow(cards, LocalRowRules.current) // incl. action cards: a Second Chance cancels a duplicate
     val ink = if (bust) colors.onBust else colors.text
@@ -391,7 +393,7 @@ private fun StatusSlot(player: PlayerUi, cards: List<Card>, roundNumber: Int?, b
                 val badgeInColumn = LocalDensity.current.fontScale > BADGE_IN_ROW_MAX_FONT_SCALE
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp), modifier = Modifier.weight(1f)) {
                     FitText(player.name, Scan7Type.button.copy(fontSize = 17.sp), color = ink, minSize = 12.dp)
-                    val progress = "${formatPoints(player.total)} → ${formatPoints(player.total + score.total)}"
+                    val progress = "${formatPoints(totalBefore)} → ${formatPoints(totalBefore + score.total)}"
                     Text(
                         text = roundNumber?.let { stringResource(R.string.review_round_progress, it, progress) } ?: progress,
                         color = colors.textMuted,

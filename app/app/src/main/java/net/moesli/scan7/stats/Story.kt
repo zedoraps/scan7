@@ -99,7 +99,8 @@ fun gameStory(h: GameHighlights, name: (Long) -> String): List<StoryCard> {
                 R.string.game_flip7,
                 uiText(pick(seed, 3, R.string.story_flip7_1, R.string.story_flip7_2), name(f.playerId)),
                 uiPlural(R.plurals.story_flip7_count, f.count),
-                h.flip7s.map { it.playerId },
+                // Only who has that many (others have fewer).
+                h.flip7s.filter { it.count == f.count }.map { it.playerId },
             )
         },
         raceCard(h, name),
@@ -181,7 +182,10 @@ private fun raceCard(h: GameHighlights, name: (Long) -> String): StoryCard? {
 }
 
 private fun winnerCard(h: GameHighlights, seed: Long, name: (Long) -> String): StoryCard {
+    // Ended early, a solo game reached nothing: nobody on the card, so no crown and no confetti.
+    val soloEnded = h.solo && !h.soloReached && h.winners.isNotEmpty()
     val line = when {
+        soloEnded -> uiPlural(R.plurals.gameover_solo_ended, h.rounds)
         h.solo && h.winners.isNotEmpty() -> {
             val p = h.winners.first()
             UiText.Plural(R.plurals.story_solo_done, h.rounds, listOf(name(p), h.race.target, h.rounds))
@@ -196,7 +200,7 @@ private fun winnerCard(h: GameHighlights, seed: Long, name: (Long) -> String): S
         kicker = uiText(if (h.solo) R.string.gameover_solo else R.string.story_kicker_winner),
         line = line,
         value = h.winnerTotal?.let { pointsPlural(R.plurals.points, it) },
-        players = h.winners,
+        players = if (soloEnded) emptyList() else h.winners,
         race = h.race,
     )
 }

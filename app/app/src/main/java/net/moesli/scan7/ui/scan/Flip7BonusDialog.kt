@@ -89,7 +89,9 @@ private fun Flip7BonusContent(
     requestFocus: Boolean = false,
 ) {
     val colors = Scan7Theme.colors
-    var selected by rememberSaveable { mutableStateOf(current) }
+    var picked by rememberSaveable { mutableStateOf(current) }
+    // The host may remove the picked player meanwhile.
+    val selected = picked?.takeIf { id -> others.any { it.id == id } }
     // The likely target first: the leader.
     val sorted = remember(others) { others.sortedByDescending { it.total } }
     val focus = remember { FocusRequester() }
@@ -110,9 +112,9 @@ private fun Flip7BonusContent(
             .heightIn(max = 400.dp)
             .verticalScroll(rememberScrollState()),
     ) {
-        ChoiceRow(player, stringResource(R.string.flip7_choice_me, player.name), selected = selected == null) { selected = null }
+        ChoiceRow(player, stringResource(R.string.flip7_choice_me, player.name), selected = selected == null) { picked = null }
         sorted.forEach { p ->
-            ChoiceRow(p, stringResource(R.string.flip7_choice_other, p.name), selected = selected == p.id) { selected = p.id }
+            ChoiceRow(p, stringResource(R.string.flip7_choice_other, p.name), selected = selected == p.id) { picked = p.id }
         }
     }
     Row(horizontalArrangement = Arrangement.spacedBy(Scan7Spacing.s), modifier = Modifier.fillMaxWidth()) {
