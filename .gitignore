@@ -24,6 +24,8 @@ app/.idea/
 
 # Photo data: too large for git and partly private; the local index ml/data/manifest.csv stays out too
 ml/data/manifest.csv
+ml/data/known_twins.json
+ml/data/left_out.csv
 ml/data/**/*.jpg
 ml/data/**/*.jpeg
 ml/data/**/*.png

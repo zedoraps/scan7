@@ -1,0 +1,10 @@
+# Train/test split of the real photos (scripts/splits.py). Limits from the twin search of 2026-11-23
+# (out/eval/ft_v9/leak_*.json): every confirmed same-row pair was at most 80 s apart.
+# Tune them up, never down: a group that is too big only makes the split coarser, one that is too small leaks.
+test_percent: 20              # share of NEW game nights that go to test
+timezone: Europe/Zurich       # phone photos (PXL_*) carry UTC, app scans local time
+night_starts_at: 6            # local hour: 00:30 belongs to the evening before
+twin_seconds: 300             # a train and a test image this close in time with ...
+twin_jaccard: 0.5             # ... this much of the cards in common (multiset Jaccard), or ...
+twin_min_shared: 2            # ... at least this many cards in common that are ...
+twin_share: 0.75              # ... this share of the smaller row, count as possible twins

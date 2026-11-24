@@ -58,7 +58,7 @@ The folders are listed below. File names matter in `cards_flat/`.
 | 1 | Card cutouts | `uv run python scripts/make_cutouts.py` | done |
 | 2 | Synthetic data | `cd ml && uv run python scripts/gen_synth.py --count 5000` (preview: `scripts/preview_synth.py`) | done |
 | 3 | Real photo labeling | `ml/labeling/start.sh`, see [ml/labeling/README.md](../../ml/labeling/README.md) | done |
-| 4 | Training & evaluation | `uv run python scripts/train.py …` (see AGENTS.md) | done (shipped: ft_v5 @ 800 px) |
+| 4 | Training & evaluation | `uv run python scripts/train.py …` (see AGENTS.md; run `scripts/check_splits.py` first: train/test split by whole game night, [ml/labeling/README.md](../../ml/labeling/README.md)) | done (shipped: ft_v5 @ 800 px) |
 | 5 | Export to LiteRT | `cd ml && uv run scripts/export.py <checkpoint>` (own env, not `uv run python`; installs into app assets, model not in git) | done (app ships fp32; int8 kept for CPU-only devices) |
 | 6 | Android app | `cd app && ./gradlew installDebug` | debug screens + live detector on GPU; game flow pending (APP_FLOW.md) |
 | 7 | Scoring logic | `cd app && ./gradlew testDebugUnitTest` | done |

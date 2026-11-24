@@ -67,7 +67,8 @@ uv run python scripts/preview_synth.py --split val --grids 2 --full 5   # -> out
 uv run python scripts/train.py --data out/synth/dataset.yaml --name synth_v1   # YOLO26n on MPS
 uv run python scripts/train.py --data out/mix/dataset.yaml --model runs/synth_v1/weights/best.pt --name ft_v1
 uv run python scripts/predict.py runs/synth_v1/weights/best.pt data/real_photos/train --out out/pred/v1/train
-uv run python scripts/import_app_scans.py           # pull app training scans from the phone -> real_photos (80/20), LS sync; train: auto-accept if the detections match the cards the user confirmed, else pre-label + hint; test: hint only
+uv run python scripts/import_app_scans.py           # pull app training scans from the phone -> real_photos (split by whole game night, scripts/splits.py), LS sync; train: auto-accept if the detections match the cards the user confirmed, else pre-label + hint; test: hint only
+uv run python scripts/check_splits.py               # no table in both train and test (exit 1 if so): after every import, before building a mix or evaluating; --write-clean DIR = clean test lists; new images: scripts/splits.py plan
 uv run python -m unittest discover -s tests         # Python unit tests (ml/tests)
 uv run scripts/export.py runs/synth_v1/weights/best.pt  # own PEP 723 env: NOT `uv run python`; installs into app assets
 ```

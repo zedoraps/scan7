@@ -51,6 +51,28 @@ LS_GAME=skyjo uv run --project ml python ml/labeling/setup_projects.py
 LS_GAME=skyjo uv run --project ml python ml/labeling/export_yolo.py   # -> ml/out/real_skyjo
 ```
 
+## Train or test? (`scripts/splits.py`, limits in `config/splits.yaml`)
+
+Photos of one table must never be in both splits. The same rule holds for Flip 7, With a Vengeance and Skyjo, for app
+scans and phone photos: **a whole game night** (same game, same local date, the night ends at 06:00) goes to one split.
+
+- A night that already has images follows them; existing images never move. A new night is drawn from its date
+  (about 20 % test), so the import order doesn't matter. Nights are few, so the share can be far from 20 %.
+- A night that is already in both splits (old imports): new images go to train unless they could be a twin of a test
+  image, then they stay out of both. The same for images without a usable time. They are listed in `data/left_out.csv`.
+- `import_app_scans.py` does this for Flip 7 and prints the plan for the other games. For photos and the datasets built
+  by hand: `uv run python scripts/splits.py plan --game vengeance <photos>` (read-only).
+
+```bash
+cd ml && uv run python scripts/check_splits.py                  # exit 1 on a new possible twin or a file in both splits
+uv run python scripts/check_splits.py --write-clean out/eval/clean   # clean test lists: <game>_clean_test.txt
+```
+
+Run the check after every import, before building a mix and before an evaluation. Pairs that were looked at are in
+`data/known_twins.json` (local; `twin: true` = same layout, `false` = different). Test images with a known twin stay
+where they are but are not on the clean lists, which are the reference for comparing models. The check can't see undated
+images, rows without labels, or a neighbour's row that is cut off and not labelled.
+
 ## 3. Label
 
 Open a project, click *Label All Tasks*. Select a class (click, or hotkey), then drag a box.

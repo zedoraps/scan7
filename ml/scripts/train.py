@@ -27,6 +27,16 @@ def main():
     ap.add_argument("--batch", type=int, default=32)
     ap.add_argument("--workers", type=int, default=8)
     ap.add_argument("--patience", type=int, default=15)
+    ap.add_argument("--seed", type=int, default=0)
+    # Optional overrides. Not given: Ultralytics' defaults as before (optimizer=auto picks AdamW and its own lr,
+    # close_mosaic=10, so a run of <= 10 epochs never uses mosaic).
+    ap.add_argument("--optimizer", help="e.g. AdamW (then --lr0 counts; with auto it is ignored)")
+    ap.add_argument("--lr0", type=float)
+    ap.add_argument("--lrf", type=float)
+    ap.add_argument("--close-mosaic", type=int, help="turn mosaic off for the last N epochs (0 = never)")
+    ap.add_argument("--hsv-h", type=float, default=0.01, help="hue jitter (fraction of the circle; 0.01 was used up to ft_v9)")
+    ap.add_argument("--hsv-s", type=float)
+    ap.add_argument("--save-period", type=int, help="also keep a checkpoint every N epochs (weight averaging)")
     ap.add_argument("--device", default="mps", help="mps (Mac), cpu, xpu, 0 (CUDA) ...")
     ap.add_argument("--resume", metavar="LAST_PT", help="resume this checkpoint; keeps its stored hyperparameters and "
                     "only takes --data, --device, --workers and --name (output dir) from the command line")
@@ -43,6 +53,8 @@ def main():
         )
         return
 
+    extra = {k: v for k, v in dict(optimizer=args.optimizer, lr0=args.lr0, lrf=args.lrf,
+                                   close_mosaic=args.close_mosaic, hsv_s=args.hsv_s, save_period=args.save_period).items() if v is not None}
     model = YOLO(args.model)
     model.train(
         data=args.data,
@@ -60,8 +72,10 @@ def main():
         fliplr=0.0,
         flipud=0.0,
         degrees=0.0,
-        hsv_h=0.01,
+        hsv_h=args.hsv_h,
         plots=True,
+        seed=args.seed,
+        **extra,
     )
 
 

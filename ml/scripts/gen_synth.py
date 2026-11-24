@@ -46,6 +46,7 @@ CARDS_CONFIG = ML / "config" / "cards.yaml"
 SYNTH_CONFIG = ML / "config" / "synth.yaml"
 CUTOUTS = ML / "out" / "cutouts"
 BACKGROUNDS = ML / "data" / "backgrounds"
+OBJECTS = ML / "data" / "objects"  # RGBA cut-outs of table clutter (train photos only)
 CACHE = ML / "out" / "cache"
 DEFAULT_OUT = ML / "out" / "synth"
 MARKER = ".gen_synth"  # marks an output dir as ours (safe to wipe)
@@ -766,6 +767,23 @@ def draw_distractor(rng, dc, img, targets, ref_w):
         refl = capsule_mask((h, w), box[0], box[2], W * 0.25).astype(np.float32) / 255  # glass reflection
         tex = tex + (255 - tex) * (soft_blur(refl, W * 0.1) * rng.uniform(0.05, 0.2))[..., None]
         blend(m, tex)
+        return m >= 0.5
+    if kind == "object":
+        # a real object cut from our own train photos (data/objects/*.png, RGBA): coaster, lighter, cigarette pack
+        files = sorted(OBJECTS.glob("*.png"))
+        tex4 = cv2.imread(str(files[int(rng.integers(len(files)))]), cv2.IMREAD_UNCHANGED).astype(np.float32)
+        th, tw = tex4.shape[:2]
+        k = U(rng, dc["object_size"]) * s / max(th, tw)
+        M = cv2.getRotationMatrix2D((tw / 2, th / 2), ang * 2, k)
+        M[1] *= max(squash, 0.6)
+        M[:, 2] += c - M @ np.array([tw / 2, th / 2, 1.0])
+        wr = cv2.warpAffine(tex4, M, (w, h), flags=cv2.INTER_AREA if k < 1 else cv2.INTER_LINEAR)
+        m = soft_blur(wr[..., 3] / 255, 0.8)
+        sh = np.roll(soft_blur(m, max(1.0, 0.01 * s)), (int(0.006 * s), int(0.006 * s)), axis=(0, 1))
+        img *= (1 - 0.35 * sh)[..., None]
+        # match the scene's brightness, so the object looks lit by the same light
+        lum = float(img.mean()) / 120.0
+        blend(m, wr[..., :3] * np.clip(lum, 0.5, 1.25) * rng.uniform(0.9, 1.1))
         return m >= 0.5
     # tea light in a ribbed glass: glass ring, metal cup, wax, a flame and its warm glow
     r = U(rng, dc["candle_r"]) * s

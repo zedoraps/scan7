@@ -1,0 +1,19 @@
+# synth_vengeance_6: synth_vengeance_5.yaml plus real table clutter (data/objects: coaster, lighter, cigarette pack cut from our own
+# train-split photos) as distractors, so that such objects are seen without a card label.
+#   uv run python scripts/gen_synth.py --config config/synth_vengeance_6.yaml --workers 3
+base: synth_vengeance_5.yaml
+out: out/synth_vengeance_6
+seed: 16
+count: 1200
+
+distractors:
+  p_image: 0.6
+  n: [1, 4]
+  weights: {glass: 0.35, phone: 0.15, candle: 0.1, object: 0.4}
+  p_near_card: 0.3
+  glass_r: [0.06, 0.16]
+  p_beer: 0.4
+  phone_len: [0.3, 0.55]
+  p_screen: 0.4
+  candle_r: [0.05, 0.1]
+  object_size: [0.1, 0.35]    # longest side, fraction of min(W, H)

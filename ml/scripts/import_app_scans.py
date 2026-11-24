@@ -8,31 +8,37 @@ Steps:
 1. Copy new scan7_*.jpg (+ .json sidecars) into data/app_scans/ (raw archive, never edited). Scans of
    the other games (sidecar model_version: veng… / skyjo…) go to data/app_scans_vengeance/<day>/ or
    data/app_scans_skyjo/<day>/ instead and never into the Flip 7 set.
-2. Split new scans deterministically (hash of the file name) ~80/20 into data/real_photos/train and
-   data/real_photos/test as app_<name>.jpg, and append them to data/manifest.csv.
+2. Split new scans by game night (scripts/splits.py: the whole night goes to train or test and follows
+   images that are already there) into data/real_photos/train and data/real_photos/test as app_<name>.jpg,
+   and append them to data/manifest.csv. A scan that can't be placed safely (no usable time, or a possible
+   twin in the other split) stays only in the raw archive and is listed in data/left_out.csv. For the other
+   games the planned split is printed; their datasets are built by hand with the same rule (splits.py plan).
 3. Sync the Label Studio projects (Label Studio must be running: ml/labeling/start.sh).
 4. Compare the app's detections with the cards the user confirmed (ml/labeling/app_scans.py):
    train: exact match -> accepted as the annotation automatically; otherwise a pre-label with
    relabelled boxes and a hint ("Missing: 07 - draw the box(es)", "Remove: 12 ...").
    test: never the model's boxes - only a hint listing the confirmed cards.
+5. Check that no table is in both splits (scripts/check_splits.py); the import exits non-zero if one is.
 """
 import argparse
 import csv
 import json
 from collections import Counter
-import hashlib
 import shutil
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import splits  # noqa: E402
+
 ML = Path(__file__).resolve().parent.parent
 DATA = ML / "data"
 RAW = DATA / "app_scans"
 ADB = Path.home() / "Library/Android/sdk/platform-tools/adb"
 PHONE_DIRS = ["/sdcard/Pictures/Scan7 Training", "/sdcard/Documents/Scan7 Training"]
-TEST_PERCENT = 20
+LEFT_OUT = DATA / "left_out.csv"  # local, like manifest.csv
 
 
 def phone_serial() -> str:
@@ -116,9 +122,41 @@ def game_of(sidecar: Path) -> str:
     return "flip7"
 
 
-def split_for(name: str) -> str:
-    h = int(hashlib.sha1(name.encode()).hexdigest(), 16) % 100
-    return "test" if h < TEST_PERCENT else "train"
+def read_sidecars(images: list[Path]) -> dict[str, dict]:
+    out = {}
+    for im in images:
+        try:
+            out[im.stem] = json.loads(im.with_suffix(".json").read_text())
+        except (OSError, ValueError):
+            pass
+    return out
+
+
+def plan_splits(game: str, images: list[Path]) -> dict[str, splits.Decision]:
+    d = splits.plan(game, images, read_sidecars(images))
+    print(f"  {game} split: " + (", ".join(f"{k} {v}" for k, v in sorted(Counter(x.split for x in d.values()).items())) or "nothing new"))
+    return d
+
+
+def record_left_out(game: str, decisions: dict[str, splits.Decision]) -> None:
+    rows = [(game, s, d.reason) for s, d in sorted(decisions.items()) if d.split == splits.LEFT_OUT]
+    if not rows:
+        return
+    new = not LEFT_OUT.exists()
+    with open(LEFT_OUT, "a", newline="") as f:
+        w = csv.writer(f)
+        if new:
+            w.writerow(["game", "stem", "reason"])
+        w.writerows(rows)
+    for _, s, r in rows:
+        print(f"  left out of both splits: {s} ({r})")
+
+
+def run_check(games: list[str]) -> int:
+    cmd = [sys.executable, str(ML / "scripts" / "check_splits.py")]
+    for g in games:
+        cmd += ["--game", g]
+    return subprocess.run(cmd, cwd=ML).returncode
 
 
 def main():
@@ -137,7 +175,7 @@ def main():
         else:
             pull_from_phone(src)
         found = sorted(p for p in src.rglob("scan7_*") if p.suffix.lower() in {".jpg", ".json"})
-        new_images, other = [], Counter()
+        new_images, other = [], {}
         for p in found:
             game = game_of(p.with_suffix(".json"))
             if game != "flip7":
@@ -147,7 +185,7 @@ def main():
                     archive.mkdir(parents=True, exist_ok=True)
                     shutil.copy2(p, archive / p.name)
                     if p.suffix.lower() == ".jpg":
-                        other[game] += 1
+                        other.setdefault(game, []).append(archive / p.name)
                 continue
             target = RAW / p.name
             if target.exists():
@@ -155,16 +193,21 @@ def main():
             shutil.copy2(p, target)
             if p.suffix.lower() == ".jpg":
                 new_images.append(target)
-    for game, n in sorted(other.items()):
-        print(f"{n} new {game} scans -> data/{OTHER_ARCHIVES[game]}/ (not in the Flip 7 set)")
+    for game, ims in sorted(other.items()):
+        print(f"{len(ims)} new {game} scans -> data/{OTHER_ARCHIVES[game]}/ (not in the Flip 7 set)")
+        record_left_out(game, plan_splits(game, ims))
     print(f"{len(new_images)} new scans ({len(found)} files found)")
     if not new_images:
-        return
+        return run_check(sorted(other)) if other else 0
 
     manifest = DATA / "manifest.csv"
+    decisions = plan_splits("flip7", new_images)
+    record_left_out("flip7", decisions)
     rows, new_train = [], []
     for img in new_images:
-        split = split_for(img.name)
+        split = decisions[img.stem].split if img.stem in decisions else splits.LEFT_OUT  # already in the dataset: never moved
+        if split == splits.LEFT_OUT:
+            continue
         rel = f"real_photos/{split}/app_{img.name}"
         dst = DATA / rel
         if dst.exists():
@@ -185,6 +228,8 @@ def main():
     run("uv", "run", "--project", "ml", "python", "ml/labeling/setup_projects.py")
     if not args.no_prelabel:
         upload_reviews([(DATA / r["path"]) for r in rows], review_all=args.review_all)
+    return run_check(["flip7", *sorted(other)])
+
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
