@@ -260,12 +260,12 @@ snapshot = {game: GameDto, players: [PlayerDto], authors: [{round, playerId, dev
 The domain classes (`GameState`, `PlayerResult`, …) are **not** annotated. The protocol has its own DTOs (`GameDto`, `RoundDto`, `ResultDto`, `WireCard{label, ignored}`). Card labels are the stable detector labels (`ml/config/cards.yaml`), so refactoring the domain can't silently change the wire format.
 
 ### 5.4 Versioning
-- `PROTOCOL_VERSION = 1`. Peers need the **same major version**. Adding an optional field with a default needs no bump, because old peers ignore unknown keys. Anything else bumps the version. A missing field must mean what the older version played: no `onTie` (v0.2.0 hosts) = `SHARED_WIN`.
+- `PROTOCOL_VERSION = 2` (decided 2026-11-24). Peers need the **same version**; otherwise the join is refused and the phone says who must update. 1 = v0.1.0 to v0.2.0 (the closed test), 2 = everything after them: v0.2.0 phones would play Brutal mode and one more round on a tie differently. Adding an optional field with a default needs no bump, because old peers ignore unknown keys, **unless they would play or show the game differently**. Anything else bumps the version. A missing field must mean what the older version played: no `onTie` = `SHARED_WIN`.
 - The codec reads `v` **before** decoding the message and refuses non-frozen messages of another version (`UnsupportedVersion`).
-- **Frozen forever:** the frame layout, `hello`, `hello_rejected`, and the `JoinRejection` values. An outdated phone can therefore always be told "Update Scan7 on this phone (host uses protocol 2)".
+- **Frozen forever:** the frame layout, `hello`, `hello_rejected`, and the `JoinRejection` values. An outdated phone can therefore always be told "Update Scan7 on this phone", and `hello_rejected.hostProtocol` lower than its own tells an updated phone "Update Scan7 on the host's phone" (`ShareText.joinRejection`).
 - The QR carries `v` and the app id `a` as well, so the joiner says at once that it can't join (`JoinCompat`, rule 29).
 
-**Design note: compatibility across app versions once multiplayer ships** (not built yet; until then the protocol changes freely). `hello` and `welcome` carry `protocol` (the newest version the phone speaks) and `minProtocol` (the oldest it still speaks); both phones use the highest version in both ranges, and the session encodes every frame with it. New wire fields are additive with defaults (old peers ignore them, `ignoreUnknownKeys`), so most changes need no bump; a bump comes only with a change an older peer can't read, and the newer side keeps the older encoder until `minProtocol` moves past it. With no common version, `hello_rejected{VERSION_MISMATCH, hostProtocol, hostMinProtocol}` (frozen) tells the guest which phone is too old ("Update Scan7 on this phone" / "on the host's phone"); the QR's `v` does the same before connecting. Build ids (`a`) stay a hard check: different app ids never find each other over Nearby.
+**Design note: playing together across app versions** (not built; different versions are refused, see above). `hello` and `welcome` carry `protocol` (the newest version the phone speaks) and `minProtocol` (the oldest it still speaks); both phones use the highest version in both ranges, and the session encodes every frame with it. New wire fields are additive with defaults (old peers ignore them, `ignoreUnknownKeys`), so most changes need no bump; a bump comes only with a change an older peer can't read, and the newer side keeps the older encoder until `minProtocol` moves past it. With no common version, `hello_rejected{VERSION_MISMATCH, hostProtocol, hostMinProtocol}` (frozen) tells the guest which phone is too old ("Update Scan7 on this phone" / "on the host's phone"); the QR's `v` does the same before connecting. Build ids (`a`) stay a hard check: different app ids never find each other over Nearby.
 
 ---
 
@@ -287,7 +287,7 @@ The domain classes (`GameState`, `PlayerResult`, …) are **not** annotated. The
 - Disconnects: Nearby's `onDisconnected` becomes the transport's `onPeerDisconnected`. The guest reconnects with exponential backoff (1, 2, 4 … 30 s). The host sends `hello_rejected` and waits about 300 ms before `disconnectFromEndpoint`, so the frame is not lost.
 
 ### 6.2 QR content
-`scan7://join?v=1&a=<applicationId>&s=<sessionId>&t=<token, 128-bit base64url>` (`JoinLink`; `v` and `a` may be missing in older codes: unknown, still tried; a session is `s` + `t`, `JoinLink.sameSession`), shown with ZXing core. The short code on the share sheet is the first 6 characters of the session id. It is a fallback for a broken camera and goes with a "Nearby games" list. Joining by short code asks the host "Let Anna's phone join?" because the token is missing.
+`scan7://join?v=2&a=<applicationId>&s=<sessionId>&t=<token, 128-bit base64url>` (`JoinLink`; `v` and `a` may be missing in older codes: unknown, still tried; a session is `s` + `t`, `JoinLink.sameSession`), shown with ZXing core. The short code on the share sheet is the first 6 characters of the session id. It is a fallback for a broken camera and goes with a "Nearby games" list. Joining by short code asks the host "Let Anna's phone join?" because the token is missing.
 
 ### 6.3 Permissions (requested only on Share or Join, with a one-line rationale)
 | API level | Runtime permissions Nearby needs | Manifest |
@@ -482,7 +482,7 @@ SPT is `share/SharePolicyTest`, SNT `share/ShareNotificationTest` (src/mptestTes
 | Helper ("just helping") | Needs a name; counts as a phone | MST `phonesAreNamedAfterPeople_…` | ✅ |
 | Session full (11th phone) | SESSION_FULL; a known phone still gets back in | MST `elevenPhones_…` | ✅ |
 | Wrong token / other session nearby | Refused before any game data; other Scan7 games ignored | MST `wrongToken_…`, NTT `wrongToken_…`, `otherSessionsOnTheSameService_…` | ✅ |
-| Version mismatch | `hello_rejected` (frozen) arrives before the disconnect, and the phone shows "Update Scan7" | MST `protocolVersionMismatch_…`, NTT `versionMismatch_…`, WCT | ✅ |
+| Version mismatch | `hello_rejected` (frozen) arrives before the disconnect, the phone says who must update, no search and no notification stay, the saved session and its outbox stay | MST `protocolVersionMismatch_…`, NTT `versionMismatch_…`, WCT, `ProtocolMismatchTest`, `JoinCompatTest` | ✅ |
 
 ### Game lifecycle
 | Case | Expected | Covered by | Status |

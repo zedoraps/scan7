@@ -61,7 +61,16 @@ class JoinCompatTest {
         assertNull(old.version)
         assertNull(old.appId)
         assertNull(JoinCompat.check(old, dev))
-        assertNull(JoinCompat.check(JoinLink.parse("scan7://join?v=1&s=abc234defg&t=tok")!!, play))
+        assertNull(JoinCompat.check(JoinLink.parse("scan7://join?v=$PROTOCOL_VERSION&s=abc234defg&t=tok")!!, play))
+    }
+
+    /** A v0.1.x / v0.2.0 host's code (protocol 1, no app id), as printed on its screen: the host must update. */
+    @Test
+    fun codeOfAV020Host_isRefusedBeforeAnyRadio_theHostMustUpdate() {
+        val link = JoinLink.parse("scan7://join?v=1&s=abc234defg&t=dG9r")!!
+        val mismatch = JoinCompat.check(link, play) as Mismatch.OtherProtocol
+        assertEquals(Mismatch.OtherProtocol(hostVersion = 1, ownVersion = PROTOCOL_VERSION, app = AppFamily.SCAN7), mismatch)
+        assertFalse(mismatch.hostNewer)
     }
 
     @Test

@@ -35,17 +35,17 @@ A running game goes on under the rules it was started with (a tie at its target 
   `permissions` are unchanged.
 - **Saved multiplayer sessions** (`share_sessions.stateJson`) of v0.1.x / v0.2.0 still read: new fields
   have defaults. One that can't be read starts a fresh session; the game isn't touched.
-- **Multiplayer with a phone that isn't updated yet:** v0.1.x / v0.2.0 also speak protocol 1, so the
-  phones do connect, but the games differ (read from the v0.2.0 code; only the `onTie` part is tested):
-  - *Old guest of a new host:* a tie under one more round shows as a shared game over until the next event
-    makes it ask for a snapshot. Brutal mode: it scores rows itself with the floor at 0 and a bust at 0,
-    and doesn't know the moved Flip 7 bonus (snapshots bring the entered points, the bonus stays wrong in
-    its copy). `set_bust_minus` and `ended` are unreadable to it: the first is dropped and made up for by
-    the next snapshot, after the second it keeps trying to reconnect.
-  - *New guest of an old host:* "Add me to the game" is refused without an explanation, a changed avatar
-    doesn't reach the host, "Stop sharing" looks like a lost connection. Ties are right: a missing `onTie`
-    is read as `SHARED_WIN`, and today's hosts always write it.
-  - The host's own game is never affected. Stats leave joined copies out.
+- **Multiplayer with a phone that isn't updated yet** is refused (v0.1.x / v0.2.0 = protocol 1, today 2),
+  and the updated phone says who must update; nothing else changes on either phone
+  (`share/ProtocolMismatchTest`):
+  - *Updated guest, old host:* the code says `v=1`: "Update Scan7 on the host's phone" before any radio.
+    A saved rejoin gets the host's `hello_rejected` instead: the same text as the round's banner, the search
+    and the notification stop, the joined copy and scores not yet sent stay. The game opened again in a
+    new start of the app tries once more.
+  - *Old guest, updated host:* it connects, gets the frozen `hello_rejected` and says "Update Scan7 on this
+    phone" (the v0.2.0 app has no earlier check). The host keeps sharing, the phone's claims stay. v0.2.0
+    keeps its own "Joined …" notification after a refused rejoin until Leave game (its code, read only).
+  - Once both are updated, the guest rejoins the saved session with its claims.
 - **The open screen:** Android drops the saved screen state on an update; the app starts on Home with
   the Resume card.
 
@@ -84,7 +84,8 @@ A running game goes on under the rules it was started with (a tie at its target 
   worked out by hand. Also: a failing migration and a too new database leave the file as it was.
   `resources/upgrade/v0.2.0.db` is a database the minified v0.2.0 build itself wrote, played through its
   UI with invented names (2026-11-24).
-- `data/upgrade/StoredFormatsTest` (JVM): the stored names, saved sessions and a v0.2.0 host's snapshot.
+- `data/upgrade/StoredFormatsTest` (JVM): the stored names, saved sessions and a protocol 1 snapshot;
+  `share/ProtocolMismatchTest` (JVM): phones on protocol 1 and 2 over the fake radio.
 - `data/MigrationTest` (instrumented): each single migration on Android's own SQLite.
 - `data/upgrade/RealDbUpgradeTest` (skipped without `SCAN7_UPGRADE_DB`): a private copy of a real
   database, up from its own version or from today's data written back into the old schemas. Prints

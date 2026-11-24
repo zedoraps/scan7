@@ -17,11 +17,13 @@ import java.util.zip.GZIPInputStream
 import java.util.zip.GZIPOutputStream
 
 /**
- * Protocol version (docs/dev/MULTI_DEVICE.md §5.4). Bump it for any change an older peer can't read;
- * new optional fields with defaults don't need a bump (unknown keys are ignored). Version 1 has not
- * shipped yet: until it does, it changes freely (game kinds, Skyjo / Vengeance cards) without a bump.
+ * Protocol version (docs/dev/MULTI_DEVICE.md §5.4). Phones play together only with the same one; on
+ * another one they are told which phone must update. Bump it for any change an older peer can't read
+ * or would play differently; other new optional fields with defaults don't need a bump (unknown keys
+ * are ignored). 1 = v0.1.0 … v0.2.0; 2 = everything after them (Brutal mode, one more round on a tie,
+ * profiles, `ended`).
  */
-const val PROTOCOL_VERSION = 1
+const val PROTOCOL_VERSION = 2
 
 /** Every message, both directions. Frozen across versions: the frame, [Hello] and [HelloRejected]. */
 @Serializable

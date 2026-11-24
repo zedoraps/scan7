@@ -109,8 +109,9 @@ class StoredFormatsTest {
     }
 
     /**
-     * Joining a v0.2.0 host: its snapshot has no "On a tie", a tie there is a shared win. Read as "one
-     * more round" it would turn the host's finished game into an unfinished one on this phone.
+     * A protocol 1 snapshot (a v0.2.0 host's; no longer joined since protocol 2, so it is read with that
+     * version's codec) has no "On a tie": a tie there was a shared win. Read as "one more round" it would
+     * turn a finished game into an unfinished one.
      */
     @Test
     fun snapshotOfAV020Host_tieIsASharedWin() {
@@ -120,7 +121,9 @@ class StoredFormatsTest {
             "{\"playerId\":2,\"status\":\"SCORED\",\"points\":210,\"source\":\"MANUAL\"}],\"closedAt\":7}],\"startedAt\":1,\"finishedAt\":7}," +
             "\"players\":[{\"id\":1,\"name\":\"A\",\"avatar\":{\"face\":\"happy\",\"pattern\":\"plain\",\"color\":\"amber\"}}," +
             "{\"id\":2,\"name\":\"B\",\"avatar\":{\"face\":\"cool\",\"pattern\":\"dots\",\"color\":\"lime\"}}]}}}"
-        val frame = WireCodec().decode(byteArrayOf(WireCodec.PLAIN) + json.encodeToByteArray())
+        val bytes = byteArrayOf(WireCodec.PLAIN) + json.encodeToByteArray()
+        assertEquals(Decoded.UnsupportedVersion(1, "welcome"), WireCodec().decode(bytes))
+        val frame = WireCodec(version = 1).decode(bytes)
         val decoded = (frame as? Decoded.Message ?: error(frame)).message
         val game = (decoded as Welcome).snapshot.game.toState()
         assertEquals(TieRule.SHARED_WIN, game.onTie)

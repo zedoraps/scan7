@@ -2,6 +2,7 @@ package net.moesli.scan7.mptest.device
 
 import net.moesli.scan7.multiplayer.ClientStatus
 import net.moesli.scan7.multiplayer.JoinRejection
+import net.moesli.scan7.multiplayer.PROTOCOL_VERSION
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -81,7 +82,7 @@ class JoinDeviceTest : MpDeviceTest() {
     @Test
     fun newerProtocolCode_saysWhoMustUpdate() {
         val link = hostGame()
-        guest.openLink(link.replace("v=1", "v=2"))
+        guest.openLink(link.replace("v=$PROTOCOL_VERSION", "v=${PROTOCOL_VERSION + 1}"))
         guest.waitUi(Regex(".*newer Scan7. Update Scan7 on this phone.*"))
         assertTrue(hostInfo().arr("guests").isEmpty())
     }

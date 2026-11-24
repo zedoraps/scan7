@@ -103,10 +103,10 @@ class WireCodecTest {
 
     @Test
     fun otherVersion_isNotDecoded_exceptFrozenMessages() {
-        val newer = WireCodec(version = 2)
-        assertEquals(Decoded.UnsupportedVersion(2, "event"), codec.decode(newer.encode(Event(1, 1, Bust(1, 1)))))
+        val newer = WireCodec(version = PROTOCOL_VERSION + 1)
+        assertEquals(Decoded.UnsupportedVersion(PROTOCOL_VERSION + 1, "event"), codec.decode(newer.encode(Event(1, 1, Bust(1, 1)))))
         val hello = codec.decode(newer.encode(Hello("s", "t", "d"))) as Decoded.Message
-        assertEquals(2, hello.version)
+        assertEquals(PROTOCOL_VERSION + 1, hello.version)
         assertTrue(newer.decode(codec.encode(HelloRejected(JoinRejection.VERSION_MISMATCH, 1))) is Decoded.Message)
     }
 
@@ -114,7 +114,7 @@ class WireCodecTest {
     fun garbage_isMalformed() {
         assertTrue(codec.decode(byteArrayOf()) is Decoded.Malformed)
         assertTrue(codec.decode(byteArrayOf(0) + "{not json".encodeToByteArray()) is Decoded.Malformed)
-        assertTrue(codec.decode(byteArrayOf(0) + """{"v":1,"m":{"type":"nope"}}""".encodeToByteArray()) is Decoded.Malformed)
+        assertTrue(codec.decode(byteArrayOf(0) + """{"v":$PROTOCOL_VERSION,"m":{"type":"nope"}}""".encodeToByteArray()) is Decoded.Malformed)
         assertTrue(codec.decode(byteArrayOf(9, 1, 2)) is Decoded.Malformed)
     }
 }

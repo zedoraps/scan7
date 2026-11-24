@@ -8,6 +8,7 @@ import net.moesli.scan7.multiplayer.nearby.NearbyPermissions.BLUETOOTH_CONNECT
 import net.moesli.scan7.multiplayer.nearby.NearbyPermissions.BLUETOOTH_SCAN
 import net.moesli.scan7.multiplayer.nearby.NearbyPermissions.NEARBY_WIFI_DEVICES
 import net.moesli.scan7.Brand
+import net.moesli.scan7.multiplayer.PROTOCOL_VERSION
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -98,7 +99,7 @@ class NearbyPartsTest {
         assertEquals(link, JoinLink.parse(link.toUri()))
         // The brand's scheme (scan7:// / scanjo://) is the one this app writes.
         val scheme = Brand.JOIN_SCHEME
-        assertTrue(link.toUri().startsWith("$scheme://join?v=1&s="))
+        assertTrue(link.toUri().startsWith("$scheme://join?v=$PROTOCOL_VERSION&s="))
         assertNull(JoinLink.parse("https://example.com/join?s=a&t=b&v=1"))
         assertNull(JoinLink.parse("$scheme://join?v=1&s=abc"))
         assertEquals(JoinLink("abc", "d+f", 2), JoinLink.parse("$scheme://join?v=2&s=abc&t=d%2Bf"))
