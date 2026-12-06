@@ -1012,6 +1012,8 @@ class ShareRuntime(
 
         override fun addAlias(profileId: String, playerId: Long) = runBlocking { repository.addAlias(profileId, playerId) }
 
+        override fun removeAlias(profileId: String, playerId: Long) = runBlocking { repository.removeAlias(profileId, playerId) }
+
         override fun playerFor(profile: PlayerProfile, exclude: Set<Long>): Player = runBlocking { repository.playerForProfile(profile, exclude) }
     }
 

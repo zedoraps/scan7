@@ -339,6 +339,10 @@ class HostSession(
         runCatching { directory.addAlias(profileId, playerId) }
     }
 
+    private fun forgetAlias(profileId: String, playerId: Long) {
+        runCatching { directory.removeAlias(profileId, playerId) }
+    }
+
     private fun reject(peer: PeerId, reason: JoinRejection) {
         links.remove(peer)
         transport.send(peer, codec.encode(HelloRejected(reason, codec.version)))
@@ -360,8 +364,12 @@ class HostSession(
         val conflicts = others.filter { claim.me != null && it.me == claim.me }.map { ClaimConflict(claim.me!!, it.deviceId, isMe = true) } +
             scans.mapNotNull { p -> others.firstOrNull { p in it.scans }?.let { ClaimConflict(p, it.deviceId) } }
         if (conflicts.isNotEmpty() && !claim.force) return send(peer, ClaimRejected(conflicts))
-        // "I'm one of these": next time this profile is recognised (aliases live on the host).
-        if (claim.me != null) profiles[device]?.let { rememberAlias(it.id, claim.me) }
+        // "I'm one of these": next time this profile is recognised (aliases live on the host). A guest
+        // who was matched to someone else corrected a wrong match: that alias goes (B2-1).
+        if (claim.me != null) profiles[device]?.let { profile ->
+            devices[device]?.me?.takeIf { it != claim.me }?.let { wrong -> forgetAlias(profile.id, wrong) }
+            rememberAlias(profile.id, claim.me)
+        }
         applyClaim(device, claim.me, scans, if (claim.me == null) helperName else null)
     }
 
@@ -380,7 +388,7 @@ class HostSession(
         val aliases = directory.aliases(profile.id)
         val seated = state.playerIds.mapNotNull { players[it] }
         val othersMe = devices.values.filter { it.deviceId != device }.mapNotNull { it.me }.toSet()
-        seated.firstOrNull { it.id in aliases && it.id !in othersMe }?.let { already ->
+        aliases.firstNotNullOfOrNull { id -> seated.firstOrNull { it.id == id && it.id !in othersMe } }?.let { already ->
             if (devices[device]?.me == already.id) return send(peer, Roster(roster))
             return claimAdded(device, already, claim)
         }

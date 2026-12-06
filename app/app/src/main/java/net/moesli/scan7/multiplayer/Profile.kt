@@ -30,11 +30,14 @@ data class PlayerProfile(val id: String, val name: String, val avatar: Avatar) {
  * list). Plain Kotlin so [HostSession] stays testable; [InMemoryDirectory] is the default.
  */
 interface HostDirectory {
-    /** Players of this phone's list that are [profileId] (stored after an earlier claim). */
+    /** Players of this phone's list that are [profileId] (stored after an earlier claim), newest first. */
     fun aliases(profileId: String): Set<Long>
 
-    /** Remembers that [profileId] is [playerId] (claimed "I am …" or added by "Add me to the game"). */
+    /** Remembers that [profileId] is [playerId] (claimed "I am …" or added by "Add me to the game"); it becomes the newest. */
     fun addAlias(profileId: String, playerId: Long)
+
+    /** Forgets that [profileId] is [playerId] (the guest corrected a wrong match). */
+    fun removeAlias(profileId: String, playerId: Long)
 
     /**
      * The stored player a guest's "Add me to the game" seats: one already aliased to [profile], else a
@@ -47,12 +50,16 @@ interface HostDirectory {
 /** [HostDirectory] in memory (tests, the debug demo without a database). New ids count on from [firstNewId]. */
 class InMemoryDirectory(players: Collection<Player> = emptyList(), private var firstNewId: Long = 10_000) : HostDirectory {
     private val stored = players.associateBy { it.id }.toMutableMap()
-    val aliases = mutableMapOf<String, MutableSet<Long>>()
+    private val aliases = mutableMapOf<String, MutableList<Long>>()
 
-    override fun aliases(profileId: String): Set<Long> = aliases[profileId].orEmpty()
+    override fun aliases(profileId: String): Set<Long> = aliases[profileId].orEmpty().toCollection(LinkedHashSet())
 
     override fun addAlias(profileId: String, playerId: Long) {
-        aliases.getOrPut(profileId) { mutableSetOf() } += playerId
+        aliases.getOrPut(profileId) { mutableListOf() }.apply { remove(playerId); add(0, playerId) }
+    }
+
+    override fun removeAlias(profileId: String, playerId: Long) {
+        aliases[profileId]?.remove(playerId)
     }
 
     override fun playerFor(profile: PlayerProfile, exclude: Set<Long>): Player {
@@ -69,7 +76,7 @@ class InMemoryDirectory(players: Collection<Player> = emptyList(), private var f
 
 /**
  * Who a joining guest is, from its [PlayerProfile] (decided 2026-10-25): a seated player aliased to
- * the profile, else a seated player with the same name (trimmed, ignoring case), else nobody (the
+ * the profile (the newest alias if several are seated), else a seated player with the same name (trimmed, ignoring case), else nobody (the
  * guest then chooses "Add me to the game" or "I'm one of these"). A player who already is another
  * phone (or the host) is never matched: that phone keeps them and the guest is asked as usual.
  */
@@ -90,7 +97,7 @@ object JoinMatch {
 
     fun match(profile: PlayerProfile, seated: Collection<Player>, aliases: Set<Long>, takenAsMe: Set<Long>): Result {
         val free = seated.filter { it.id !in takenAsMe }
-        free.firstOrNull { it.id in aliases }?.let { return Result.Alias(it.id) }
+        aliases.firstNotNullOfOrNull { id -> free.firstOrNull { it.id == id } }?.let { return Result.Alias(it.id) }
         val named = free.filter { sameName(it.name, profile.name) }
         return if (named.size == 1) Result.SameName(named.single().id) else Result.None
     }

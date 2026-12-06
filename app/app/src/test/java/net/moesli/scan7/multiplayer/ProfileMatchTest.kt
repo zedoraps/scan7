@@ -96,6 +96,51 @@ class ProfileMatchTest {
     }
 
     @Test
+    fun match_theNewestAliasWins_notTheSeatOrder() {
+        // Aliases come newest first; Cleo (newer) beats Ben although Ben sits earlier.
+        assertEquals(JoinMatch.Result.Alias(3), JoinMatch.match(profile("Philip"), players, aliases = linkedSetOf(3L, 2L), takenAsMe = emptySet()))
+        val dir = InMemoryDirectory(players).apply { addAlias("p-Philip", ben.id); addAlias("p-Philip", cleo.id) }
+        assertEquals(listOf(cleo.id, ben.id), dir.aliases("p-Philip").toList())
+        assertEquals(cleo.id, Table(directory = dir).join("phone-a", profile("Philip")).me?.me)
+    }
+
+    @Test
+    fun aCorrection_dropsTheWrongAlias_andIsRecognisedNextTime() {
+        // B2-1: an old wrong alias (or a wrong name match) must not come back after the guest corrected it.
+        val dir = InMemoryDirectory(players).apply { addAlias("p-Philip", ben.id) }
+        val t = Table(directory = dir)
+        val guest = t.join("phone-a", profile("Philip"))
+        assertEquals(ben.id, guest.me?.me)
+        // "I'm one of these": Cleo.
+        guest.claim(cleo.id, listOf(cleo.id))
+        t.net.deliverAll()
+        assertEquals(setOf(cleo.id), dir.aliases("p-Philip"))
+        // Next game, Ben and Cleo both seated: Cleo.
+        assertEquals(cleo.id, Table(directory = dir).join("phone-a", profile("Philip")).me?.me)
+    }
+
+    @Test
+    fun aWrongNameMatch_correctedOnce_isNotMatchedAgain() {
+        val t = Table()
+        val guest = t.join("phone-a", profile("Anna"))
+        assertEquals(anna.id, guest.me?.me)
+        guest.claim(cleo.id, listOf(cleo.id))
+        t.net.deliverAll()
+        assertEquals(setOf(cleo.id), t.directory.aliases("p-Anna"))
+        assertEquals(cleo.id, Table(directory = t.directory).join("phone-a", profile("Anna")).me?.me)
+    }
+
+    @Test
+    fun becomingAHelper_keepsTheAlias() {
+        val dir = InMemoryDirectory(players).apply { addAlias("p-Philip", ben.id) }
+        val t = Table(directory = dir)
+        val guest = t.join("phone-a", profile("Philip"))
+        guest.claim(null, listOf(ben.id), helperName = "Philip")
+        t.net.deliverAll()
+        assertEquals(setOf(ben.id), dir.aliases("p-Philip"))
+    }
+
+    @Test
     fun aMatchAnotherPhoneScans_isClaimedWithoutTakingTheScan() {
         val t = Table()
         val helper = t.join("phone-h", null)

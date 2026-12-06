@@ -187,12 +187,16 @@ interface ShareDao {
     @Query("UPDATE players SET joinedOnly = 0, archived = 0 WHERE id IN (:ids)")
     suspend fun keepPlayers(ids: List<Long>)
 
-    /** Host: this phone's players a guest profile is (see [PlayerAliasEntity]). */
-    @Query("SELECT playerId FROM player_aliases WHERE profileId = :profileId")
+    /** Host: this phone's players a guest profile is (see [PlayerAliasEntity]), newest first. */
+    @Query("SELECT playerId FROM player_aliases WHERE profileId = :profileId ORDER BY createdAt DESC, rowid DESC")
     suspend fun aliases(profileId: String): List<Long>
 
-    @Insert(onConflict = androidx.room.OnConflictStrategy.IGNORE)
+    /** Stores or refreshes an alias (a confirmed one becomes the newest). */
+    @Insert(onConflict = androidx.room.OnConflictStrategy.REPLACE)
     suspend fun addAlias(alias: PlayerAliasEntity)
+
+    @Query("DELETE FROM player_aliases WHERE profileId = :profileId AND playerId = :playerId")
+    suspend fun removeAlias(profileId: String, playerId: Long)
 
     @Query("UPDATE games SET hostProfileId = :profileId WHERE id = :gameId")
     suspend fun setHostProfile(gameId: Long, profileId: String?)

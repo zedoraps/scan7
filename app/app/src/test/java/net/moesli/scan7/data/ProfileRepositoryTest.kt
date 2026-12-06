@@ -47,6 +47,21 @@ class ProfileRepositoryTest {
     }
 
     @Test
+    fun aliases_newestFirst_andRemovable() = runBlocking {
+        val anna = repo.addPlayer("Anna")
+        val ben = repo.addPlayer("Ben")
+        repo.addAlias("p1", ben)
+        repo.addAlias("p1", anna)
+        assertEquals(listOf(anna, ben), repo.aliases("p1").toList())
+        // Confirming Ben again makes him the newest.
+        repo.addAlias("p1", ben)
+        assertEquals(listOf(ben, anna), repo.aliases("p1").toList())
+        assertEquals(ben, repo.playerForProfile(PlayerProfile("p1", "x", avatar), exclude = emptySet()).id)
+        repo.removeAlias("p1", ben)
+        assertEquals(setOf(anna), repo.aliases("p1"))
+    }
+
+    @Test
     fun playerForProfile_alias_thenName_thenNew() = runBlocking {
         val anna = repo.addPlayer("Anna")
         val ben = repo.addPlayer("Ben")

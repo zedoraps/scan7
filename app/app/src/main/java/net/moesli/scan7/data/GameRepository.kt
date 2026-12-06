@@ -551,10 +551,12 @@ class GameRepository(
         return playerDao.byId(me)?.takeIf { !it.archived && !it.joinedOnly }?.toPlayer()
     }
 
-    /** Host: the stored players guest profile [profileId] is (see [PlayerAliasEntity]). */
-    suspend fun aliases(profileId: String): Set<Long> = shareDao.aliases(profileId).toSet()
+    /** Host: the stored players guest profile [profileId] is (see [PlayerAliasEntity]), newest first. */
+    suspend fun aliases(profileId: String): Set<Long> = shareDao.aliases(profileId).toCollection(LinkedHashSet())
 
     suspend fun addAlias(profileId: String, playerId: Long) = shareDao.addAlias(PlayerAliasEntity(profileId, playerId, clock()))
+
+    suspend fun removeAlias(profileId: String, playerId: Long) = shareDao.removeAlias(profileId, playerId)
 
     /**
      * Host, "Add me to the game": the stored player for guest [profile] (not one of [exclude], the
