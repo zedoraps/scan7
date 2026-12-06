@@ -5,6 +5,27 @@ Play shows at most **500 characters per language**. Write them from the release 
 into Play Console → release → *Release notes* (the `<en-US>` / `<de-DE>` tags are Play's format).
 Newest version on top.
 
+## 0.3.0
+
+```text
+<en-US>
+• Stats: podium, records, player pages and a Rewind story to share
+• Find players fast in long lists; New game suggests your usual group
+• Brutal mode for With a Vengeance; one more round on a tie; Solo challenge
+• Cards are recognised more reliably
+• Shared games: My profile, play several games in a row, sharing only runs while you share
+• Many smaller fixes
+</en-US>
+<de-DE>
+• Statistik: Podest, Rekorde, Spielerseiten und ein Rückblick zum Teilen
+• Spieler in langen Listen schnell finden; Neues Spiel schlägt deine Runde vor
+• Mega-Fies-Variante für Voll fies!; bei Gleichstand eine Runde mehr; Solo-Herausforderung
+• Karten werden zuverlässiger erkannt
+• Geteilte Spiele: Mein Profil, mehrere Spiele hintereinander, Teilen läuft nur, solange du teilst
+• Viele kleinere Fehler behoben
+</de-DE>
+```
+
 ## 0.2.0
 
 ```text

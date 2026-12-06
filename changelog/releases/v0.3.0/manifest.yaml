@@ -1,0 +1,9 @@
+created: 2026-12-07
+title: Stats and smarter shared games
+intro: >-
+  Scan7 now keeps statistics of your games: a podium, records, player pages and a
+  Rewind story you can share. Picking players works with long lists, the camera reads
+  cards more reliably, and a shared game only runs while you share it.
+source:
+  mode: sync-stable-queue
+  previous_stable: v0.2.0
