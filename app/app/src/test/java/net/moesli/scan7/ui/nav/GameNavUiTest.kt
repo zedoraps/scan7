@@ -336,9 +336,11 @@ class GameNavUiTest {
         runBlocking { runtime.hostClaim(s.ids[0], listOf(s.ids[0])).join() }
         runtime.claim(s.localAnna, listOf(s.localAnna), null, force = false)
         waitFor("Who are you? again", title)
-        await("rejection taken") { runtime.state.value.guest?.claimRejection == null }
+        // The refusal stays while the screen asks; closing it without a new claim drops it.
+        assertTrue(runtime.state.value.guest?.claimRejection != null)
         back()
         waitUntil("closed") { !shown(title) }
+        await("rejection taken") { runtime.state.value.guest?.claimRejection == null }
         settle()
         assertTrue(!shown(title))
     }

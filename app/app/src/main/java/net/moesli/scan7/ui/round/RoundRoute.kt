@@ -501,14 +501,10 @@ fun RoundRoute(
     val needsClaim = guest != null && guest.status == ClientStatus.JOINED && guest.myPlayer == null && guest.me?.helperName == null
     LaunchedEffect(needsClaim) { if (needsClaim) flags.claimSheet = true }
     // Refused because another phone took one of these players a moment earlier: the screen opens again,
-    // now with that phone's mark, and its Done asks to take them over.
+    // now with that phone's mark, and its Done asks to take them over. The refusal stays until the
+    // screen is closed without a new claim (a new claim clears it in the session): opened once per refusal.
     val claimConflict = guest?.claimRejection?.let { it.problem == null } ?: false
-    LaunchedEffect(claimConflict) {
-        if (claimConflict) {
-            shareRuntime.clearClaimRejection()
-            flags.claimSheet = true
-        }
-    }
+    LaunchedEffect(claimConflict) { if (claimConflict) flags.claimSheet = true }
     val typeEntry = entry == EntryMode.TYPE
     // "Start next round automatically": everyone is done → the ring counts down, then Next round.
     val countingDown = autoNextRuns(
@@ -659,11 +655,24 @@ fun RoundRoute(
         )
     }
     if (guest != null && flags.claimSheet) {
+        // Done sends a claim (which clears an old refusal itself) and then closes; only closing without
+        // one (back) drops an unanswered conflict, so it doesn't open the screen again.
+        val claimSent = remember { booleanArrayOf(false) }
         ClaimScreen(
             guest = guest,
-            onDone = { me, scans, helper, force -> shareRuntime.claim(me, scans, helper, force) },
-            onAddMe = { scans -> shareRuntime.addMe(scans) },
-            onDismiss = { flags.claimSheet = false },
+            onDone = { me, scans, helper, force ->
+                claimSent[0] = true
+                shareRuntime.claim(me, scans, helper, force)
+            },
+            onAddMe = { scans ->
+                claimSent[0] = true
+                shareRuntime.addMe(scans)
+            },
+            onDismiss = {
+                if (!claimSent[0] && claimConflict) shareRuntime.clearClaimRejection()
+                claimSent[0] = false
+                flags.claimSheet = false
+            },
             onLeave = {
                 flags.claimSheet = false
                 flags.confirmLeave = true
