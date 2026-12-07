@@ -15,17 +15,23 @@ the shutter, and Scan7 recognises the cards **on the phone** and adds up the poi
 modifiers, x2 and the Flip 7 bonus. Check the result, fix a card if needed, and go on to the next
 player.
 
-- **Fast at the table.** Each player takes one scan, *Scan next* chains the cameras, a bust is one tap (with Undo), and you can also enter cards by hand.
-- **The whole game.** Scan7 keeps saved players with avatars, seats them as around the real table, and shows running totals, the leader, the target score, a scoreboard and past games.
+- **Fast at the table.** Each player takes one scan, *Scan next* opens the next player's camera, a bust is one tap (with Undo), and you can also enter cards by hand.
+- **The whole game.** Flip 7 and Flip 7: With a Vengeance (with its Brutal mode), saved players with avatars, seats as around the real table, running totals, the leader, a scoreboard, one more round on a tie, and a Solo challenge.
+- **Stats and Rewind.** Wins, bust rates, records and a page per player, fun facts on Home, and a Rewind story of a game, a game night or all your games that you can share as a picture.
 - **Several phones (beta).** Share a game with a QR code, and everyone scans their own players. The phones talk to each other directly over Bluetooth and Wi-Fi.
 - **Private.** There is no account, no ads, no analytics and no internet permission. Photos never leave the phone ([privacy policy](docs/privacy.md)).
 
 <p align="center">
-  <img src="docs/readme/round_table.png" alt="Round, table view" width="19%">
-  <img src="docs/readme/round_list.png" alt="Round, list view" width="19%">
-  <img src="docs/readme/scoreboard.png" alt="Scoreboard" width="19%">
-  <img src="docs/readme/gameover.png" alt="Game over" width="19%">
-  <img src="docs/readme/home.png" alt="Home with past games" width="19%">
+  <img src="docs/readme/round_table.png" alt="Round, table view" width="24%">
+  <img src="docs/readme/scoreboard.png" alt="Scoreboard" width="24%">
+  <img src="docs/readme/gameover.png" alt="Game over" width="24%">
+  <img src="docs/readme/newgame.png" alt="New game: pick players" width="24%">
+</p>
+<p align="center">
+  <img src="docs/readme/stats.png" alt="Stats" width="24%">
+  <img src="docs/readme/player_stats.png" alt="A player's stats" width="24%">
+  <img src="docs/readme/story_night.png" alt="Rewind of a game night" width="24%">
+  <img src="docs/readme/home.png" alt="Home with fun facts and past games" width="24%">
 </p>
 
 ## Download

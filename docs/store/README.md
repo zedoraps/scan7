@@ -105,25 +105,26 @@ uv run --project ml python -I docs/store/caption_screenshots.py   # optional -> 
 
 `store-screenshots.sh` builds and installs a `.store` debug build, sets 1080 × 1920 @ 420 dpi,
 the per-app locale (`cmd locale set-app-locales`) and status bar demo mode (12:00, full battery,
-no notifications), and takes shots 1, 2, 3, 5, 6 and 7 below per locale (it retries blank or
-wrong captures). Then it resets size, density, locale and demo mode and uninstalls `.store`. Options:
+no notifications), and takes the 8 shots below per locale (it retries blank or wrong captures).
+Then it resets size, density, locale and demo mode and uninstalls `.store`. Options:
 `--no-build`, `LOCALES='de-DE'`, `SHOTS='1:p6:round_table …'` (`<n>:<seed>:<open>`), `WAIT=…`.
-Take shots 4 (sheet) and 8 (new game) with `scripts/screen-matrix.sh`
-(`DEVICES=localhost:5561 PROFILES='1080x1920@420x1.0' SCREENS='p6_sheet_open p10_newgame'`).
+Extra shots for the GitHub page or a later listing go to `<locale>/extra/` by hand (taken
+2026-12-07: round list, round menu, game options, solo result, Rewind of a game and of all games).
 
 | # | Screen (seed / open) | Caption EN | Caption DE |
 |---|---|---|---|
 | 1 | `p6` / `round_table`, table view mid-round | Score a whole round in a minute | Eine ganze Runde in einer Minute |
-| 2 | `p6` / `review`, scan review with boxes | Scan the cards, get the points | Karten scannen, Punkte sehen |
-| 3 | `p6` / `round_list`, list view | Everyone's round at a glance | Die Runde aller auf einen Blick |
-| 4 | `p6` / `sheet_open`, player sheet | Fix a card or enter it by hand | Karte korrigieren oder von Hand eingeben |
-| 5 | `p6` / `scoreboard` | Every round on the scoreboard | Alle Runden in der Tabelle |
-| 6 | `gameover` / `gameover` | Who won tonight | Wer heute gewonnen hat |
-| 7 | `history` / `home`, past games | Your past games | Deine vergangenen Spiele |
-| 8 | `p10` / `newgame`, pick players and avatars | Your regular players, ready to go | Deine Mitspieler, sofort bereit |
+| 2 | `p6` / `scoreboard` | Every round on the scoreboard | Alle Runden in der Tabelle |
+| 3 | `race8` / `gameover` | Who won tonight | Wer heute gewonnen hat |
+| 4 | `stats` / `stats`, podium and totals | Who wins most, who busts most | Wer gewinnt, wer rausfliegt |
+| 5 | `stats` / `player_stats` | Every player's own stats | Die Statistik jedes Spielers |
+| 6 | `stats` / `story_night`, Rewind of a game night | A Rewind of your game night to share | Ein Rückblick auf euren Spieleabend zum Teilen |
+| 7 | `stats` / `home`, fact banner + past games | Your past games and fun facts | Deine Spiele und lustige Fakten |
+| 8 | `many` / `newgame`, player picker with search | Find your players fast, even in a long list | Mitspieler schnell finden |
 
-The review shot (2) uses a real table photo with Flip 7 cards. That shows the app's purpose, but
-keep the cards small and incidental, or leave it out if in doubt. For German shots switch the
+The set was renewed for v0.3.0 (2026-12-07). A scan review shot (`p6` / `review`, caption "Scan the
+cards, get the points") is left out: it needs a real table photo. If you add it, keep the cards
+small and incidental. For German shots switch the
 emulator (or the app's per-app language) to German first. The debug build's Home footer shows the
 version line, which is fine. Check that no shot has private photo content, real names, or card
 art bigger than the scan itself. Captions are optional overlays (design them in the brand colors

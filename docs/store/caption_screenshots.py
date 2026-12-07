@@ -36,8 +36,11 @@ CAPTIONS = {
     "sheet_open": {"en-US": "Fix a card or enter it by hand", "de-DE": "Karte korrigieren oder von Hand eingeben"},
     "scoreboard": {"en-US": "Every round on the scoreboard", "de-DE": "Alle Runden in der Tabelle"},
     "gameover": {"en-US": "Who won tonight", "de-DE": "Wer heute gewonnen hat"},
-    "home": {"en-US": "Your past games", "de-DE": "Deine vergangenen Spiele"},
-    "newgame": {"en-US": "Your regular players, ready to go", "de-DE": "Deine Mitspieler, sofort bereit"},
+    "home": {"en-US": "Your past games and fun facts", "de-DE": "Deine Spiele und lustige Fakten"},
+    "newgame": {"en-US": "Find your players fast, even in a long list", "de-DE": "Mitspieler schnell finden"},
+    "stats": {"en-US": "Who wins most, who busts most", "de-DE": "Wer gewinnt, wer rausfliegt"},
+    "player_stats": {"en-US": "Every player's own stats", "de-DE": "Die Statistik jedes Spielers"},
+    "story_night": {"en-US": "A Rewind of your game night to share", "de-DE": "Ein Rückblick auf euren Spieleabend zum Teilen"},
 }
 
 

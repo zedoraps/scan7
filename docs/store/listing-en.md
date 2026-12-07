@@ -1,6 +1,6 @@
 # Google Play listing in English (en-US, default)
 
-Limits: app name ≤ 30, short description ≤ 80, full description ≤ 4000 characters (now 2093;
+Limits: app name ≤ 30, short description ≤ 80, full description ≤ 4000 characters (now 2637;
 count the text blocks again after editing).
 "Flip 7" is only used descriptively (what the app is for). Never use The Op Games' artwork, card
 images, logo or name styling in the listing, the icon, the screenshots or the feature graphic.
@@ -25,13 +25,21 @@ FAST AT THE TABLE
 • Bust with one tap (with Undo), or enter cards by hand when the light is bad.
 
 THE WHOLE GAME
-• Save your regular players with their own avatars and pick who plays tonight.
+• Save your regular players with their own avatars and pick who plays tonight. With a long list, search them or pick a group you often play with.
 • Seat the players the way you sit around the table; the table view shows everyone's round.
 • Scan7 tracks the running totals, the leader, the target score (200 by default) and the end of the game.
 • The scoreboard shows every round, and you can fix a past result any time.
 • Past games stay on Home: winner, points, rounds.
-• Also for Flip 7: With a Vengeance. Scan or type in its cards, and Scan7 scores them with its rules: ÷2, minus cards, Lucky 13 and The Zero.
+• On a tie, play one more round (as in the rule book) or share the win.
+• Also for Flip 7: With a Vengeance. Scan or type in its cards, and Scan7 scores them with its rules: ÷2, minus cards, Lucky 13 and The Zero. Brutal mode adds negative points and −15 for someone else.
+• Solo challenge: how many rounds do you need for 200?
 • Beta: play one game on several phones. Share it with a QR code, and everyone scans their own players. The phones talk directly over Bluetooth and Wi-Fi, without internet (needs Google Play services).
+
+STATS AND REWIND
+• See who wins most, who busts most, records and a page for every player.
+• Home shows fun facts about your group: streaks, rivals, comebacks.
+• A Rewind story of a game, a game night or all your games, to share as a picture.
+• Light or dark, in several colour palettes.
 
 PRIVATE BY DESIGN
 • Card recognition runs entirely on your phone. No photo ever leaves the device.

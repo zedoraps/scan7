@@ -31,7 +31,7 @@ ACT=$PKG/net.moesli.scan7.MainActivity
 OUT=${OUT:-$ROOT/docs/store/screenshots}
 read -r -a LOCALE_LIST <<<"${LOCALES:-en-US de-DE}"
 # <n>:<debug_seed>:<debug_open>, order = docs/store/README.md shot list.
-read -r -a SHOT_LIST <<<"${SHOTS:-1:p6:round_table 2:p6:review 3:p6:round_list 4:p6:scoreboard 5:gameover:gameover 6:history:home}"
+read -r -a SHOT_LIST <<<"${SHOTS:-1:p6:round_table 2:p6:scoreboard 3:race8:gameover 4:stats:stats 5:stats:player_stats 6:stats:story_night 7:stats:home 8:many:newgame}"
 WAIT=${WAIT:-4}
 TRIES=${TRIES:-3}
 # The review shot scans a real table photo without personal info; photos aren't in git, so in a
